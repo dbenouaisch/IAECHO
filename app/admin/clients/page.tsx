@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { requireSuper } from "@/lib/auth";
 import { ensureSchema, sql } from "@/lib/db";
 import { tokenEnvName } from "@/lib/tenants";
+import MobileNav from "../MobileNav";
 import { accesClient, basculerClient, creerClient, logout, oublierSecret, renouvelerJeton, retirerAccesClient, revoquerJeton } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +26,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
 
   return (
     <div className="shell">
+      <MobileNav slug={null} titre="Clients Echo" sousTitre={`${clients.length} client(s)`} autres={clients.map((c) => ({ slug: c.slug, nom: c.nom }))} superAdmin logout={logout} />
       <aside className="side">
         <div className="brand"><div className="logo">E</div><div><div style={{ fontFamily: "Raleway,Arial", fontWeight: 800, fontSize: 19 }}>Echo</div><div style={{ fontSize: 12, color: "#C9CED9" }}>Super-administrateur</div></div></div>
         <nav style={{ display: "flex", flexDirection: "column", gap: 2 }}>
@@ -45,28 +47,28 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
           )}
 
           <h1>Clients</h1>
-          <section className="card"><div className="scroll"><table>
+          <section className="card"><div className="scroll"><table className="cards">
             <thead><tr><th>Client</th><th>Statut</th><th>Configuration</th><th>Jeton du connecteur</th><th>Accès console du client</th><th></th></tr></thead>
             <tbody>{clients.map((c) => (
               <tr key={c.id}>
-                <td><Link href={`/admin/${c.slug}`}><strong>{c.nom}</strong></Link><div className="muted">{c.slug} · créé le {fmt(c.created_at)}</div></td>
-                <td><span className={`tag ${c.actif ? "ok" : "ko"}`}>{c.actif ? "Actif" : "Suspendu"}</span></td>
-                <td>{c.version ? `v${c.version} publiée` : <span className="tag warn">Non publiée</span>}</td>
-                <td>
+                <td data-label="Client" data-titre=""><Link href={`/admin/${c.slug}`}><strong>{c.nom}</strong></Link><div className="muted">{c.slug} · créé le {fmt(c.created_at)}</div></td>
+                <td data-label="Statut"><span className={`tag ${c.actif ? "ok" : "ko"}`}>{c.actif ? "Actif" : "Suspendu"}</span></td>
+                <td data-label="Configuration">{c.version ? `v${c.version} publiée` : <span className="tag warn">Non publiée</span>}</td>
+                <td data-label="Jeton du connecteur">
                   {c.token_hint ? <>…{c.token_hint} <span className="muted">({fmt(c.token_cree_le)})</span></> : <span className="muted">Variable Vercel {tokenEnvName(c.slug)}</span>}
                   <div className="row" style={{ marginTop: 6 }}>
                     <form action={renouvelerJeton}><input type="hidden" name="slug" value={c.slug} /><button className="btn s" type="submit">{c.token_hint ? "Renouveler" : "Créer un jeton"}</button></form>
                     {c.token_hint && <form action={revoquerJeton}><input type="hidden" name="slug" value={c.slug} /><button className="btn s d" type="submit">Révoquer</button></form>}
                   </div>
                 </td>
-                <td>
+                <td data-label="Accès console du client">
                   {c.acces ? <span className="tag ok">Activé</span> : <span className="muted">Aucun</span>}
                   <div className="row" style={{ marginTop: 6 }}>
                     <form action={accesClient}><input type="hidden" name="slug" value={c.slug} /><button className="btn s" type="submit">{c.acces ? "Nouveau mot de passe" : "Créer un accès"}</button></form>
                     {c.acces && <form action={retirerAccesClient}><input type="hidden" name="slug" value={c.slug} /><button className="btn s d" type="submit">Retirer</button></form>}
                   </div>
                 </td>
-                <td><form action={basculerClient}><input type="hidden" name="slug" value={c.slug} /><button className={`btn s ${c.actif ? "d" : ""}`} type="submit">{c.actif ? "Suspendre" : "Réactiver"}</button></form></td>
+                <td data-label="" data-actions=""><form action={basculerClient}><input type="hidden" name="slug" value={c.slug} /><button className={`btn s ${c.actif ? "d" : ""}`} type="submit">{c.actif ? "Suspendre" : "Réactiver"}</button></form></td>
               </tr>
             ))}</tbody>
           </table></div>

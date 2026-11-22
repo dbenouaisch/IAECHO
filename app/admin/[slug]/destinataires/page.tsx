@@ -43,17 +43,17 @@ export default async function Destinataires({ params, searchParams }: { params: 
         <form action={deleteDestinataire} className="row"><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={edit.id} /><button className="btn s d" type="submit">Supprimer ce destinataire</button></form>
       )}
 
-      <section className="card"><div className="scroll"><table>
+      <section className="card"><div className="scroll"><table className="cards">
         <thead><tr><th>Destinataire</th><th>Statut</th><th>Format</th><th>Thèmes</th><th></th></tr></thead>
         <tbody>{dests.map((d) => (
           <tr key={d.id}>
-            <td><strong>{d.nom}</strong><div className="muted">{d.role ? `${d.role} · ` : ""}{d.email}</div></td>
-            <td><span className={`tag ${d.actif ? "ok" : ""}`}>{d.actif ? "Actif" : "En pause"}</span></td>
-            <td>{d.format === "essentiel" ? "Essentiel seul" : "Complet"}</td>
-            <td className="chips">{d.themes === "tous" ? <span>Tous</span> : (d.themes ?? []).map((x: string) => <span key={x}>{nomTheme(x)}</span>)}</td>
-            <td><Link className="btn s" href={`${base}?id=${d.id}`}>Modifier</Link></td>
+            <td data-label="Destinataire" data-titre=""><strong>{d.nom}</strong><div className="muted">{d.role ? `${d.role} · ` : ""}{d.email}</div></td>
+            <td data-label="Statut"><span className={`tag ${d.actif ? "ok" : ""}`}>{d.actif ? "Actif" : "En pause"}</span></td>
+            <td data-label="Format">{d.format === "essentiel" ? "Essentiel seul" : "Complet"}</td>
+            <td data-label="Thèmes" className="chips">{d.themes === "tous" ? <span>Tous</span> : (d.themes ?? []).map((x: string) => <span key={x}>{nomTheme(x)}</span>)}</td>
+            <td data-label="" data-actions=""><Link className="btn s" href={`${base}?id=${d.id}`}>Modifier</Link></td>
           </tr>
-        ))}{!dests.length && <tr><td colSpan={5} className="muted">Aucun destinataire.</td></tr>}</tbody>
+        ))}{!dests.length && <tr><td data-vide="" colSpan={5} className="muted">Aucun destinataire.</td></tr>}</tbody>
       </table></div></section>
     </>
   );

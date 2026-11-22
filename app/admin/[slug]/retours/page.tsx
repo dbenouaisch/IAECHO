@@ -28,7 +28,7 @@ export default async function Retours({ params, searchParams }: { params: Promis
       </div>
       <p className="muted" style={{ margin: 0 }}>Chaque article du mail porte deux liens « Utile » et « Hors sujet ». Echo lit ces retours à chaque édition pour ajuster sa notation ; ici, vous décidez des réglages à changer.</p>
 
-      <div className="grid">
+      <div className="grid kpis">
         <div className="card kpi"><div className="muted">Avis reçus</div><div className="v">{total.u + total.h}</div><div className="muted">sur {jours} jours</div></div>
         <div className="card kpi"><div className="muted">Jugés utiles</div><div className="v">{total.u}</div><div className="muted">{total.u + total.h ? Math.round((100 * total.u) / (total.u + total.h)) : 0} %</div></div>
         <div className="card kpi"><div className="muted">Jugés hors sujet</div><div className="v">{total.h}</div><div className="muted">{total.u + total.h ? Math.round((100 * total.h) / (total.u + total.h)) : 0} %</div></div>
@@ -57,26 +57,26 @@ export default async function Retours({ params, searchParams }: { params: Promis
         <p className="muted" style={{ marginBottom: 0 }}>Ces boutons modifient le brouillon : publiez-le depuis la barre du haut pour l&apos;appliquer.</p>
       </section>
 
-      <section className="card"><h2>Par thème</h2><div className="scroll"><table>
+      <section className="card"><h2>Par thème</h2><div className="scroll"><table className="cards">
         <thead><tr><th>Thème</th><th>Utile</th><th>Hors sujet</th><th>Part hors sujet</th></tr></thead>
         <tbody>{stats.map((s) => {
           const n = s.utile + s.hors_sujet;
           const p = n ? Math.round((100 * s.hors_sujet) / n) : 0;
-          return <tr key={s.theme}><td>{s.theme}</td><td>{s.utile}</td><td>{s.hors_sujet}</td><td><span className={`tag ${p >= 50 ? "ko" : p >= 25 ? "warn" : "ok"}`}>{p} %</span></td></tr>;
-        })}{!stats.length && <tr><td colSpan={4} className="muted">Aucun retour sur la période.</td></tr>}</tbody>
+          return <tr key={s.theme}><td data-label="Thème" data-titre="">{s.theme}</td><td data-label="Utile">{s.utile}</td><td data-label="Hors sujet">{s.hors_sujet}</td><td data-label="Part hors sujet"><span className={`tag ${p >= 50 ? "ko" : p >= 25 ? "warn" : "ok"}`}>{p} %</span></td></tr>;
+        })}{!stats.length && <tr><td data-vide="" colSpan={4} className="muted">Aucun retour sur la période.</td></tr>}</tbody>
       </table></div></section>
 
-      <section className="card"><h2>Derniers avis</h2><div className="scroll"><table>
+      <section className="card"><h2>Derniers avis</h2><div className="scroll"><table className="cards">
         <thead><tr><th>Date</th><th>Avis</th><th>Article</th><th>Thème</th><th>Lecteur</th></tr></thead>
         <tbody>{derniers.map((d, i) => (
           <tr key={i}>
-            <td style={{ whiteSpace: "nowrap" }}>{fmt(d.updated_at)}</td>
-            <td><span className={`tag ${d.valeur === "utile" ? "ok" : "ko"}`}>{d.valeur === "utile" ? "Utile" : "Hors sujet"}</span>{d.mode === "test" && <span className="tag" style={{ marginLeft: 4 }}>test</span>}</td>
-            <td>{d.url ? <a href={d.url} target="_blank" rel="noreferrer">{d.titre}</a> : d.titre}</td>
-            <td className="muted">{d.theme}</td>
-            <td className="muted">{d.email}</td>
+            <td data-label="Date" style={{ whiteSpace: "nowrap" }}>{fmt(d.updated_at)}</td>
+            <td data-label="Avis"><span className={`tag ${d.valeur === "utile" ? "ok" : "ko"}`}>{d.valeur === "utile" ? "Utile" : "Hors sujet"}</span>{d.mode === "test" && <span className="tag" style={{ marginLeft: 4 }}>test</span>}</td>
+            <td data-label="Article" data-titre="">{d.url ? <a href={d.url} target="_blank" rel="noreferrer">{d.titre}</a> : d.titre}</td>
+            <td data-label="Thème" className="muted">{d.theme}</td>
+            <td data-label="Lecteur" className="muted">{d.email}</td>
           </tr>
-        ))}{!derniers.length && <tr><td colSpan={5} className="muted">Aucun avis pour l&apos;instant.</td></tr>}</tbody>
+        ))}{!derniers.length && <tr><td data-vide="" colSpan={5} className="muted">Aucun avis pour l&apos;instant.</td></tr>}</tbody>
       </table></div></section>
     </>
   );

@@ -5,6 +5,7 @@ import { draft, published, tenantBySlug } from "@/lib/config";
 import { listTenants } from "@/lib/tenants";
 import { discard, logout, publish } from "../actions";
 import Nav from "./Nav";
+import MobileNav from "../MobileNav";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,16 @@ export default async function AdminLayout({ children, params }: { children: Reac
   if (!t) notFound();
   const [d, p, tenants] = await Promise.all([draft(t.id), published(t.id), listTenants()]);
   return (
-    <div className="shell">
+    <div className={`shell${d ? " has-draft" : ""}`}>
+      <MobileNav
+        slug={slug}
+        titre={t.nom}
+        sousTitre={p ? `Version publiée v${p.version}` : "Aucune version publiée"}
+        etat={d ? { label: "Brouillon", ton: "warn" } : { label: "À jour", ton: "ok" }}
+        autres={session.role === "super" ? tenants.filter((x) => x.slug !== slug).map((x) => ({ slug: x.slug, nom: x.nom })) : []}
+        superAdmin={session.role === "super"}
+        logout={logout}
+      />
       <aside className="side">
         <div className="brand">
           <div className="logo">E</div>
@@ -61,6 +71,13 @@ export default async function AdminLayout({ children, params }: { children: Reac
         <div className="content">
           <div className="wrap">{children}</div>
         </div>
+        {d && (
+          <div className="mdraft" role="region" aria-label="Brouillon non publié">
+            <div className="mdraft-txt"><strong>Brouillon v{d.version}</strong><span>Non publié : les éditions utilisent encore v{p?.version ?? "—"}</span></div>
+            <form action={discard}><input type="hidden" name="slug" value={slug} /><button className="btn s" type="submit">Abandonner</button></form>
+            <form action={publish}><input type="hidden" name="slug" value={slug} /><button className="btn s o" type="submit">Publier</button></form>
+          </div>
+        )}
       </main>
     </div>
   );

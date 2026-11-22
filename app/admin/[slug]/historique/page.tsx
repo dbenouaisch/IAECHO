@@ -71,7 +71,7 @@ export default async function Historique({ params, searchParams }: {
   return (
     <>
       <h1>Historique des envois</h1>
-      <p className="muted" style={{ margin: 0 }}>{tous.length} articles envoyés en édition réelle sur 30 jours. Echo s&apos;en sert pour ne pas renvoyer un même sujet. Cliquez sur un en-tête de colonne pour trier.</p>
+      <p className="muted" style={{ margin: 0 }}>{tous.length} articles envoyés en édition réelle sur 30 jours. Echo s&apos;en sert pour ne pas renvoyer un même sujet. <span className="desktop-only">Cliquez sur un en-tête de colonne pour trier.</span></p>
       <div className="row">
         <span className="muted">Impact :</span>
         <Link className={`btn s ${filtre === "" ? "p" : ""}`} href={url({ impact: "" })}>Tous ({tous.length})</Link>
@@ -79,20 +79,31 @@ export default async function Historique({ params, searchParams }: {
           <Link key={k} className={`btn s ${filtre === k ? "p" : ""}`} href={url({ impact: k })}>{l} ({compte(k)})</Link>
         ))}
       </div>
-      <section className="card"><div className="scroll"><table>
+      <div className="row mobile-only seg" role="group" aria-label="Trier">
+        <span className="muted">Trier :</span>
+        {([["date", "Date"], ["note", "Note"], ["impact", "Impact"], ["theme", "Thème"]] as [Tri, string][]).map(([col, label]) => {
+          const on = tri === col;
+          return (
+            <Link key={col} className={`btn s ${on ? "p" : ""}`} href={url({ tri: col, ordre: on && ordre === "desc" ? "asc" : "desc" })} aria-pressed={on}>
+              {label}{on ? (ordre === "desc" ? " ↓" : " ↑") : ""}
+            </Link>
+          );
+        })}
+      </div>
+      <section className="card"><div className="scroll"><table className="cards">
         <thead><tr>{head("date", "Date")}{head("theme", "Thème")}<th>Article</th>{head("note", "Note")}{head("impact", "Impact")}</tr></thead>
         <tbody>{rows.map((r, i) => {
           const im = IMPACT[String(r.impact_type)];
           return (
             <tr key={i}>
-              <td style={{ whiteSpace: "nowrap" }}>{fmt(String(r.date_envoi))}</td>
-              <td className="muted">{r.theme}</td>
-              <td>{r.url ? <a href={String(r.url)} target="_blank" rel="noreferrer">{r.titre}</a> : r.titre}<div className="muted">{r.source}</div></td>
-              <td>{r.score ?? "—"}</td>
-              <td style={{ whiteSpace: "nowrap" }}>{im ? <span className={`tag ${im[0]}`}>{im[1]}{r.impact_niveau ? ` · ${r.impact_niveau}` : ""}</span> : "—"}</td>
+              <td data-label="Date" style={{ whiteSpace: "nowrap" }}>{fmt(String(r.date_envoi))}</td>
+              <td data-label="Thème" className="muted">{r.theme}</td>
+              <td data-label="Article" data-titre="">{r.url ? <a href={String(r.url)} target="_blank" rel="noreferrer">{r.titre}</a> : r.titre}<div className="muted">{r.source}</div></td>
+              <td data-label="Note">{r.score ?? "—"}</td>
+              <td data-label="Impact" style={{ whiteSpace: "nowrap" }}>{im ? <span className={`tag ${im[0]}`}>{im[1]}{r.impact_niveau ? ` · ${r.impact_niveau}` : ""}</span> : "—"}</td>
             </tr>
           );
-        })}{!rows.length && <tr><td colSpan={5} className="muted">Aucun article pour ce filtre.</td></tr>}</tbody>
+        })}{!rows.length && <tr><td data-vide="" colSpan={5} className="muted">Aucun article pour ce filtre.</td></tr>}</tbody>
       </table></div></section>
     </>
   );

@@ -1,5 +1,7 @@
 import "./globals.css";
 
+export const viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#30395C" };
+
 export const metadata = { title: "Echo · console", description: "Console de l'agent de veille Echo" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

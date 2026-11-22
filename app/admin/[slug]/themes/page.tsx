@@ -37,16 +37,16 @@ export default async function Themes({ params, searchParams }: { params: Promise
         <form action={deleteTheme} className="row"><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={edit.id} /><button className="btn s d" type="submit">Supprimer ce thème</button></form>
       )}
 
-      <section className="card"><div className="scroll"><table>
+      <section className="card"><div className="scroll"><table className="cards">
         <thead><tr><th>Actif</th><th>Thème</th><th>Collecte</th><th>Priorité</th><th>Mots-clés</th><th></th></tr></thead>
         <tbody>{themes.map((x) => (
           <tr key={x.id}>
-            <td><form action={toggleTheme}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={x.id} /><button className={`btn s ${x.actif ? "" : "d"}`} type="submit" aria-label={`Activer ou désactiver ${x.nom}`}>{x.actif ? "Oui" : "Non"}</button></form></td>
-            <td><strong>{x.nom}</strong></td>
-            <td className="muted">{x.sources_rss?.length ? `${x.sources_rss.length} flux RSS` : "Recherche web"}</td>
-            <td><span className={`tag ${x.priorite === "haute" ? "warn" : ""}`}>{x.priorite === "haute" ? "Haute" : "Normale"}</span></td>
-            <td className="chips">{(x.mots_cles ?? []).slice(0, 6).map((m: string) => <span key={m}>{m}</span>)}{(x.mots_cles ?? []).length > 6 && <span>+{x.mots_cles.length - 6}</span>}</td>
-            <td><Link className="btn s" href={`${base}?id=${x.id}`}>Modifier</Link></td>
+            <td data-label="Actif"><form action={toggleTheme}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={x.id} /><button className={`btn s ${x.actif ? "" : "d"}`} type="submit" aria-label={`Activer ou désactiver ${x.nom}`}>{x.actif ? "Oui" : "Non"}</button></form></td>
+            <td data-label="Thème" data-titre=""><strong>{x.nom}</strong></td>
+            <td data-label="Collecte" className="muted">{x.sources_rss?.length ? `${x.sources_rss.length} flux RSS` : "Recherche web"}</td>
+            <td data-label="Priorité"><span className={`tag ${x.priorite === "haute" ? "warn" : ""}`}>{x.priorite === "haute" ? "Haute" : "Normale"}</span></td>
+            <td data-label="Mots-clés" className="chips">{(x.mots_cles ?? []).slice(0, 6).map((m: string) => <span key={m}>{m}</span>)}{(x.mots_cles ?? []).length > 6 && <span>+{x.mots_cles.length - 6}</span>}</td>
+            <td data-label="" data-actions=""><Link className="btn s" href={`${base}?id=${x.id}`}>Modifier</Link></td>
           </tr>
         ))}</tbody>
       </table></div></section>
