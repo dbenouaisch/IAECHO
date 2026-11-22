@@ -34,25 +34,31 @@ export default async function AdminLayout({ children, params }: { children: Reac
         </div>
         <Nav slug={slug} />
         <div style={{ marginTop: "auto", fontSize: 12, color: "#DDE1EA", padding: "0 8px", lineHeight: 1.6 }}>
-          Version publiée : {p ? `v${p.version}` : "aucune"}<br />
-          <form action={logout}><button className="btn s" type="submit" style={{ marginTop: 8, background: "transparent", color: "#fff", borderColor: "rgba(255,255,255,.35)" }}>Se déconnecter</button></form>
+          Echo · agent de veille<br />Les éditions utilisent la version publiée.
         </div>
       </aside>
       <main className="main">
-        <div className="wrap">
-          {d && (
-            <div className="banner row between">
-              <div>
-                <strong>Brouillon v{d.version} non publié.</strong>{" "}
-                <span className="muted">Les éditions utilisent encore la version {p ? `v${p.version}` : "—"}. Dernière modification : {d.note}.</span>
-              </div>
-              <div className="row">
+        <header className="topbar">
+          <div>
+            <div className="who">{t.nom}</div>
+            <div className="muted">Configuration publiée : {p ? `v${p.version}` : "aucune"}</div>
+          </div>
+          <div className="state">
+            {d ? (
+              <>
+                <span className="tag warn">Brouillon v{d.version} non publié</span>
+                <span className="muted" style={{ maxWidth: 320 }}>{d.note}</span>
                 <form action={discard}><input type="hidden" name="slug" value={slug} /><button className="btn s d" type="submit">Abandonner</button></form>
-                <form action={publish}><input type="hidden" name="slug" value={slug} /><button className="btn s o" type="submit">Publier le brouillon</button></form>
-              </div>
-            </div>
-          )}
-          {children}
+                <form action={publish}><input type="hidden" name="slug" value={slug} /><button className="btn s o" type="submit">Publier</button></form>
+              </>
+            ) : (
+              <span className="tag ok">À jour : aucune modification en attente</span>
+            )}
+            <form action={logout}><button className="btn s" type="submit">Se déconnecter</button></form>
+          </div>
+        </header>
+        <div className="content">
+          <div className="wrap">{children}</div>
         </div>
       </main>
     </div>

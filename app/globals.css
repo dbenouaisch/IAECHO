@@ -5,7 +5,7 @@ a{color:var(--accent)}a:hover{color:var(--band)}
 h1,h2,h3{font-family:Raleway,Arial,sans-serif;color:var(--band);margin:0}
 h1{font-size:28px;font-weight:800}h2{font-size:18px;font-weight:700}
 .shell{display:flex;flex-wrap:wrap;min-height:100vh}
-.side{flex:1 1 240px;max-width:100%;background:var(--band);color:#fff;padding:22px 14px;display:flex;flex-direction:column;gap:18px}
+.side{flex:1 1 240px;max-width:100%;background:var(--band);color:#fff;padding:22px 14px;display:flex;flex-direction:column;gap:18px;position:sticky;top:0;align-self:flex-start;height:100vh;overflow-y:auto}
 .side .brand{display:flex;gap:10px;align-items:center;padding:0 8px}
 .side .logo{width:34px;height:34px;border-radius:9px;background:#FF6701;display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--band)}
 .side nav a{display:block;padding:10px 12px;border-radius:8px;color:#DDE1EA;text-decoration:none}
@@ -14,7 +14,12 @@ h1{font-size:28px;font-weight:800}h2{font-size:18px;font-weight:700}
 .side .client{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:10px 12px;font-size:13px}
 .side .client select{width:100%;margin-top:6px;background:transparent;color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:6px;padding:6px}
 .side .client option{color:#212121}
-.main{flex:999 1 560px;min-width:0;padding:28px 36px 60px}
+.main{flex:999 1 560px;min-width:0;padding:0}
+.topbar{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 1px 4px rgba(48,57,92,.06);padding:12px 36px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.topbar .who{font-family:Raleway,Arial,sans-serif;font-weight:800;color:var(--band);font-size:16px}
+.topbar .state{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}
+.content{padding:24px 36px 60px}
+@media (max-width:860px){.side{position:static;height:auto;align-self:stretch}.topbar,.content{padding-left:18px;padding-right:18px}}
 .wrap{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
 .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:22px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
