@@ -71,7 +71,11 @@ Garder les articles de note ≥ `analyse.score_min`, au plus `analyse.max_articl
 Si `analyse.essentiel_du_jour` : rédiger « L'essentiel du jour » selon `consignes.essentiel_du_jour`.
 Le jour du récap : ajouter « La semaine en bref » selon `consignes.recap_semaine`, à partir de l'historique de la semaine et de l'édition du jour.
 
-Si aucun article n'est retenu et `planning.envoyer_si_vide` est faux : pas d'envoi, journaliser `rien_a_envoyer`.
+Si aucun article n'est retenu :
+- en mode `reel` et `planning.envoyer_si_vide` faux : pas d'envoi, journaliser `rien_a_envoyer` ;
+- en mode `test` : toujours envoyer un mail court aux adresses de test, objet `[Test] <nom_agent> : rien de nouveau`, avec les chiffres (articles collectés, écartés par raison, thèmes couverts et non couverts) et, si utile, les échéances à venir tirées de l'historique. Journaliser `rien_a_envoyer`.
+
+En mode `test`, ajouter en bas du mail une ligne « Chiffres du test » : collectés, retenus, écartés par raison.
 
 ## Étape 5 — Composer les mails
 
