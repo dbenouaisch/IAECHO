@@ -1,5 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import seedIdealAudition from "../seed/ideal-audition.json";
+import histIdealAudition from "../seed/ideal-audition-historique.json";
 
 type Sql = ReturnType<typeof neon>;
 
@@ -22,8 +23,11 @@ export function sql(): Sql {
   return client;
 }
 
-const SEEDS: { slug: string; nom: string; config: unknown }[] = [
-  { slug: "ideal-audition", nom: "Ideal Audition", config: seedIdealAudition },
+type HistSeed = { date_envoi: string; theme?: string; titre: string; url?: string; source?: string; score?: number;
+  impact_type?: string; impact_niveau?: string; destinataires?: string[] };
+
+const SEEDS: { slug: string; nom: string; config: unknown; historique?: HistSeed[] }[] = [
+  { slug: "ideal-audition", nom: "Ideal Audition", config: seedIdealAudition, historique: histIdealAudition as HistSeed[] },
 ];
 
 let ready: Promise<void> | null = null;
@@ -95,6 +99,18 @@ async function migrate(): Promise<void> {
     if (rows.length) {
       await q`INSERT INTO configs (tenant_id, version, statut, data, note)
         VALUES (${rows[0].id}, 1, 'publie', ${JSON.stringify(s.config)}::jsonb, 'Configuration de départ (partielle, à compléter par import)')`;
+    }
+    // Reprise unique de l'historique de l'ancien système, si l'historique du client est vide.
+    if (s.historique?.length) {
+      const t = (await q`SELECT t.id, (SELECT count(*) FROM historique h WHERE h.tenant_id = t.id)::int AS n
+        FROM tenants t WHERE t.slug = ${s.slug}`) as { id: number; n: number }[];
+      if (t.length && t[0].n === 0) {
+        for (const a of s.historique) {
+          await q`INSERT INTO historique (tenant_id, date_envoi, theme, titre, url, source, score, impact_type, impact_niveau, destinataires)
+            VALUES (${t[0].id}, ${a.date_envoi}::timestamptz, ${a.theme ?? null}, ${a.titre}, ${a.url ?? null}, ${a.source ?? null},
+                    ${a.score ?? null}, ${a.impact_type ?? null}, ${a.impact_niveau ?? null}, ${a.destinataires ?? []})`;
+        }
+      }
     }
   }
 }
