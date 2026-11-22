@@ -3,12 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
-import { checkPassword, clearSession, requireSuper, requireTenantAccess, setSession } from "@/lib/auth";
+import { checkPassword, clearSession, requireAdmin, requireSuper, requireTenantAccess, revokeAll, setSession } from "@/lib/auth";
 import { type Cfg, configParDefaut, discardDraft, publishDraft, restoreVersion, saveWorking, tenantBySlug, working } from "@/lib/config";
 import { hashPassword, randomPassword, randomToken, sha256 } from "@/lib/crypto";
 import { ensureSchema, sql } from "@/lib/db";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+/** Adresse de retour limitée à la console (pas de redirection vers un autre site). */
+const sur = (u: string) => (/^\/admin(\/[a-z0-9-]+)*$/.test(u) ? u : "/admin");
 const num = (f: FormData, k: string, d: number) => {
   const n = Number(str(f, k));
   return Number.isFinite(n) && str(f, k) !== "" ? n : d;
@@ -33,7 +35,7 @@ async function mutate(f: FormData, note: string, change: (cfg: Cfg) => void, bac
 export async function login(f: FormData) {
   const session = await checkPassword(str(f, "password"));
   if (!session) redirect("/login?erreur=1");
-  await setSession(session);
+  await setSession(session, f.get("souvenir") === "on");
   redirect(session.role === "client" ? `/admin/${session.slug}` : "/admin");
 }
 
@@ -211,6 +213,7 @@ export async function accesClient(f: FormData) {
   const pw = randomPassword();
   const { salt, hash } = hashPassword(pw);
   await sql()`UPDATE tenants SET admin_salt = ${salt}, admin_hash = ${hash} WHERE id = ${t.id}`;
+  await revokeAll("client", t.slug);
   await flash(`Mot de passe de la console pour ${t.nom} (accès limité à ce client)`, pw);
   revalidatePath("/admin/clients");
   redirect("/admin/clients");
@@ -219,6 +222,7 @@ export async function accesClient(f: FormData) {
 export async function retirerAccesClient(f: FormData) {
   await requireSuper();
   await sql()`UPDATE tenants SET admin_salt = NULL, admin_hash = NULL WHERE slug = ${str(f, "slug")}`;
+  await revokeAll("client", str(f, "slug"));
   revalidatePath("/admin/clients");
   redirect("/admin/clients");
 }
@@ -226,6 +230,27 @@ export async function retirerAccesClient(f: FormData) {
 export async function basculerClient(f: FormData) {
   await requireSuper();
   await sql()`UPDATE tenants SET actif = NOT actif WHERE slug = ${str(f, "slug")}`;
+  await revokeAll("client", str(f, "slug"));
   revalidatePath("/admin/clients");
   redirect("/admin/clients");
+}
+
+/** Appareils connectés : déconnecter un appareil précis, ou tous sauf celui-ci. */
+export async function revoquerAppareil(f: FormData) {
+  const s = await requireAdmin();
+  const id = str(f, "id");
+  const slug = s.role === "client" ? s.slug : null;
+  await sql()`UPDATE sessions SET revoked_at = now() WHERE id = ${id} AND role = ${s.role} AND (${slug}::text IS NULL OR slug = ${slug})`;
+  if (id === s.sid) { await clearSession(); redirect("/login"); }
+  const retour = sur(str(f, "retour"));
+  revalidatePath(retour);
+  redirect(retour);
+}
+
+export async function deconnecterAutres(f: FormData) {
+  const s = await requireAdmin();
+  await revokeAll(s.role, s.role === "client" ? s.slug : null, s.sid);
+  const retour = sur(str(f, "retour"));
+  revalidatePath(retour);
+  redirect(retour);
 }

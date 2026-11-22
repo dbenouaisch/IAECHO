@@ -13,7 +13,10 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
           <p className="muted">La console n&apos;est pas encore activée : ajoutez la variable <code>ECHO_ADMIN_PASSWORD</code> (12 caractères minimum) dans Vercel, puis redéployez.</p>
         ) : (
           <form action={login} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <div><label htmlFor="password">Mot de passe administrateur</label><input id="password" name="password" type="password" required autoFocus /></div>
+            <input type="text" name="username" autoComplete="username" defaultValue="Echo · console" hidden readOnly />
+            <div><label htmlFor="password">Mot de passe</label><input id="password" name="password" type="password" autoComplete="current-password" required autoFocus /></div>
+            <label className="check"><input type="checkbox" name="souvenir" defaultChecked /> Se souvenir de cet appareil pendant 6 mois</label>
+            <p className="muted" style={{ margin: 0 }}>Décochez sur un ordinateur partagé : la session s&apos;arrêtera à la fermeture du navigateur (12 h au plus).</p>
             {erreur && <p style={{ color: "#9C2119", margin: 0 }}>Mot de passe incorrect.</p>}
             <button className="btn p" type="submit">Se connecter</button>
           </form>

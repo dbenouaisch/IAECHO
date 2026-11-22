@@ -32,6 +32,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
         <nav style={{ display: "flex", flexDirection: "column", gap: 2 }}>
           <Link href="/admin/clients" className="on">Clients</Link>
           {clients.map((c) => <Link key={c.slug} href={`/admin/${c.slug}`}>→ {c.nom}</Link>)}
+          {clients[0] && <Link href={`/admin/${clients[0].slug}/appareils`}>Appareils connectés</Link>}
         </nav>
       </aside>
       <main className="main">

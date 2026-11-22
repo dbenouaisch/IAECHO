@@ -15,6 +15,7 @@ const ITEMS = [
   ["/retours", "Retours des lecteurs"],
   ["/historique", "Historique"],
   ["/journal", "Journal des exécutions"],
+  ["/appareils", "Appareils connectés"],
 ] as const;
 
 const I = {

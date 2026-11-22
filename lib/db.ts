@@ -118,6 +118,18 @@ async function migrate(): Promise<void> {
     updated_at timestamptz NOT NULL DEFAULT now()
   )`;
   await q`CREATE INDEX IF NOT EXISTS avis_tenant_date ON avis (tenant_id, updated_at DESC)`;
+  await q`CREATE TABLE IF NOT EXISTS sessions (
+    id text PRIMARY KEY,
+    role text NOT NULL CHECK (role IN ('super','client')),
+    slug text,
+    appareil text,
+    souvenir boolean NOT NULL DEFAULT true,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    last_seen timestamptz NOT NULL DEFAULT now(),
+    expires_at timestamptz NOT NULL,
+    revoked_at timestamptz
+  )`;
+  await q`CREATE INDEX IF NOT EXISTS sessions_role_slug ON sessions (role, slug)`;
 
   for (const s of SEEDS) {
     const rows = (await q`INSERT INTO tenants (slug, nom) VALUES (${s.slug}, ${s.nom})
