@@ -15,7 +15,7 @@ export async function getStatus(): Promise<Status> {
     const tenants = await listTenants();
     const clients = tenants.map((t) => {
       const v = tokenEnvName(t.slug);
-      return { slug: t.slug, nom: t.nom, actif: t.actif, variable_jeton: v, jeton_configure: (process.env[v] || "").length >= 32 };
+      return { slug: t.slug, nom: t.nom, actif: t.actif, variable_jeton: v, jeton_configure: (process.env[v] || "").trim().length >= 32 };
     });
     return { ok: clients.some((c) => c.jeton_configure), base: "ok", clients };
   } catch (e) {
