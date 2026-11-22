@@ -1,0 +1,86 @@
+import { ensureSchema, sql } from "./db";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type Cfg = Record<string, any>;
+export type Version = { id: number; version: number; statut: string; note: string | null; created_at: string; data: Cfg };
+
+export async function tenantBySlug(slug: string) {
+  await ensureSchema();
+  const rows = (await sql()`SELECT id, slug, nom, actif FROM tenants WHERE slug = ${slug}`) as {
+    id: number; slug: string; nom: string; actif: boolean;
+  }[];
+  return rows[0] ?? null;
+}
+
+export async function listVersions(tid: number) {
+  return (await sql()`SELECT id, version, statut, note, created_at FROM configs
+    WHERE tenant_id = ${tid} ORDER BY version DESC LIMIT 30`) as Omit<Version, "data">[];
+}
+
+export async function published(tid: number): Promise<Version | null> {
+  const rows = (await sql()`SELECT id, version, statut, note, created_at, data FROM configs
+    WHERE tenant_id = ${tid} AND statut = 'publie' ORDER BY version DESC LIMIT 1`) as Version[];
+  return rows[0] ?? null;
+}
+
+/** Brouillon plus récent que la version publiée, s'il existe. */
+export async function draft(tid: number): Promise<Version | null> {
+  const rows = (await sql()`SELECT id, version, statut, note, created_at, data FROM configs c
+    WHERE tenant_id = ${tid} AND statut = 'brouillon'
+      AND version > COALESCE((SELECT MAX(version) FROM configs WHERE tenant_id = ${tid} AND statut = 'publie'), 0)
+    ORDER BY version DESC LIMIT 1`) as Version[];
+  return rows[0] ?? null;
+}
+
+/** Copie de travail : le brouillon s'il existe, sinon la version publiée. */
+export async function working(tid: number): Promise<{ v: Version | null; isDraft: boolean }> {
+  const d = await draft(tid);
+  if (d) return { v: d, isDraft: true };
+  return { v: await published(tid), isDraft: false };
+}
+
+export async function saveWorking(tid: number, data: Cfg, note: string) {
+  const q = sql();
+  const d = await draft(tid);
+  if (d) {
+    await q`UPDATE configs SET data = ${JSON.stringify(data)}::jsonb, note = ${note}, created_at = now() WHERE id = ${d.id}`;
+    return d.version;
+  }
+  const last = (await q`SELECT COALESCE(MAX(version), 0) AS v FROM configs WHERE tenant_id = ${tid}`) as { v: number }[];
+  const version = Number(last[0].v) + 1;
+  await q`INSERT INTO configs (tenant_id, version, statut, data, note)
+    VALUES (${tid}, ${version}, 'brouillon', ${JSON.stringify(data)}::jsonb, ${note})`;
+  return version;
+}
+
+export async function publishDraft(tid: number) {
+  const d = await draft(tid);
+  if (!d) return null;
+  const q = sql();
+  await q`UPDATE configs SET statut = 'archive' WHERE tenant_id = ${tid} AND statut = 'publie'`;
+  await q`UPDATE configs SET statut = 'publie', created_at = now() WHERE id = ${d.id}`;
+  return d.version;
+}
+
+export async function discardDraft(tid: number) {
+  const d = await draft(tid);
+  if (d) await sql()`DELETE FROM configs WHERE id = ${d.id}`;
+}
+
+export async function restoreVersion(tid: number, version: number) {
+  const rows = (await sql()`SELECT data FROM configs WHERE tenant_id = ${tid} AND version = ${version}`) as { data: Cfg }[];
+  if (!rows.length) return null;
+  return saveWorking(tid, rows[0].data, `Restauration de la version ${version}`);
+}
+
+export async function historique(tid: number, jours = 30) {
+  return (await sql()`SELECT date_envoi, theme, titre, url, source, score, impact_type, impact_niveau FROM historique
+    WHERE tenant_id = ${tid} AND date_envoi > now() - make_interval(days => ${jours})
+    ORDER BY date_envoi DESC LIMIT 300`) as Record<string, string | number | null>[];
+}
+
+export async function executions(tid: number, n = 30) {
+  return (await sql()`SELECT id, created_at, mode, statut, articles_collectes, articles_retenus, mails_envoyes,
+      duree_secondes, resume, erreur, details
+    FROM executions WHERE tenant_id = ${tid} ORDER BY created_at DESC LIMIT ${n}`) as Cfg[];
+}

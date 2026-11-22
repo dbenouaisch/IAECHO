@@ -40,6 +40,12 @@ Un seul déploiement sert tous les clients. Chaque client a son espace (`tenants
    - URL : `https://<adresse-du-projet>.vercel.app/api/mcp`
    - En-tête de requête : `Authorization` = `Bearer <le jeton de l'étape 3>`
 
+## Console d'administration
+
+Adresse : `/admin` (connexion sur `/login`). Activée par la variable `ECHO_ADMIN_PASSWORD` (12 caractères minimum).
+
+Écrans : tableau de bord (exécutions, versions), réglages et identité, thèmes et sources, destinataires, consignes à Claude, historique, journal des exécutions. Toute modification va dans un **brouillon** ; les éditions n'utilisent que la version **publiée**. Une version archivée peut être restaurée dans un brouillon.
+
 ## Ajouter un client
 
 1. Insérer une ligne dans `tenants` (slug, nom) et sa configuration (outil `echo_importer_configuration`, ou fichier dans `seed/`).

@@ -1,0 +1,55 @@
+import Link from "next/link";
+import { type Cfg, tenantBySlug, working } from "@/lib/config";
+import { deleteTheme, saveTheme, toggleTheme } from "../../actions";
+
+export const dynamic = "force-dynamic";
+
+export default async function Themes({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ id?: string }> }) {
+  const { slug } = await params;
+  const { id } = await searchParams;
+  const t = (await tenantBySlug(slug))!;
+  const { v } = await working(t.id);
+  const themes: Cfg[] = v?.data?.themes ?? [];
+  const edit: Cfg | null = id === "nouveau" ? { id: "", nom: "", actif: true, priorite: "normale", mots_cles: [], precision: [], exclure: [], sources_rss: [] } : themes.find((x) => x.id === id) ?? null;
+  const base = `/admin/${slug}/themes`;
+  return (
+    <>
+      <div className="row between"><h1>Thèmes et sources</h1><Link className="btn p" href={`${base}?id=nouveau`}>+ Ajouter un thème</Link></div>
+      <p className="muted" style={{ margin: 0 }}>{themes.filter((x) => x.actif).length} thèmes actifs sur {themes.length}. Un thème avec flux RSS ne lit que ces flux ; sinon Echo cherche sur le web avec les mots-clés.</p>
+
+      {edit && (
+        <form action={saveTheme} className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={edit.id} />
+          <div className="row between"><h2>{edit.id ? `Modifier : ${edit.nom}` : "Nouveau thème"}</h2><Link href={base}>Fermer</Link></div>
+          <div className="grid">
+            <div><label htmlFor="nom">Nom affiché dans le mail</label><input id="nom" name="nom" type="text" required defaultValue={edit.nom} /></div>
+            <div><label htmlFor="priorite">Priorité</label><select id="priorite" name="priorite" defaultValue={edit.priorite}><option value="haute">Haute</option><option value="normale">Normale</option></select></div>
+          </div>
+          <label className="check"><input type="checkbox" name="actif" defaultChecked={edit.actif !== false} /> Thème actif</label>
+          <div><label htmlFor="mots_cles">Mots-clés (séparés par des virgules)</label><textarea id="mots_cles" name="mots_cles" defaultValue={(edit.mots_cles ?? []).join(", ")} style={{ minHeight: 70 }} /></div>
+          <div><label htmlFor="precision">Précisions (au moins une doit apparaître, facultatif)</label><textarea id="precision" name="precision" defaultValue={(edit.precision ?? []).join(", ")} style={{ minHeight: 60 }} /></div>
+          <div><label htmlFor="exclure">Mots à exclure</label><textarea id="exclure" name="exclure" defaultValue={(edit.exclure ?? []).join(", ")} style={{ minHeight: 60 }} /></div>
+          <div><label htmlFor="sources_rss">Flux RSS (un par ligne, facultatif)</label><textarea id="sources_rss" name="sources_rss" defaultValue={(edit.sources_rss ?? []).join("\n")} style={{ minHeight: 70 }} /></div>
+          <div className="row"><button className="btn p" type="submit">Enregistrer dans le brouillon</button></div>
+        </form>
+      )}
+      {edit?.id && (
+        <form action={deleteTheme} className="row"><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={edit.id} /><button className="btn s d" type="submit">Supprimer ce thème</button></form>
+      )}
+
+      <section className="card"><div className="scroll"><table>
+        <thead><tr><th>Actif</th><th>Thème</th><th>Collecte</th><th>Priorité</th><th>Mots-clés</th><th></th></tr></thead>
+        <tbody>{themes.map((x) => (
+          <tr key={x.id}>
+            <td><form action={toggleTheme}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={x.id} /><button className={`btn s ${x.actif ? "" : "d"}`} type="submit" aria-label={`Activer ou désactiver ${x.nom}`}>{x.actif ? "Oui" : "Non"}</button></form></td>
+            <td><strong>{x.nom}</strong></td>
+            <td className="muted">{x.sources_rss?.length ? `${x.sources_rss.length} flux RSS` : "Recherche web"}</td>
+            <td><span className={`tag ${x.priorite === "haute" ? "warn" : ""}`}>{x.priorite === "haute" ? "Haute" : "Normale"}</span></td>
+            <td className="chips">{(x.mots_cles ?? []).slice(0, 6).map((m: string) => <span key={m}>{m}</span>)}{(x.mots_cles ?? []).length > 6 && <span>+{x.mots_cles.length - 6}</span>}</td>
+            <td><Link className="btn s" href={`${base}?id=${x.id}`}>Modifier</Link></td>
+          </tr>
+        ))}</tbody>
+      </table></div></section>
+    </>
+  );
+}

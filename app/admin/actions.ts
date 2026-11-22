@@ -1,0 +1,140 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { checkPassword, clearSession, requireAdmin, setSession } from "@/lib/auth";
+import { type Cfg, discardDraft, publishDraft, restoreVersion, saveWorking, tenantBySlug, working } from "@/lib/config";
+
+const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+const num = (f: FormData, k: string, d: number) => {
+  const n = Number(str(f, k));
+  return Number.isFinite(n) && str(f, k) !== "" ? n : d;
+};
+const bool = (f: FormData, k: string) => f.get(k) === "on";
+const list = (s: string) => s.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
+const lines = (s: string) => s.split(/\n/).map((x) => x.trim()).filter(Boolean);
+
+async function mutate(f: FormData, note: string, change: (cfg: Cfg) => void, back?: string) {
+  await requireAdmin();
+  const slug = str(f, "slug");
+  const t = await tenantBySlug(slug);
+  if (!t) throw new Error("Client inconnu");
+  const w = await working(t.id);
+  const cfg: Cfg = structuredClone(w.v?.data ?? { schema_version: 1, entreprise: { nom: t.nom }, themes: [], destinataires: [] });
+  change(cfg);
+  await saveWorking(t.id, cfg, note);
+  revalidatePath(`/admin/${slug}`, "layout");
+  if (back) redirect(back);
+}
+
+export async function login(f: FormData) {
+  if (!checkPassword(str(f, "password"))) redirect("/login?erreur=1");
+  await setSession();
+  redirect("/admin");
+}
+
+export async function logout() {
+  await clearSession();
+  redirect("/login");
+}
+
+export async function saveReglages(f: FormData) {
+  await mutate(f, "Réglages modifiés", (c) => {
+    c.entreprise = { ...c.entreprise, nom: str(f, "entreprise_nom"), site: str(f, "entreprise_site"),
+      secteur: str(f, "entreprise_secteur"), langue: str(f, "langue") || "fr", pays: str(f, "pays") || "FR" };
+    c.identite = { ...c.identite, nom_agent: str(f, "nom_agent"), sous_titre: str(f, "sous_titre"), objet: str(f, "objet"),
+      couleur_accent: str(f, "couleur_accent"), couleur_bandeau: str(f, "couleur_bandeau"),
+      couleur_texte: str(f, "couleur_texte"), couleur_titre: str(f, "couleur_titre"),
+      police_titres: str(f, "police_titres"), police_texte: str(f, "police_texte"), url_logo: str(f, "url_logo") };
+    c.planning = { ...c.planning, actif: bool(f, "actif"), jours: f.getAll("jours").map(String),
+      heure: str(f, "heure"), jour_recap: str(f, "jour_recap"), envoyer_si_vide: bool(f, "envoyer_si_vide") };
+    c.collecte = { ...c.collecte, fraicheur_heures: num(f, "fraicheur_heures", 30),
+      fraicheur_lundi_heures: num(f, "fraicheur_lundi_heures", 78), articles_par_theme: num(f, "articles_par_theme", 10),
+      recherche_web: bool(f, "recherche_web"), recherches_web_max: num(f, "recherches_web_max", 30) };
+    c.analyse = { ...c.analyse, score_min: num(f, "score_min", 3), max_articles: num(f, "max_articles", 15),
+      essentiel_du_jour: bool(f, "essentiel_du_jour"), anti_repetition_jours: num(f, "anti_repetition_jours", 3),
+      anti_repetition_recap_jours: num(f, "anti_repetition_recap_jours", 7) };
+    c.alertes = { ...c.alertes, email: str(f, "alerte_email") };
+  });
+}
+
+export async function saveTheme(f: FormData) {
+  const id = str(f, "id") || `t${Date.now().toString(36)}`;
+  await mutate(f, `Thème « ${str(f, "nom")} » enregistré`, (c) => {
+    const t = { id, nom: str(f, "nom"), actif: bool(f, "actif"), priorite: str(f, "priorite") || "normale",
+      mots_cles: list(str(f, "mots_cles")), precision: list(str(f, "precision")), exclure: list(str(f, "exclure")),
+      sources_rss: lines(str(f, "sources_rss")) };
+    c.themes = c.themes ?? [];
+    const i = c.themes.findIndex((x: Cfg) => x.id === id);
+    if (i >= 0) c.themes[i] = { ...c.themes[i], ...t };
+    else c.themes.push(t);
+  }, `/admin/${str(f, "slug")}/themes`);
+}
+
+export async function toggleTheme(f: FormData) {
+  await mutate(f, "Thème activé ou désactivé", (c) => {
+    const t = (c.themes ?? []).find((x: Cfg) => x.id === str(f, "id"));
+    if (t) t.actif = !t.actif;
+  });
+}
+
+export async function deleteTheme(f: FormData) {
+  await mutate(f, "Thème supprimé", (c) => {
+    c.themes = (c.themes ?? []).filter((x: Cfg) => x.id !== str(f, "id"));
+    for (const d of c.destinataires ?? []) if (Array.isArray(d.themes)) d.themes = d.themes.filter((x: string) => x !== str(f, "id"));
+  }, `/admin/${str(f, "slug")}/themes`);
+}
+
+export async function saveDestinataire(f: FormData) {
+  const id = str(f, "id") || `d${Date.now().toString(36)}`;
+  await mutate(f, `Destinataire « ${str(f, "nom")} » enregistré`, (c) => {
+    const tous = bool(f, "tous");
+    const d = { id, nom: str(f, "nom"), email: str(f, "email"), actif: bool(f, "actif"), role: str(f, "role"),
+      format: str(f, "format") || "complet", themes: tous ? "tous" : f.getAll("themes").map(String) };
+    c.destinataires = c.destinataires ?? [];
+    const i = c.destinataires.findIndex((x: Cfg) => x.id === id);
+    if (i >= 0) c.destinataires[i] = { ...c.destinataires[i], ...d };
+    else c.destinataires.push(d);
+  }, `/admin/${str(f, "slug")}/destinataires`);
+}
+
+export async function deleteDestinataire(f: FormData) {
+  await mutate(f, "Destinataire supprimé", (c) => {
+    c.destinataires = (c.destinataires ?? []).filter((x: Cfg) => x.id !== str(f, "id"));
+  }, `/admin/${str(f, "slug")}/destinataires`);
+}
+
+export async function saveConsignes(f: FormData) {
+  await mutate(f, "Consignes modifiées", (c) => {
+    const out: Cfg = {};
+    for (const [k, v] of f.entries()) if (k.startsWith("c_")) out[k.slice(2)] = String(v).trim();
+    const nk = str(f, "nouvelle_cle").toLowerCase().replace(/[^a-z0-9_]/g, "_");
+    if (nk && str(f, "nouvelle_valeur")) out[nk] = str(f, "nouvelle_valeur");
+    c.consignes = out;
+  });
+}
+
+async function tenantFrom(f: FormData) {
+  await requireAdmin();
+  const t = await tenantBySlug(str(f, "slug"));
+  if (!t) throw new Error("Client inconnu");
+  return t;
+}
+
+export async function publish(f: FormData) {
+  const t = await tenantFrom(f);
+  await publishDraft(t.id);
+  revalidatePath(`/admin/${t.slug}`, "layout");
+}
+
+export async function discard(f: FormData) {
+  const t = await tenantFrom(f);
+  await discardDraft(t.id);
+  revalidatePath(`/admin/${t.slug}`, "layout");
+}
+
+export async function restore(f: FormData) {
+  const t = await tenantFrom(f);
+  await restoreVersion(t.id, num(f, "version", 0));
+  revalidatePath(`/admin/${t.slug}`, "layout");
+}
