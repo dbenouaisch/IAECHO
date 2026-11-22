@@ -17,7 +17,7 @@ Compte Claude du client                     Vercel (ce dépôt)
 
 Un seul déploiement sert tous les clients. Chaque client a son espace (`tenants`) et son propre jeton.
 
-## Outils exposés à Claude (7)
+## Outils exposés à Claude (9)
 
 | Outil | Rôle |
 |---|---|
@@ -25,6 +25,8 @@ Un seul déploiement sert tous les clients. Chaque client a son espace (`tenants
 | `echo_lire_historique` | Articles déjà envoyés sur N jours, pour éviter les doublons |
 | `echo_archiver_envoi` | Archive une édition réelle (rien en mode test) |
 | `echo_journaliser_execution` | Compte rendu de l'exécution, même en cas d'échec |
+| `echo_liens_avis` | Liens courts « Utile / Hors sujet » pour les articles d'un mail |
+| `echo_lire_avis` | Retours des lecteurs (par thème et derniers avis) |
 | `echo_lire_executions` | Derniers comptes rendus d'exécution (diagnostic, qualité) |
 | `echo_importer_configuration` | Nouvelle version de la configuration, en brouillon ou publiée |
 | `echo_importer_historique` | Reprise d'articles déjà envoyés par un ancien système, avec leur date |
@@ -46,11 +48,23 @@ Adresse : `/admin` (connexion sur `/login`). Activée par la variable `ECHO_ADMI
 
 Écrans : tableau de bord (exécutions, versions), réglages et identité, thèmes et sources, destinataires, consignes à Claude, historique, journal des exécutions. Toute modification va dans un **brouillon** ; les éditions n'utilisent que la version **publiée**. Une version archivée peut être restaurée dans un brouillon.
 
+## Retours des lecteurs
+
+Chaque article du mail porte deux liens courts (`/a/<id>/utile` et `/a/<id>/hors-sujet`, valables 60 jours). La page enregistre le clic par une petite étape automatique dans le navigateur : les robots qui pré-chargent les liens des mails ne comptent pas. Un seul avis par article et par lecteur, le dernier clic l'emporte. Écran **Retours des lecteurs** dans la console : bilan par thème, derniers avis, ajustements suggérés.
+
+## Rôles et clients
+
+- **Super-administrateur** : mot de passe `ECHO_ADMIN_PASSWORD`, voit tous les clients et l'écran **Clients** (`/admin/clients`).
+- **Administrateur client** : mot de passe généré dans l'écran Clients, accès limité à son espace.
+- Écran Clients : créer un client (configuration de départ en brouillon), créer / renouveler / révoquer le jeton du connecteur, créer / retirer l'accès console du client, suspendre un client. Les secrets ne sont affichés qu'une fois et stockés sous forme d'empreinte.
+
 ## Ajouter un client
 
-1. Insérer une ligne dans `tenants` (slug, nom) et sa configuration (outil `echo_importer_configuration`, ou fichier dans `seed/`).
-2. Ajouter la variable `ECHO_TOKEN_<SLUG>` (slug en majuscules, tirets remplacés par `_`) et redéployer.
-3. Dans le compte Claude du client : ajouter le connecteur avec ce jeton.
+1. Console › Clients › **Nouveau client** : l'espace est créé et le jeton du connecteur affiché une fois.
+2. Compléter la configuration (thèmes, destinataires, consignes) puis publier.
+3. Dans le compte Claude du client : ajouter le connecteur Echo avec ce jeton, installer la compétence `echo-veille`, créer la tâche planifiée.
+
+(Ancienne méthode, encore acceptée : variable Vercel `ECHO_TOKEN_<SLUG>`.)
 
 ## Développement
 

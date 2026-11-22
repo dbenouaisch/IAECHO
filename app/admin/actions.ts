@@ -2,8 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { checkPassword, clearSession, requireAdmin, setSession } from "@/lib/auth";
-import { type Cfg, discardDraft, publishDraft, restoreVersion, saveWorking, tenantBySlug, working } from "@/lib/config";
+import { cookies } from "next/headers";
+import { checkPassword, clearSession, requireSuper, requireTenantAccess, setSession } from "@/lib/auth";
+import { type Cfg, configParDefaut, discardDraft, publishDraft, restoreVersion, saveWorking, tenantBySlug, working } from "@/lib/config";
+import { hashPassword, randomPassword, randomToken, sha256 } from "@/lib/crypto";
+import { ensureSchema, sql } from "@/lib/db";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const num = (f: FormData, k: string, d: number) => {
@@ -15,8 +18,8 @@ const list = (s: string) => s.split(/[,\n]/).map((x) => x.trim()).filter(Boolean
 const lines = (s: string) => s.split(/\n/).map((x) => x.trim()).filter(Boolean);
 
 async function mutate(f: FormData, note: string, change: (cfg: Cfg) => void, back?: string) {
-  await requireAdmin();
   const slug = str(f, "slug");
+  await requireTenantAccess(slug);
   const t = await tenantBySlug(slug);
   if (!t) throw new Error("Client inconnu");
   const w = await working(t.id);
@@ -28,9 +31,10 @@ async function mutate(f: FormData, note: string, change: (cfg: Cfg) => void, bac
 }
 
 export async function login(f: FormData) {
-  if (!checkPassword(str(f, "password"))) redirect("/login?erreur=1");
-  await setSession();
-  redirect("/admin");
+  const session = await checkPassword(str(f, "password"));
+  if (!session) redirect("/login?erreur=1");
+  await setSession(session);
+  redirect(session.role === "client" ? `/admin/${session.slug}` : "/admin");
 }
 
 export async function logout() {
@@ -115,7 +119,7 @@ export async function saveConsignes(f: FormData) {
 }
 
 async function tenantFrom(f: FormData) {
-  await requireAdmin();
+  await requireTenantAccess(str(f, "slug"));
   const t = await tenantBySlug(str(f, "slug"));
   if (!t) throw new Error("Client inconnu");
   return t;
@@ -137,4 +141,91 @@ export async function restore(f: FormData) {
   const t = await tenantFrom(f);
   await restoreVersion(t.id, num(f, "version", 0));
   revalidatePath(`/admin/${t.slug}`, "layout");
+}
+
+export async function setPriorite(f: FormData) {
+  await mutate(f, "Priorité d'un thème modifiée", (c) => {
+    const t = (c.themes ?? []).find((x: Cfg) => x.id === str(f, "id"));
+    if (t) t.priorite = str(f, "priorite") === "haute" ? "haute" : "normale";
+  });
+}
+
+/* ---------- Gestion des clients (super-administrateur) ---------- */
+
+const FLASH = "echo_secret";
+
+/** Le secret n'est montré qu'une fois : il transite par un cookie court, lu par la page Clients. */
+async function flash(label: string, valeur: string) {
+  (await cookies()).set(FLASH, Buffer.from(JSON.stringify({ label, valeur })).toString("base64url"), {
+    httpOnly: true, secure: true, sameSite: "strict", path: "/admin/clients", maxAge: 300,
+  });
+}
+
+export async function oublierSecret() {
+  await requireSuper();
+  (await cookies()).delete({ name: FLASH, path: "/admin/clients" });
+  redirect("/admin/clients");
+}
+
+const slugify = (s: string) =>
+  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+
+export async function creerClient(f: FormData) {
+  await requireSuper();
+  await ensureSchema();
+  const nom = str(f, "nom");
+  const slug = slugify(str(f, "slug") || nom);
+  if (!nom || !slug || slug === "clients") redirect("/admin/clients?erreur=nom");
+  if (await tenantBySlug(slug)) redirect("/admin/clients?erreur=existe");
+  const token = randomToken(24);
+  const rows = (await sql()`INSERT INTO tenants (slug, nom, token_hash, token_hint, token_cree_le)
+    VALUES (${slug}, ${nom}, ${sha256(token)}, ${token.slice(-4)}, now()) RETURNING id`) as { id: number }[];
+  await saveWorking(rows[0].id, configParDefaut(nom, str(f, "site")), "Configuration de départ, à compléter");
+  await flash(`Jeton du connecteur pour ${nom} (en-tête Authorization : Bearer …)`, token);
+  revalidatePath("/admin/clients");
+  redirect("/admin/clients");
+}
+
+export async function renouvelerJeton(f: FormData) {
+  await requireSuper();
+  const t = await tenantBySlug(str(f, "slug"));
+  if (!t) redirect("/admin/clients");
+  const token = randomToken(24);
+  await sql()`UPDATE tenants SET token_hash = ${sha256(token)}, token_hint = ${token.slice(-4)}, token_cree_le = now() WHERE id = ${t.id}`;
+  await flash(`Nouveau jeton du connecteur pour ${t.nom} : l'ancien ne fonctionne plus`, token);
+  revalidatePath("/admin/clients");
+  redirect("/admin/clients");
+}
+
+export async function revoquerJeton(f: FormData) {
+  await requireSuper();
+  await sql()`UPDATE tenants SET token_hash = NULL, token_hint = NULL, token_cree_le = NULL WHERE slug = ${str(f, "slug")}`;
+  revalidatePath("/admin/clients");
+  redirect("/admin/clients");
+}
+
+export async function accesClient(f: FormData) {
+  await requireSuper();
+  const t = await tenantBySlug(str(f, "slug"));
+  if (!t) redirect("/admin/clients");
+  const pw = randomPassword();
+  const { salt, hash } = hashPassword(pw);
+  await sql()`UPDATE tenants SET admin_salt = ${salt}, admin_hash = ${hash} WHERE id = ${t.id}`;
+  await flash(`Mot de passe de la console pour ${t.nom} (accès limité à ce client)`, pw);
+  revalidatePath("/admin/clients");
+  redirect("/admin/clients");
+}
+
+export async function retirerAccesClient(f: FormData) {
+  await requireSuper();
+  await sql()`UPDATE tenants SET admin_salt = NULL, admin_hash = NULL WHERE slug = ${str(f, "slug")}`;
+  revalidatePath("/admin/clients");
+  redirect("/admin/clients");
+}
+
+export async function basculerClient(f: FormData) {
+  await requireSuper();
+  await sql()`UPDATE tenants SET actif = NOT actif WHERE slug = ${str(f, "slug")}`;
+  revalidatePath("/admin/clients");
+  redirect("/admin/clients");
 }

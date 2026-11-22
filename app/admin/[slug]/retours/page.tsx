@@ -1,0 +1,83 @@
+import Link from "next/link";
+import { recents, statsParTheme } from "@/lib/avis";
+import { type Cfg, tenantBySlug, working } from "@/lib/config";
+import { setPriorite, toggleTheme } from "../../actions";
+
+export const dynamic = "force-dynamic";
+
+const fmt = (d: string) => new Date(d).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" });
+/** Seuils d'une suggestion : au moins 3 avis « hors sujet » et au moins la moitié des avis du thème. */
+const MIN_HS = 3;
+
+export default async function Retours({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ jours?: string }> }) {
+  const { slug } = await params;
+  const jours = [7, 30, 90].includes(Number((await searchParams).jours)) ? Number((await searchParams).jours) : 30;
+  const t = (await tenantBySlug(slug))!;
+  const [stats, derniers, { v }] = await Promise.all([statsParTheme(t.id, jours), recents(t.id, jours, 80), working(t.id)]);
+  const themes: Cfg[] = v?.data?.themes ?? [];
+  const parNom = (nom: string) => themes.find((x) => x.nom === nom);
+  const total = stats.reduce((a, s) => ({ u: a.u + s.utile, h: a.h + s.hors_sujet }), { u: 0, h: 0 });
+  const suggestions = stats.filter((s) => s.hors_sujet >= MIN_HS && s.hors_sujet >= s.utile);
+  const base = `/admin/${slug}/retours`;
+
+  return (
+    <>
+      <div className="row between">
+        <h1>Retours des lecteurs</h1>
+        <div className="row">{[7, 30, 90].map((j) => <Link key={j} className={`btn s ${j === jours ? "p" : ""}`} href={`${base}?jours=${j}`}>{j} jours</Link>)}</div>
+      </div>
+      <p className="muted" style={{ margin: 0 }}>Chaque article du mail porte deux liens « Utile » et « Hors sujet ». Echo lit ces retours à chaque édition pour ajuster sa notation ; ici, vous décidez des réglages à changer.</p>
+
+      <div className="grid">
+        <div className="card kpi"><div className="muted">Avis reçus</div><div className="v">{total.u + total.h}</div><div className="muted">sur {jours} jours</div></div>
+        <div className="card kpi"><div className="muted">Jugés utiles</div><div className="v">{total.u}</div><div className="muted">{total.u + total.h ? Math.round((100 * total.u) / (total.u + total.h)) : 0} %</div></div>
+        <div className="card kpi"><div className="muted">Jugés hors sujet</div><div className="v">{total.h}</div><div className="muted">{total.u + total.h ? Math.round((100 * total.h) / (total.u + total.h)) : 0} %</div></div>
+      </div>
+
+      <section className="card">
+        <h2>Ajustements suggérés</h2>
+        {suggestions.length === 0 ? (
+          <p className="muted">Aucun thème ne cumule assez d&apos;avis « hors sujet » ({MIN_HS} au moins, et plus que d&apos;avis utiles).</p>
+        ) : suggestions.map((s) => {
+          const th = parNom(s.theme);
+          return (
+            <div key={s.theme} className="row between" style={{ padding: "12px 0", borderBottom: "1px solid #EEF0F4" }}>
+              <div><strong>{s.theme}</strong> <span className="muted">· {s.hors_sujet} hors sujet, {s.utile} utile(s)</span>
+                <div className="muted">Pistes : ajouter des mots à exclure, préciser les mots-clés, baisser la priorité ou désactiver le thème.</div></div>
+              {th ? (
+                <div className="row">
+                  <Link className="btn s" href={`/admin/${slug}/themes?id=${th.id}`}>Modifier le thème</Link>
+                  {th.priorite === "haute" && (<form action={setPriorite}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={th.id} /><input type="hidden" name="priorite" value="normale" /><button className="btn s" type="submit">Passer en priorité normale</button></form>)}
+                  {th.actif && (<form action={toggleTheme}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={th.id} /><button className="btn s d" type="submit">Désactiver</button></form>)}
+                </div>
+              ) : <span className="muted">Thème introuvable dans la configuration</span>}
+            </div>
+          );
+        })}
+        <p className="muted" style={{ marginBottom: 0 }}>Ces boutons modifient le brouillon : publiez-le depuis la barre du haut pour l&apos;appliquer.</p>
+      </section>
+
+      <section className="card"><h2>Par thème</h2><div className="scroll"><table>
+        <thead><tr><th>Thème</th><th>Utile</th><th>Hors sujet</th><th>Part hors sujet</th></tr></thead>
+        <tbody>{stats.map((s) => {
+          const n = s.utile + s.hors_sujet;
+          const p = n ? Math.round((100 * s.hors_sujet) / n) : 0;
+          return <tr key={s.theme}><td>{s.theme}</td><td>{s.utile}</td><td>{s.hors_sujet}</td><td><span className={`tag ${p >= 50 ? "ko" : p >= 25 ? "warn" : "ok"}`}>{p} %</span></td></tr>;
+        })}{!stats.length && <tr><td colSpan={4} className="muted">Aucun retour sur la période.</td></tr>}</tbody>
+      </table></div></section>
+
+      <section className="card"><h2>Derniers avis</h2><div className="scroll"><table>
+        <thead><tr><th>Date</th><th>Avis</th><th>Article</th><th>Thème</th><th>Lecteur</th></tr></thead>
+        <tbody>{derniers.map((d, i) => (
+          <tr key={i}>
+            <td style={{ whiteSpace: "nowrap" }}>{fmt(d.updated_at)}</td>
+            <td><span className={`tag ${d.valeur === "utile" ? "ok" : "ko"}`}>{d.valeur === "utile" ? "Utile" : "Hors sujet"}</span>{d.mode === "test" && <span className="tag" style={{ marginLeft: 4 }}>test</span>}</td>
+            <td>{d.url ? <a href={d.url} target="_blank" rel="noreferrer">{d.titre}</a> : d.titre}</td>
+            <td className="muted">{d.theme}</td>
+            <td className="muted">{d.email}</td>
+          </tr>
+        ))}{!derniers.length && <tr><td colSpan={5} className="muted">Aucun avis pour l&apos;instant.</td></tr>}</tbody>
+      </table></div></section>
+    </>
+  );
+}

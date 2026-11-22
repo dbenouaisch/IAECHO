@@ -20,7 +20,8 @@ Noter l'heure de début pour la durée.
 1. Appeler `echo_lire_configuration`. Elle renvoie `configuration` (schéma ci-dessous) et `maintenant_paris`.
 2. Déterminer le jour (lun… dim) à Paris. C'est le **jour du récap** si égal à `planning.jour_recap`.
 3. Appeler `echo_lire_historique` avec `jours = analyse.anti_repetition_recap_jours` le jour du récap, sinon `analyse.anti_repetition_jours` (7 si absent).
-4. En mode `reel` : si `planning.actif` vaut `false` (agent en pause), ou si le jour n'est pas dans `planning.jours`, ne rien envoyer : journaliser `rien_a_envoyer` avec le résumé « agent en pause » ou « jour non prévu » et s'arrêter. (`planning.heure` est indicative : l'heure réelle est celle de la tâche planifiée.)
+4. Appeler `echo_lire_avis` (30 jours) : retours « Utile / Hors sujet » des lecteurs, utilisés à l'étape 4.
+5. En mode `reel` : si `planning.actif` vaut `false` (agent en pause), ou si le jour n'est pas dans `planning.jours`, ne rien envoyer : journaliser `rien_a_envoyer` avec le résumé « agent en pause » ou « jour non prévu » et s'arrêter. (`planning.heure` est indicative : l'heure réelle est celle de la tâche planifiée.)
 
 Schéma de la configuration (champs absents = valeur par défaut raisonnable) :
 - `entreprise` : nom, site, secteur, langue, pays
@@ -67,6 +68,8 @@ Avec `consignes.contexte_entreprise`, `consignes.criteres_pertinence` et, si ell
 - **impact** : type `opportunite` | `info` | `risque`, niveau `fort` | `moyen` | `faible`, centré sur l'entreprise du client ;
 - **action suggérée** courte, adaptée au rôle du lecteur si utile.
 
+**Retours des lecteurs** (`echo_lire_avis`) : un article proche d'articles jugés « hors sujet » (même type de sujet, même source peu pertinente, même angle) perd 1 point ; proche d'articles jugés « utiles », il gagne 1 point (note bornée de 1 à 5). Un thème majoritairement jugé hors sujet appelle plus d'exigence.
+
 Garder les articles de note ≥ `analyse.score_min`, au plus `analyse.max_articles`, triés par thème (priorité haute d'abord) puis par note. Rejet `note_insuffisante` ou `plafond` pour les autres.
 
 Si `analyse.essentiel_du_jour` : rédiger « L'essentiel du jour » selon `consignes.essentiel_du_jour`.
@@ -82,6 +85,8 @@ En mode `test`, ajouter en bas du mail une ligne « Chiffres du test » : collec
 ## Étape 5 — Composer les mails
 
 Un mail par destinataire `actif` (en mode test : un mail par adresse de test, contenu = tous les thèmes). Limiter aux thèmes du destinataire. Format `essentiel` : l'essentiel du jour + les articles d'impact fort seulement.
+
+**Liens de retour** : pour chaque mail, appeler `echo_liens_avis` (mode, adresse du destinataire, articles de ce mail : titre, url, thème) et placer sous chaque article, discrètement, les deux liens renvoyés : « Utile » et « Hors sujet ». Ajouter au pied : « Un clic sur Utile ou Hors sujet affine les prochaines éditions. » Si l'outil est indisponible, envoyer le mail sans ces liens.
 
 **Objet** : `identite.objet` avec `{nom_agent}`, `{entreprise}` = `entreprise.nom`, `{date}` = date longue en français (« lundi 23 novembre »), `{prenom}`. En mode test, préfixer par `[Test] `.
 

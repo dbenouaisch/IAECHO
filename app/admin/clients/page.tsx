@@ -1,0 +1,91 @@
+import Link from "next/link";
+import { cookies } from "next/headers";
+import { requireSuper } from "@/lib/auth";
+import { ensureSchema, sql } from "@/lib/db";
+import { tokenEnvName } from "@/lib/tenants";
+import { accesClient, basculerClient, creerClient, logout, oublierSecret, renouvelerJeton, retirerAccesClient, revoquerJeton } from "../actions";
+
+export const dynamic = "force-dynamic";
+
+type Ligne = { id: number; slug: string; nom: string; actif: boolean; token_hint: string | null; token_cree_le: string | null; acces: boolean; created_at: string; version: number | null };
+
+const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }) : "—");
+const ERREURS: Record<string, string> = { nom: "Indiquez un nom de client.", existe: "Un client avec cet identifiant existe déjà." };
+
+export default async function Clients({ searchParams }: { searchParams: Promise<{ erreur?: string }> }) {
+  await requireSuper();
+  await ensureSchema();
+  const { erreur } = await searchParams;
+  const clients = (await sql()`SELECT t.id, t.slug, t.nom, t.actif, t.token_hint, t.token_cree_le, (t.admin_hash IS NOT NULL) AS acces, t.created_at,
+      (SELECT MAX(version) FROM configs c WHERE c.tenant_id = t.id AND c.statut = 'publie') AS version
+    FROM tenants t ORDER BY t.created_at`) as Ligne[];
+  const raw = (await cookies()).get("echo_secret")?.value;
+  let secret: { label: string; valeur: string } | null = null;
+  try { secret = raw ? JSON.parse(Buffer.from(raw, "base64url").toString()) : null; } catch { secret = null; }
+
+  return (
+    <div className="shell">
+      <aside className="side">
+        <div className="brand"><div className="logo">E</div><div><div style={{ fontFamily: "Raleway,Arial", fontWeight: 800, fontSize: 19 }}>Echo</div><div style={{ fontSize: 12, color: "#C9CED9" }}>Super-administrateur</div></div></div>
+        <nav style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <Link href="/admin/clients" className="on">Clients</Link>
+          {clients.map((c) => <Link key={c.slug} href={`/admin/${c.slug}`}>→ {c.nom}</Link>)}
+        </nav>
+      </aside>
+      <main className="main">
+        <header className="topbar"><div className="who">Clients Echo</div><form action={logout}><button className="btn s" type="submit">Se déconnecter</button></form></header>
+        <div className="content"><div className="wrap">
+          {secret && (
+            <section className="banner" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <strong>{secret.label}</strong>
+              <code style={{ fontSize: 16, background: "#fff", border: "1px solid #E3E6ED", borderRadius: 8, padding: "10px 12px", wordBreak: "break-all", userSelect: "all" }}>{secret.valeur}</code>
+              <span className="muted">Copiez-le maintenant : il ne sera plus jamais affiché. Il est stocké uniquement sous forme d&apos;empreinte.</span>
+              <form action={oublierSecret}><button className="btn s p" type="submit">C&apos;est copié, masquer</button></form>
+            </section>
+          )}
+
+          <h1>Clients</h1>
+          <section className="card"><div className="scroll"><table>
+            <thead><tr><th>Client</th><th>Statut</th><th>Configuration</th><th>Jeton du connecteur</th><th>Accès console du client</th><th></th></tr></thead>
+            <tbody>{clients.map((c) => (
+              <tr key={c.id}>
+                <td><Link href={`/admin/${c.slug}`}><strong>{c.nom}</strong></Link><div className="muted">{c.slug} · créé le {fmt(c.created_at)}</div></td>
+                <td><span className={`tag ${c.actif ? "ok" : "ko"}`}>{c.actif ? "Actif" : "Suspendu"}</span></td>
+                <td>{c.version ? `v${c.version} publiée` : <span className="tag warn">Non publiée</span>}</td>
+                <td>
+                  {c.token_hint ? <>…{c.token_hint} <span className="muted">({fmt(c.token_cree_le)})</span></> : <span className="muted">Variable Vercel {tokenEnvName(c.slug)}</span>}
+                  <div className="row" style={{ marginTop: 6 }}>
+                    <form action={renouvelerJeton}><input type="hidden" name="slug" value={c.slug} /><button className="btn s" type="submit">{c.token_hint ? "Renouveler" : "Créer un jeton"}</button></form>
+                    {c.token_hint && <form action={revoquerJeton}><input type="hidden" name="slug" value={c.slug} /><button className="btn s d" type="submit">Révoquer</button></form>}
+                  </div>
+                </td>
+                <td>
+                  {c.acces ? <span className="tag ok">Activé</span> : <span className="muted">Aucun</span>}
+                  <div className="row" style={{ marginTop: 6 }}>
+                    <form action={accesClient}><input type="hidden" name="slug" value={c.slug} /><button className="btn s" type="submit">{c.acces ? "Nouveau mot de passe" : "Créer un accès"}</button></form>
+                    {c.acces && <form action={retirerAccesClient}><input type="hidden" name="slug" value={c.slug} /><button className="btn s d" type="submit">Retirer</button></form>}
+                  </div>
+                </td>
+                <td><form action={basculerClient}><input type="hidden" name="slug" value={c.slug} /><button className={`btn s ${c.actif ? "d" : ""}`} type="submit">{c.actif ? "Suspendre" : "Réactiver"}</button></form></td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+            <p className="muted" style={{ marginBottom: 0 }}>Suspendre un client coupe immédiatement son connecteur et son accès à la console ; ses données sont conservées. Un jeton créé ici remplace la variable Vercel du client.</p>
+          </section>
+
+          <form action={creerClient} className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <h2>Nouveau client</h2>
+            {erreur && <p style={{ color: "#9C2119", margin: 0 }}>{ERREURS[erreur] ?? "Erreur."}</p>}
+            <div className="grid">
+              <div><label htmlFor="nom">Nom de la société</label><input id="nom" name="nom" type="text" required /></div>
+              <div><label htmlFor="slug">Identifiant (facultatif)</label><input id="slug" name="slug" type="text" placeholder="calculé depuis le nom" /></div>
+              <div><label htmlFor="site">Site web</label><input id="site" name="site" type="url" placeholder="https://" /></div>
+            </div>
+            <p className="muted" style={{ margin: 0 }}>Crée l&apos;espace du client avec une configuration de départ en brouillon (sans thèmes ni destinataires) et génère son jeton de connecteur, affiché une seule fois.</p>
+            <div><button className="btn p" type="submit">Créer le client</button></div>
+          </form>
+        </div></div>
+      </main>
+    </div>
+  );
+}

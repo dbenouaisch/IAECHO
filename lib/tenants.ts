@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { sha256 } from "./crypto";
 import { ensureSchema, sql } from "./db";
 
 export type Tenant = { id: number; slug: string; nom: string };
@@ -30,6 +31,10 @@ export async function tenantFromToken(token: string | undefined): Promise<Tenant
     console.warn("[echo-auth] refus : aucun jeton reçu (en-tête Authorization ou x-api-key absent)");
     return null;
   }
+  // 1) Jeton géré dans la console : comparé par empreinte, jamais stocké en clair.
+  const byHash = (await sql()`SELECT id, slug, nom FROM tenants WHERE actif AND token_hash = ${sha256(token)}`) as Tenant[];
+  if (byHash.length) return byHash[0];
+  // 2) Repli : variable d'environnement ECHO_TOKEN_<SLUG> (premiers clients).
   for (const t of tenants) {
     if (!t.actif) continue;
     const expected = clean(process.env[tokenEnvName(t.slug)]);

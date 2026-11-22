@@ -84,3 +84,26 @@ export async function executions(tid: number, n = 30) {
       duree_secondes, resume, erreur, details
     FROM executions WHERE tenant_id = ${tid} ORDER BY created_at DESC LIMIT ${n}`) as Cfg[];
 }
+
+/** Configuration de départ d'un nouveau client : neutre, à compléter dans la console. */
+export function configParDefaut(nom: string, site = ""): Cfg {
+  return {
+    schema_version: 1,
+    entreprise: { nom, site, secteur: "", langue: "fr", pays: "FR" },
+    identite: { nom_agent: "Echo", sous_titre: "Veille marché", objet: "{nom_agent} | Veille {entreprise} du {date}",
+      couleur_accent: "#C24E00", couleur_bandeau: "#30395C", couleur_texte: "#3B495B", couleur_titre: "#212121",
+      police_titres: "Arial", police_texte: "Arial", url_logo: "" },
+    planning: { actif: true, jours: ["lun", "mar", "mer", "jeu", "ven"], heure: "08:00", fuseau: "Europe/Paris", jour_recap: "ven", envoyer_si_vide: false },
+    collecte: { fraicheur_heures: 30, fraicheur_lundi_heures: 78, articles_par_theme: 10, recherche_web: true, recherches_web_max: 30 },
+    analyse: { score_min: 3, max_articles: 15, essentiel_du_jour: true, anti_repetition_jours: 3, anti_repetition_recap_jours: 7 },
+    alertes: { email: "" },
+    themes: [],
+    destinataires: [],
+    consignes: {
+      contexte_entreprise: `${nom} : [décrire l'activité, les clients, l'offre et qui lit la veille].`,
+      criteres_pertinence: "Garder ce qui peut changer une décision des dirigeants. Écarter les communiqués sans information nouvelle et les doublons.",
+      essentiel_du_jour: "3 à 5 points, 25 mots au plus par point, du plus important au moins important.",
+      recap_semaine: "Le vendredi : 2 à 4 tendances de la semaine et les échéances datées à venir.",
+    },
+  };
+}

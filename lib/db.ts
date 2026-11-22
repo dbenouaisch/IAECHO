@@ -92,6 +92,32 @@ async function migrate(): Promise<void> {
     details jsonb
   )`;
   await q`CREATE INDEX IF NOT EXISTS executions_tenant_date ON executions (tenant_id, created_at DESC)`;
+  // Point 12 : jetons et accès administrateur par client
+  await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS token_hash text`;
+  await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS token_hint text`;
+  await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS token_cree_le timestamptz`;
+  await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS admin_salt text`;
+  await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS admin_hash text`;
+  await q`CREATE UNIQUE INDEX IF NOT EXISTS tenants_token_hash ON tenants (token_hash) WHERE token_hash IS NOT NULL`;
+  // Point 10 : retours des lecteurs (un lien court par article et par destinataire)
+  await q`CREATE TABLE IF NOT EXISTS avis_liens (
+    id text PRIMARY KEY,
+    tenant_id int NOT NULL REFERENCES tenants(id),
+    email text,
+    titre text NOT NULL,
+    url text,
+    theme text,
+    mode text NOT NULL DEFAULT 'reel',
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`;
+  await q`CREATE TABLE IF NOT EXISTS avis (
+    lien_id text PRIMARY KEY REFERENCES avis_liens(id),
+    tenant_id int NOT NULL REFERENCES tenants(id),
+    valeur text NOT NULL CHECK (valeur IN ('utile','hors_sujet')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`;
+  await q`CREATE INDEX IF NOT EXISTS avis_tenant_date ON avis (tenant_id, updated_at DESC)`;
 
   for (const s of SEEDS) {
     const rows = (await q`INSERT INTO tenants (slug, nom) VALUES (${s.slug}, ${s.nom})

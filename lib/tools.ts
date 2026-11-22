@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { createMcpHandler } from "mcp-handler";
 import { sql } from "./db";
 import type { Tenant } from "./tenants";
+import { creerLiens, recents, statsParTheme } from "./avis";
 
 type McpServer = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
 
@@ -109,6 +110,32 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         RETURNING id, created_at`) as { id: number; created_at: string }[];
       return text({ enregistre: true, execution: rows[0] });
     },
+  );
+
+  server.registerTool(
+    "echo_liens_avis",
+    {
+      title: "Créer les liens « Utile / Hors sujet » d'un mail",
+      description:
+        "Pour un destinataire et les articles de SON mail, renvoie deux liens courts par article (utile, hors_sujet) à placer sous chaque article. À appeler une fois par destinataire, juste avant de composer son mail, en mode test comme en mode réel.",
+      inputSchema: z.object({
+        mode: z.enum(["test", "reel"]),
+        destinataire_email: z.string(),
+        articles: z.array(z.object({ titre: z.string(), url: z.string().optional(), theme: z.string().optional() })).max(60),
+      }),
+    },
+    async ({ mode, destinataire_email, articles }) => text({ liens: await creerLiens(tenant.id, mode, destinataire_email, articles) }),
+  );
+
+  server.registerTool(
+    "echo_lire_avis",
+    {
+      title: "Lire les retours des lecteurs",
+      description:
+        "Renvoie les retours « Utile / Hors sujet » des lecteurs sur N jours : bilan par thème et derniers avis (titre, thème, valeur). À lire au début de chaque édition pour ajuster la notation : sujets proches d'articles jugés hors sujet = note plus basse ; proches d'articles jugés utiles = note plus haute.",
+      inputSchema: z.object({ jours: z.number().int().min(1).max(90).default(30) }),
+    },
+    async ({ jours }) => text({ jours, par_theme: await statsParTheme(tenant.id, jours), derniers: await recents(tenant.id, jours, 60) }),
   );
 
   server.registerTool(
