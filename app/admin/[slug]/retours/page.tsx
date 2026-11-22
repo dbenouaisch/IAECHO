@@ -24,7 +24,7 @@ export default async function Retours({ params, searchParams }: { params: Promis
     <>
       <div className="row between">
         <h1>Retours des lecteurs</h1>
-        <div className="row">{[7, 30, 90].map((j) => <Link key={j} className={`btn s ${j === jours ? "p" : ""}`} href={`${base}?jours=${j}`}>{j} jours</Link>)}</div>
+        <div className="row seg period">{[7, 30, 90].map((j) => <Link key={j} className={`btn s ${j === jours ? "p" : ""}`} href={`${base}?jours=${j}`}>{j} jours</Link>)}</div>
       </div>
       <p className="muted" style={{ margin: 0 }}>Chaque article du mail porte deux liens « Utile » et « Hors sujet ». Echo lit ces retours à chaque édition pour ajuster sa notation ; ici, vous décidez des réglages à changer.</p>
 
@@ -62,7 +62,7 @@ export default async function Retours({ params, searchParams }: { params: Promis
         <tbody>{stats.map((s) => {
           const n = s.utile + s.hors_sujet;
           const p = n ? Math.round((100 * s.hors_sujet) / n) : 0;
-          return <tr key={s.theme}><td data-label="Thème" data-titre="">{s.theme}</td><td data-label="Utile">{s.utile}</td><td data-label="Hors sujet">{s.hors_sujet}</td><td data-label="Part hors sujet"><span className={`tag ${p >= 50 ? "ko" : p >= 25 ? "warn" : "ok"}`}>{p} %</span></td></tr>;
+          return <tr key={s.theme}><td data-label="Thème" data-titre="">{s.theme}</td><td data-label="Utile">{s.utile}</td><td data-label="Hors sujet">{s.hors_sujet}</td><td data-label="Part hors sujet" data-badge=""><span className={`tag ${p >= 50 ? "ko" : p >= 25 ? "warn" : "ok"}`}>{p} %</span></td></tr>;
         })}{!stats.length && <tr><td data-vide="" colSpan={4} className="muted">Aucun retour sur la période.</td></tr>}</tbody>
       </table></div></section>
 
@@ -71,10 +71,10 @@ export default async function Retours({ params, searchParams }: { params: Promis
         <tbody>{derniers.map((d, i) => (
           <tr key={i}>
             <td data-label="Date" style={{ whiteSpace: "nowrap" }}>{fmt(d.updated_at)}</td>
-            <td data-label="Avis"><span className={`tag ${d.valeur === "utile" ? "ok" : "ko"}`}>{d.valeur === "utile" ? "Utile" : "Hors sujet"}</span>{d.mode === "test" && <span className="tag" style={{ marginLeft: 4 }}>test</span>}</td>
+            <td data-label="Avis" data-badge=""><span className={`tag ${d.valeur === "utile" ? "ok" : "ko"}`}>{d.valeur === "utile" ? "Utile" : "Hors sujet"}</span>{d.mode === "test" && <span className="tag" style={{ marginLeft: 4 }}>test</span>}</td>
             <td data-label="Article" data-titre="">{d.url ? <a href={d.url} target="_blank" rel="noreferrer">{d.titre}</a> : d.titre}</td>
             <td data-label="Thème" className="muted">{d.theme}</td>
-            <td data-label="Lecteur" className="muted">{d.email}</td>
+            <td data-label="Lecteur" data-wide="" className="muted">{d.email}</td>
           </tr>
         ))}{!derniers.length && <tr><td data-vide="" colSpan={5} className="muted">Aucun avis pour l&apos;instant.</td></tr>}</tbody>
       </table></div></section>

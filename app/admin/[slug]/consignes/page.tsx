@@ -33,7 +33,7 @@ export default async function Consignes({ params }: { params: Promise<{ slug: st
         <div className="grid" style={{ marginTop: 12 }}><div><label htmlFor="nouvelle_cle">Nom (ex. ton_redaction)</label><input id="nouvelle_cle" name="nouvelle_cle" type="text" /></div></div>
         <div style={{ marginTop: 12 }}><label htmlFor="nouvelle_valeur">Texte</label><textarea id="nouvelle_valeur" name="nouvelle_valeur" /></div>
       </section>
-      <div><button className="btn p" type="submit">Enregistrer dans le brouillon</button></div>
+      <div className="row savebar"><button className="btn p" type="submit">Enregistrer dans le brouillon</button></div>
     </form>
   );
 }

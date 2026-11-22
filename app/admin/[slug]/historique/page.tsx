@@ -72,7 +72,8 @@ export default async function Historique({ params, searchParams }: {
     <>
       <h1>Historique des envois</h1>
       <p className="muted" style={{ margin: 0 }}>{tous.length} articles envoyés en édition réelle sur 30 jours. Echo s&apos;en sert pour ne pas renvoyer un même sujet. <span className="desktop-only">Cliquez sur un en-tête de colonne pour trier.</span></p>
-      <div className="row">
+      <div className="filters">
+      <div className="row seg">
         <span className="muted">Impact :</span>
         <Link className={`btn s ${filtre === "" ? "p" : ""}`} href={url({ impact: "" })}>Tous ({tous.length})</Link>
         {Object.entries(IMPACT).map(([k, [, l]]) => (
@@ -90,6 +91,7 @@ export default async function Historique({ params, searchParams }: {
           );
         })}
       </div>
+      </div>
       <section className="card"><div className="scroll"><table className="cards">
         <thead><tr>{head("date", "Date")}{head("theme", "Thème")}<th>Article</th>{head("note", "Note")}{head("impact", "Impact")}</tr></thead>
         <tbody>{rows.map((r, i) => {
@@ -97,10 +99,10 @@ export default async function Historique({ params, searchParams }: {
           return (
             <tr key={i}>
               <td data-label="Date" style={{ whiteSpace: "nowrap" }}>{fmt(String(r.date_envoi))}</td>
-              <td data-label="Thème" className="muted">{r.theme}</td>
+              <td data-label="Thème" data-wide="" className="muted">{r.theme}</td>
               <td data-label="Article" data-titre="">{r.url ? <a href={String(r.url)} target="_blank" rel="noreferrer">{r.titre}</a> : r.titre}<div className="muted">{r.source}</div></td>
               <td data-label="Note">{r.score ?? "—"}</td>
-              <td data-label="Impact" style={{ whiteSpace: "nowrap" }}>{im ? <span className={`tag ${im[0]}`}>{im[1]}{r.impact_niveau ? ` · ${r.impact_niveau}` : ""}</span> : "—"}</td>
+              <td data-label="Impact" data-wide="" style={{ whiteSpace: "nowrap" }}>{im ? <span className={`tag ${im[0]}`}>{im[1]}{r.impact_niveau ? ` · ${r.impact_niveau}` : ""}</span> : "—"}</td>
             </tr>
           );
         })}{!rows.length && <tr><td data-vide="" colSpan={5} className="muted">Aucun article pour ce filtre.</td></tr>}</tbody>

@@ -38,7 +38,7 @@ export default async function Dashboard({ params }: { params: Promise<{ slug: st
         <div className="row between"><h2>Dernières exécutions</h2><Link href={`/admin/${slug}/journal`}>Tout le journal</Link></div>
         <div className="scroll"><table className="cards"><thead><tr><th>Date</th><th>Mode</th><th>Statut</th><th>Collectés</th><th>Retenus</th><th>Mails</th><th>Résumé</th></tr></thead>
           <tbody>{ex.map((e) => (
-            <tr key={e.id}><td data-label="Date" data-titre="">{fmt(e.created_at)}</td><td data-label="Mode">{e.mode}</td><td data-label="Statut">{statutTag(e.statut)}</td><td data-label="Collectés">{e.articles_collectes ?? "—"}</td><td data-label="Retenus">{e.articles_retenus ?? "—"}</td><td data-label="Mails">{e.mails_envoyes ?? "—"}</td><td data-label="Résumé" className="muted">{e.resume ?? e.erreur ?? ""}</td></tr>
+            <tr key={e.id}><td data-label="Date" data-titre="">{fmt(e.created_at)}</td><td data-label="Mode">{e.mode}</td><td data-label="Statut" data-badge="">{statutTag(e.statut)}</td><td data-label="Collectés">{e.articles_collectes ?? "—"}</td><td data-label="Retenus">{e.articles_retenus ?? "—"}</td><td data-label="Mails">{e.mails_envoyes ?? "—"}</td><td data-label="Résumé" data-wide="" className="muted">{e.resume ?? e.erreur ?? ""}</td></tr>
           ))}{!ex.length && <tr><td data-vide="" colSpan={7} className="muted">Aucune exécution enregistrée.</td></tr>}</tbody></table></div>
       </section>
       <section className="card">
@@ -46,8 +46,8 @@ export default async function Dashboard({ params }: { params: Promise<{ slug: st
         <p className="muted">Restaurer une version la recopie dans un brouillon, à vérifier puis publier.</p>
         <div className="scroll"><table className="cards"><thead><tr><th>Version</th><th>Statut</th><th>Date</th><th>Note</th><th></th></tr></thead>
           <tbody>{versions.map((v) => (
-            <tr key={v.id}><td data-label="Version" data-titre="">v{v.version}</td><td data-label="Statut"><span className={`tag ${v.statut === "publie" ? "ok" : v.statut === "brouillon" ? "warn" : ""}`}>{v.statut === "publie" ? "Publiée" : v.statut === "brouillon" ? "Brouillon" : "Archivée"}</span></td>
-              <td data-label="Date">{fmt(v.created_at)}</td><td data-label="Note" className="muted">{v.note}</td>
+            <tr key={v.id}><td data-label="Version" data-titre="">v{v.version}</td><td data-label="Statut" data-badge=""><span className={`tag ${v.statut === "publie" ? "ok" : v.statut === "brouillon" ? "warn" : ""}`}>{v.statut === "publie" ? "Publiée" : v.statut === "brouillon" ? "Brouillon" : "Archivée"}</span></td>
+              <td data-label="Date">{fmt(v.created_at)}</td><td data-label="Note" data-wide="" className="muted">{v.note}</td>
               <td data-label="" data-actions="">{v.statut === "archive" && (<form action={restore}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="version" value={v.version} /><button className="btn s" type="submit">Restaurer</button></form>)}</td></tr>
           ))}</tbody></table></div>
       </section>

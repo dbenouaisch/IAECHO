@@ -37,7 +37,9 @@ export default function MobileNav({
   slug,
   titre,
   sousTitre,
-  etat,
+  brouillon,
+  publish,
+  discard,
   autres,
   superAdmin,
   logout,
@@ -45,7 +47,9 @@ export default function MobileNav({
   slug: string | null;
   titre: string;
   sousTitre?: string;
-  etat?: { label: string; ton: "ok" | "warn" };
+  brouillon?: { version: number; note: string; publiee: number | null } | null;
+  publish?: (f: FormData) => Promise<void>;
+  discard?: (f: FormData) => Promise<void>;
   autres: Client[];
   superAdmin: boolean;
   logout: () => Promise<void>;
@@ -78,7 +82,15 @@ export default function MobileNav({
           <div className="mtop-t">{titre}</div>
           {sousTitre && <div className="mtop-s">{sousTitre}</div>}
         </div>
-        {etat && <span className={`tag ${etat.ton}`}>{etat.label}</span>}
+        {slug && brouillon && publish && (
+          <form action={publish}>
+            <input type="hidden" name="slug" value={slug} />
+            <button className="mtop-pub" type="submit" aria-label={`Publier le brouillon v${brouillon.version}`}>
+              <span className="dot" aria-hidden="true" />Publier
+            </button>
+          </form>
+        )}
+        {slug && !brouillon && <span className="mtop-ok" aria-label="Configuration à jour">À jour</span>}
         {!slug && (
           <button className="mtop-btn" type="button" onClick={() => setOuvert(true)} aria-label="Ouvrir le menu" aria-expanded={ouvert}>
             <Icon d="M4 7h16M4 12h16M4 17h16" />
@@ -109,6 +121,16 @@ export default function MobileNav({
               <strong style={{ fontFamily: "Raleway,Arial", color: "var(--band)", fontSize: 17 }}>Menu</strong>
               <button className="btn s" type="button" onClick={() => setOuvert(false)}>Fermer</button>
             </div>
+            {slug && brouillon && (
+              <div className="msheet-draft">
+                <div><strong>Brouillon v{brouillon.version} non publié</strong></div>
+                <div className="muted">{brouillon.note || "Modifications en attente"}. Les éditions utilisent encore {brouillon.publiee ? `la v${brouillon.publiee}` : "aucune version"}.</div>
+                <div className="row" style={{ marginTop: 10, flexWrap: "nowrap" }}>
+                  {discard && (<form action={discard} style={{ flex: 1 }}><input type="hidden" name="slug" value={slug} /><button className="btn d" type="submit" style={{ width: "100%" }}>Abandonner</button></form>)}
+                  {publish && (<form action={publish} style={{ flex: 1 }}><input type="hidden" name="slug" value={slug} /><button className="btn o" type="submit" style={{ width: "100%" }}>Publier</button></form>)}
+                </div>
+              </div>
+            )}
             {slug && (
               <div className="msheet-list">
                 {ITEMS.map(([h, l]) => (

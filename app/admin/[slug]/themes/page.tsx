@@ -30,7 +30,7 @@ export default async function Themes({ params, searchParams }: { params: Promise
           <div><label htmlFor="precision">Précisions (au moins une doit apparaître, facultatif)</label><textarea id="precision" name="precision" defaultValue={(edit.precision ?? []).join(", ")} style={{ minHeight: 60 }} /></div>
           <div><label htmlFor="exclure">Mots à exclure</label><textarea id="exclure" name="exclure" defaultValue={(edit.exclure ?? []).join(", ")} style={{ minHeight: 60 }} /></div>
           <div><label htmlFor="sources_rss">Flux RSS (un par ligne, facultatif)</label><textarea id="sources_rss" name="sources_rss" defaultValue={(edit.sources_rss ?? []).join("\n")} style={{ minHeight: 70 }} /></div>
-          <div className="row"><button className="btn p" type="submit">Enregistrer dans le brouillon</button></div>
+          <div className="row savebar"><button className="btn p" type="submit">Enregistrer dans le brouillon</button></div>
         </form>
       )}
       {edit?.id && (
@@ -41,11 +41,11 @@ export default async function Themes({ params, searchParams }: { params: Promise
         <thead><tr><th>Actif</th><th>Thème</th><th>Collecte</th><th>Priorité</th><th>Mots-clés</th><th></th></tr></thead>
         <tbody>{themes.map((x) => (
           <tr key={x.id}>
-            <td data-label="Actif"><form action={toggleTheme}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={x.id} /><button className={`btn s ${x.actif ? "" : "d"}`} type="submit" aria-label={`Activer ou désactiver ${x.nom}`}>{x.actif ? "Oui" : "Non"}</button></form></td>
+            <td data-label="Actif" data-switch=""><form action={toggleTheme}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={x.id} /><button className={`switch${x.actif ? " on" : ""}`} type="submit" role="switch" aria-checked={x.actif} aria-label={`${x.nom} : ${x.actif ? "actif, toucher pour désactiver" : "désactivé, toucher pour activer"}`}><span className="knob" /></button></form></td>
             <td data-label="Thème" data-titre=""><strong>{x.nom}</strong></td>
-            <td data-label="Collecte" className="muted">{x.sources_rss?.length ? `${x.sources_rss.length} flux RSS` : "Recherche web"}</td>
-            <td data-label="Priorité"><span className={`tag ${x.priorite === "haute" ? "warn" : ""}`}>{x.priorite === "haute" ? "Haute" : "Normale"}</span></td>
-            <td data-label="Mots-clés" className="chips">{(x.mots_cles ?? []).slice(0, 6).map((m: string) => <span key={m}>{m}</span>)}{(x.mots_cles ?? []).length > 6 && <span>+{x.mots_cles.length - 6}</span>}</td>
+            <td data-label="Collecte" data-wide="" className="muted">{x.sources_rss?.length ? `${x.sources_rss.length} flux RSS` : "Recherche web"}</td>
+            <td data-label="Priorité" data-badge=""><span className={`tag ${x.priorite === "haute" ? "warn" : ""}`}>{x.priorite === "haute" ? "Haute" : "Normale"}</span></td>
+            <td data-label="Mots-clés" data-wide="" className="chips">{(x.mots_cles ?? []).slice(0, 6).map((m: string) => <span key={m}>{m}</span>)}{(x.mots_cles ?? []).length > 6 && <span>+{x.mots_cles.length - 6}</span>}</td>
             <td data-label="" data-actions=""><Link className="btn s" href={`${base}?id=${x.id}`}>Modifier</Link></td>
           </tr>
         ))}</tbody>

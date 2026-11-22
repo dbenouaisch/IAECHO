@@ -36,7 +36,7 @@ export default async function Destinataires({ params, searchParams }: { params: 
               <label key={x.id} className="check"><input type="checkbox" name="themes" value={x.id} defaultChecked={Array.isArray(edit.themes) && edit.themes.includes(x.id)} /> {x.nom}</label>
             ))}</div>
           </fieldset>
-          <div className="row"><button className="btn p" type="submit">Enregistrer dans le brouillon</button></div>
+          <div className="row savebar"><button className="btn p" type="submit">Enregistrer dans le brouillon</button></div>
         </form>
       )}
       {edit?.id && (
@@ -48,9 +48,9 @@ export default async function Destinataires({ params, searchParams }: { params: 
         <tbody>{dests.map((d) => (
           <tr key={d.id}>
             <td data-label="Destinataire" data-titre=""><strong>{d.nom}</strong><div className="muted">{d.role ? `${d.role} · ` : ""}{d.email}</div></td>
-            <td data-label="Statut"><span className={`tag ${d.actif ? "ok" : ""}`}>{d.actif ? "Actif" : "En pause"}</span></td>
+            <td data-label="Statut" data-badge=""><span className={`tag ${d.actif ? "ok" : ""}`}>{d.actif ? "Actif" : "En pause"}</span></td>
             <td data-label="Format">{d.format === "essentiel" ? "Essentiel seul" : "Complet"}</td>
-            <td data-label="Thèmes" className="chips">{d.themes === "tous" ? <span>Tous</span> : (d.themes ?? []).map((x: string) => <span key={x}>{nomTheme(x)}</span>)}</td>
+            <td data-label="Thèmes" data-wide="" className="chips">{d.themes === "tous" ? <span>Tous</span> : (d.themes ?? []).map((x: string) => <span key={x}>{nomTheme(x)}</span>)}</td>
             <td data-label="" data-actions=""><Link className="btn s" href={`${base}?id=${d.id}`}>Modifier</Link></td>
           </tr>
         ))}{!dests.length && <tr><td data-vide="" colSpan={5} className="muted">Aucun destinataire.</td></tr>}</tbody>

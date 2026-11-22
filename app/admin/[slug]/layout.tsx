@@ -21,7 +21,9 @@ export default async function AdminLayout({ children, params }: { children: Reac
         slug={slug}
         titre={t.nom}
         sousTitre={p ? `Version publiée v${p.version}` : "Aucune version publiée"}
-        etat={d ? { label: "Brouillon", ton: "warn" } : { label: "À jour", ton: "ok" }}
+        brouillon={d ? { version: d.version, note: d.note ?? "", publiee: p?.version ?? null } : null}
+        publish={publish}
+        discard={discard}
         autres={session.role === "super" ? tenants.filter((x) => x.slug !== slug).map((x) => ({ slug: x.slug, nom: x.nom })) : []}
         superAdmin={session.role === "super"}
         logout={logout}
@@ -71,13 +73,6 @@ export default async function AdminLayout({ children, params }: { children: Reac
         <div className="content">
           <div className="wrap">{children}</div>
         </div>
-        {d && (
-          <div className="mdraft" role="region" aria-label="Brouillon non publié">
-            <div className="mdraft-txt"><strong>Brouillon v{d.version}</strong><span>Non publié : les éditions utilisent encore v{p?.version ?? "—"}</span></div>
-            <form action={discard}><input type="hidden" name="slug" value={slug} /><button className="btn s" type="submit">Abandonner</button></form>
-            <form action={publish}><input type="hidden" name="slug" value={slug} /><button className="btn s o" type="submit">Publier</button></form>
-          </div>
-        )}
       </main>
     </div>
   );

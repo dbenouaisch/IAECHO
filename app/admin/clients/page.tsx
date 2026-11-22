@@ -52,16 +52,16 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
             <tbody>{clients.map((c) => (
               <tr key={c.id}>
                 <td data-label="Client" data-titre=""><Link href={`/admin/${c.slug}`}><strong>{c.nom}</strong></Link><div className="muted">{c.slug} · créé le {fmt(c.created_at)}</div></td>
-                <td data-label="Statut"><span className={`tag ${c.actif ? "ok" : "ko"}`}>{c.actif ? "Actif" : "Suspendu"}</span></td>
-                <td data-label="Configuration">{c.version ? `v${c.version} publiée` : <span className="tag warn">Non publiée</span>}</td>
-                <td data-label="Jeton du connecteur">
+                <td data-label="Statut" data-badge=""><span className={`tag ${c.actif ? "ok" : "ko"}`}>{c.actif ? "Actif" : "Suspendu"}</span></td>
+                <td data-label="Configuration" data-wide="">{c.version ? `v${c.version} publiée` : <span className="tag warn">Non publiée</span>}</td>
+                <td data-label="Jeton du connecteur" data-wide="">
                   {c.token_hint ? <>…{c.token_hint} <span className="muted">({fmt(c.token_cree_le)})</span></> : <span className="muted">Variable Vercel {tokenEnvName(c.slug)}</span>}
                   <div className="row" style={{ marginTop: 6 }}>
                     <form action={renouvelerJeton}><input type="hidden" name="slug" value={c.slug} /><button className="btn s" type="submit">{c.token_hint ? "Renouveler" : "Créer un jeton"}</button></form>
                     {c.token_hint && <form action={revoquerJeton}><input type="hidden" name="slug" value={c.slug} /><button className="btn s d" type="submit">Révoquer</button></form>}
                   </div>
                 </td>
-                <td data-label="Accès console du client">
+                <td data-label="Accès console du client" data-wide="">
                   {c.acces ? <span className="tag ok">Activé</span> : <span className="muted">Aucun</span>}
                   <div className="row" style={{ marginTop: 6 }}>
                     <form action={accesClient}><input type="hidden" name="slug" value={c.slug} /><button className="btn s" type="submit">{c.acces ? "Nouveau mot de passe" : "Créer un accès"}</button></form>

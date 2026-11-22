@@ -72,7 +72,7 @@ export default async function Reglages({ params }: { params: Promise<{ slug: str
       </section>
 
       <section className="card"><h2>Alertes</h2><div className="grid" style={{ marginTop: 14 }}>{T("alerte_email", "Adresse d'alerte en cas d'échec", c.alertes?.email, "email")}</div></section>
-      <div className="row"><button className="btn p" type="submit">Enregistrer dans le brouillon</button><span className="muted">Rien ne change pour les éditions tant que le brouillon n&apos;est pas publié.</span></div>
+      <div className="row savebar"><button className="btn p" type="submit">Enregistrer dans le brouillon</button><span className="muted">Rien ne change pour les éditions tant que le brouillon n&apos;est pas publié.</span></div>
     </form>
   );
 }
