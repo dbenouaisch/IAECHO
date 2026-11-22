@@ -1,0 +1,143 @@
+import { z } from "zod";
+import type { createMcpHandler } from "mcp-handler";
+import { sql } from "./db";
+import type { Tenant } from "./tenants";
+
+type McpServer = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
+
+const text = (data: unknown) => ({
+  content: [{ type: "text" as const, text: typeof data === "string" ? data : JSON.stringify(data, null, 2) }],
+});
+
+const article = z.object({
+  theme: z.string().describe("Thème du mail sous lequel l'article a été placé"),
+  titre: z.string(),
+  url: z.string().optional(),
+  source: z.string().optional(),
+  score: z.number().int().min(1).max(5).optional(),
+  impact_type: z.enum(["opportunite", "info", "risque"]).optional(),
+  impact_niveau: z.enum(["fort", "moyen", "faible"]).optional(),
+  resume: z.string().optional(),
+});
+
+/** Outils exposés au connecteur Claude. Chaque appel est limité au client du jeton. */
+export function registerTools(server: McpServer, tenant: Tenant) {
+  server.registerTool(
+    "echo_lire_configuration",
+    {
+      title: "Lire la configuration publiée",
+      description:
+        "Renvoie la configuration publiée de l'agent de veille de ce client : entreprise, identité du mail, planning, collecte, analyse, thèmes, destinataires et consignes. À appeler au début de chaque édition.",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      const rows = (await sql()`SELECT version, data, created_at FROM configs
+        WHERE tenant_id = ${tenant.id} AND statut = 'publie' ORDER BY version DESC LIMIT 1`) as {
+        version: number;
+        data: unknown;
+        created_at: string;
+      }[];
+      if (!rows.length) return text({ erreur: "Aucune configuration publiée pour ce client." });
+      const maintenant = new Date().toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "full", timeStyle: "short" });
+      return text({ client: tenant.nom, slug: tenant.slug, version: rows[0].version, publiee_le: rows[0].created_at, maintenant_paris: maintenant, configuration: rows[0].data });
+    },
+  );
+
+  server.registerTool(
+    "echo_lire_historique",
+    {
+      title: "Lire l'historique des envois",
+      description:
+        "Renvoie les articles déjà envoyés en édition réelle sur les N derniers jours (titre, URL, thème, date). Sert à ne pas renvoyer deux fois le même sujet.",
+      inputSchema: z.object({ jours: z.number().int().min(1).max(60).default(7) }),
+    },
+    async ({ jours }) => {
+      const rows = (await sql()`SELECT date_envoi, theme, titre, url, source FROM historique
+        WHERE tenant_id = ${tenant.id} AND date_envoi > now() - make_interval(days => ${jours})
+        ORDER BY date_envoi DESC LIMIT 500`) as Record<string, unknown>[];
+      return text({ jours, nombre: rows.length, articles: rows });
+    },
+  );
+
+  server.registerTool(
+    "echo_archiver_envoi",
+    {
+      title: "Archiver une édition envoyée",
+      description:
+        "Archive les articles d'une édition RÉELLE après l'envoi des mails. En mode test, rien n'est archivé (les articles pourront repartir à l'édition suivante).",
+      inputSchema: z.object({
+        mode: z.enum(["test", "reel"]),
+        destinataires: z.array(z.string()).describe("Adresses qui ont reçu le mail"),
+        articles: z.array(article).max(200),
+      }),
+    },
+    async ({ mode, destinataires, articles }) => {
+      if (mode === "test") return text({ archive: false, raison: "Mode test : rien n'est archivé." });
+      const q = sql();
+      for (const a of articles) {
+        await q`INSERT INTO historique (tenant_id, theme, titre, url, source, score, impact_type, impact_niveau, resume, destinataires)
+          VALUES (${tenant.id}, ${a.theme}, ${a.titre}, ${a.url ?? null}, ${a.source ?? null}, ${a.score ?? null},
+                  ${a.impact_type ?? null}, ${a.impact_niveau ?? null}, ${a.resume ?? null}, ${destinataires})`;
+      }
+      return text({ archive: true, articles: articles.length });
+    },
+  );
+
+  server.registerTool(
+    "echo_journaliser_execution",
+    {
+      title: "Enregistrer le compte rendu d'une exécution",
+      description:
+        "Enregistre le compte rendu d'une exécution, réussie ou non : chiffres de la collecte au mail, résumé, erreur éventuelle, et détails (par exemple les articles écartés et pourquoi). À appeler à la fin de chaque exécution, même en cas d'échec.",
+      inputSchema: z.object({
+        mode: z.enum(["test", "reel"]),
+        statut: z.enum(["succes", "echec", "rien_a_envoyer"]),
+        articles_collectes: z.number().int().min(0).optional(),
+        articles_retenus: z.number().int().min(0).optional(),
+        mails_envoyes: z.number().int().min(0).optional(),
+        duree_secondes: z.number().int().min(0).optional(),
+        resume: z.string().optional(),
+        erreur: z.string().optional(),
+        details: z.record(z.string(), z.unknown()).optional(),
+      }),
+    },
+    async (e) => {
+      const rows = (await sql()`INSERT INTO executions (tenant_id, mode, statut, articles_collectes, articles_retenus, mails_envoyes, duree_secondes, resume, erreur, details)
+        VALUES (${tenant.id}, ${e.mode}, ${e.statut}, ${e.articles_collectes ?? null}, ${e.articles_retenus ?? null},
+                ${e.mails_envoyes ?? null}, ${e.duree_secondes ?? null}, ${e.resume ?? null}, ${e.erreur ?? null},
+                ${e.details ? JSON.stringify(e.details) : null}::jsonb)
+        RETURNING id, created_at`) as { id: number; created_at: string }[];
+      return text({ enregistre: true, execution: rows[0] });
+    },
+  );
+
+  server.registerTool(
+    "echo_importer_configuration",
+    {
+      title: "Importer une configuration",
+      description:
+        "Enregistre une nouvelle version complète de la configuration de ce client (par exemple reprise de l'ancienne base PostgreSQL). Par défaut elle reste en brouillon ; avec publier=true elle devient la version utilisée par les éditions. Ne l'appeler que sur demande explicite de l'utilisateur.",
+      inputSchema: z.object({
+        configuration: z
+          .object({
+            schema_version: z.number().int(),
+            entreprise: z.object({ nom: z.string() }).passthrough(),
+            themes: z.array(z.object({ nom: z.string() }).passthrough()),
+            destinataires: z.array(z.object({ email: z.string() }).passthrough()),
+          })
+          .passthrough(),
+        publier: z.boolean().default(false),
+        note: z.string().optional(),
+      }),
+    },
+    async ({ configuration, publier, note }) => {
+      const q = sql();
+      const last = (await q`SELECT COALESCE(MAX(version), 0) AS v FROM configs WHERE tenant_id = ${tenant.id}`) as { v: number }[];
+      const version = Number(last[0].v) + 1;
+      if (publier) await q`UPDATE configs SET statut = 'archive' WHERE tenant_id = ${tenant.id} AND statut = 'publie'`;
+      await q`INSERT INTO configs (tenant_id, version, statut, data, note)
+        VALUES (${tenant.id}, ${version}, ${publier ? "publie" : "brouillon"}, ${JSON.stringify(configuration)}::jsonb, ${note ?? null})`;
+      return text({ version, statut: publier ? "publie" : "brouillon", themes: configuration.themes.length, destinataires: configuration.destinataires.length });
+    },
+  );
+}

@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "_note": "Configuration de départ partielle pour le test. La configuration complète (19 thèmes, destinataires, consignes) sera importée depuis l'ancienne base PostgreSQL avec l'outil echo_importer_configuration.",
+  "entreprise": {
+    "nom": "Ideal Audition",
+    "site": "https://www.ideal-audition.fr",
+    "secteur": "Audioprothèse",
+    "langue": "fr",
+    "pays": "FR"
+  },
+  "identite": {
+    "nom_agent": "Echo",
+    "sous_titre": "Veille techno et marché",
+    "objet": "{nom_agent} | Veille {entreprise} du {date}",
+    "couleur_accent": "#FF6701",
+    "couleur_bandeau": "#30395C",
+    "couleur_texte": "#3B495B",
+    "couleur_titre": "#212121",
+    "police_titres": "Raleway",
+    "police_texte": "Open Sans",
+    "url_logo": ""
+  },
+  "planning": {
+    "jours": ["lun", "mar", "mer", "jeu", "ven"],
+    "heure": "08:00",
+    "fuseau": "Europe/Paris",
+    "jour_recap": "ven",
+    "envoyer_si_vide": false
+  },
+  "collecte": {
+    "fraicheur_heures": 30,
+    "fraicheur_lundi_heures": 78,
+    "articles_par_theme": 10,
+    "recherche_web": true,
+    "recherches_web_max": 10
+  },
+  "analyse": {
+    "modele": "opus",
+    "score_min": 3,
+    "max_articles": 15,
+    "essentiel_du_jour": true,
+    "anti_repetition_jours": 3,
+    "anti_repetition_recap_jours": 7
+  },
+  "alertes": {
+    "email": "dbenouaisch@gmail.com"
+  },
+  "themes": [
+    {
+      "id": "innovations",
+      "nom": "Innovations et technologies auditives",
+      "actif": true,
+      "priorite": "haute",
+      "mots_cles": ["aide auditive", "appareil auditif", "prothèse auditive"],
+      "precision": ["innovation", "technologie", "intelligence artificielle", "rechargeable", "Bluetooth"],
+      "exclure": [],
+      "sources_rss": []
+    },
+    {
+      "id": "fabricants",
+      "nom": "Fabricants et marques",
+      "actif": true,
+      "priorite": "haute",
+      "mots_cles": ["Phonak", "Oticon", "Signia", "Starkey", "Widex", "ReSound", "Sonova", "Demant", "GN Hearing"],
+      "precision": [],
+      "exclure": [],
+      "sources_rss": []
+    },
+    {
+      "id": "reglementation",
+      "nom": "Réglementation et remboursement",
+      "actif": true,
+      "priorite": "haute",
+      "mots_cles": ["audioprothèse", "audioprothésiste", "aide auditive"],
+      "precision": ["décret", "remboursement", "100 % Santé", "PLFSS", "Sécurité sociale"],
+      "exclure": ["offre d'emploi"],
+      "sources_rss": []
+    },
+    {
+      "id": "presse-audio",
+      "nom": "Presse audio",
+      "actif": true,
+      "priorite": "haute",
+      "mots_cles": [],
+      "precision": [],
+      "exclure": [],
+      "sources_rss": ["https://www.ouiemagazine.net/feed/", "https://frequenceaudio.fr/feed/"]
+    },
+    {
+      "id": "recherche",
+      "nom": "Recherche clinique",
+      "actif": true,
+      "priorite": "normale",
+      "mots_cles": ["audition", "surdité", "perte auditive"],
+      "precision": ["étude", "recherche", "essai clinique"],
+      "exclure": [],
+      "sources_rss": []
+    },
+    {
+      "id": "dans-la-presse",
+      "nom": "Ideal Audition dans la presse",
+      "actif": true,
+      "priorite": "haute",
+      "mots_cles": ["\"Ideal Audition\""],
+      "precision": [],
+      "exclure": [],
+      "sources_rss": []
+    }
+  ],
+  "destinataires": [
+    {
+      "id": "dan",
+      "nom": "Dan",
+      "email": "dbenouaisch@gmail.com",
+      "actif": true,
+      "role": "Administrateur",
+      "format": "complet",
+      "themes": "tous"
+    }
+  ],
+  "consignes": {
+    "contexte_entreprise": "Ideal Audition est un groupe de centres d'audioprothèse en France (www.ideal-audition.fr). Les lecteurs sont ses dirigeants. Pour chaque information, explique l'impact concret pour le groupe : opportunité, simple information ou risque, et son niveau.",
+    "criteres_pertinence": "Garder ce qui peut changer une décision des dirigeants : réglementation et remboursement, nouveaux produits des fabricants, mouvements des concurrents et des réseaux, études qui changent la pratique, mentions d'Ideal Audition. Écarter les communiqués sans contenu, les offres d'emploi et les sujets grand public sans impact pour un réseau d'audioprothèse.",
+    "essentiel_du_jour": "3 à 5 points, 25 mots au plus par point, du plus important au moins important.",
+    "recap_semaine": "Le vendredi, ajouter « La semaine en bref » : les tendances de la semaine et les échéances à venir."
+  }
+}
