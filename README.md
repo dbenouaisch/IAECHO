@@ -17,7 +17,7 @@ Compte Claude du client                     Vercel (ce dépôt)
 
 Un seul déploiement sert tous les clients. Chaque client a son espace (`tenants`) et son propre jeton.
 
-## Outils exposés à Claude
+## Outils exposés à Claude (7)
 
 | Outil | Rôle |
 |---|---|
@@ -25,7 +25,9 @@ Un seul déploiement sert tous les clients. Chaque client a son espace (`tenants
 | `echo_lire_historique` | Articles déjà envoyés sur N jours, pour éviter les doublons |
 | `echo_archiver_envoi` | Archive une édition réelle (rien en mode test) |
 | `echo_journaliser_execution` | Compte rendu de l'exécution, même en cas d'échec |
+| `echo_lire_executions` | Derniers comptes rendus d'exécution (diagnostic, qualité) |
 | `echo_importer_configuration` | Nouvelle version de la configuration, en brouillon ou publiée |
+| `echo_importer_historique` | Reprise d'articles déjà envoyés par un ancien système, avec leur date |
 
 ## Mise en service (première fois)
 

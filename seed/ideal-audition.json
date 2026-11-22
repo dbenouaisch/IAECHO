@@ -21,7 +21,13 @@
     "url_logo": ""
   },
   "planning": {
-    "jours": ["lun", "mar", "mer", "jeu", "ven"],
+    "jours": [
+      "lun",
+      "mar",
+      "mer",
+      "jeu",
+      "ven"
+    ],
     "heure": "08:00",
     "fuseau": "Europe/Paris",
     "jour_recap": "ven",
@@ -32,7 +38,7 @@
     "fraicheur_lundi_heures": 78,
     "articles_par_theme": 10,
     "recherche_web": true,
-    "recherches_web_max": 10
+    "recherches_web_max": 30
   },
   "analyse": {
     "modele": "opus",
@@ -51,8 +57,18 @@
       "nom": "Innovations et technologies auditives",
       "actif": true,
       "priorite": "haute",
-      "mots_cles": ["aide auditive", "appareil auditif", "prothèse auditive"],
-      "precision": ["innovation", "technologie", "intelligence artificielle", "rechargeable", "Bluetooth"],
+      "mots_cles": [
+        "aide auditive",
+        "appareil auditif",
+        "prothèse auditive"
+      ],
+      "precision": [
+        "innovation",
+        "technologie",
+        "intelligence artificielle",
+        "rechargeable",
+        "Bluetooth"
+      ],
       "exclure": [],
       "sources_rss": []
     },
@@ -61,7 +77,17 @@
       "nom": "Fabricants et marques",
       "actif": true,
       "priorite": "haute",
-      "mots_cles": ["Phonak", "Oticon", "Signia", "Starkey", "Widex", "ReSound", "Sonova", "Demant", "GN Hearing"],
+      "mots_cles": [
+        "Phonak",
+        "Oticon",
+        "Signia",
+        "Starkey",
+        "Widex",
+        "ReSound",
+        "Sonova",
+        "Demant",
+        "GN Hearing"
+      ],
       "precision": [],
       "exclure": [],
       "sources_rss": []
@@ -71,9 +97,21 @@
       "nom": "Réglementation et remboursement",
       "actif": true,
       "priorite": "haute",
-      "mots_cles": ["audioprothèse", "audioprothésiste", "aide auditive"],
-      "precision": ["décret", "remboursement", "100 % Santé", "PLFSS", "Sécurité sociale"],
-      "exclure": ["offre d'emploi"],
+      "mots_cles": [
+        "audioprothèse",
+        "audioprothésiste",
+        "aide auditive"
+      ],
+      "precision": [
+        "décret",
+        "remboursement",
+        "100 % Santé",
+        "PLFSS",
+        "Sécurité sociale"
+      ],
+      "exclure": [
+        "offre d'emploi"
+      ],
       "sources_rss": []
     },
     {
@@ -84,15 +122,26 @@
       "mots_cles": [],
       "precision": [],
       "exclure": [],
-      "sources_rss": ["https://www.ouiemagazine.net/feed/", "https://frequenceaudio.fr/feed/"]
+      "sources_rss": [
+        "https://www.ouiemagazine.net/feed/",
+        "https://frequenceaudio.fr/feed/"
+      ]
     },
     {
       "id": "recherche",
       "nom": "Recherche clinique",
       "actif": true,
       "priorite": "normale",
-      "mots_cles": ["audition", "surdité", "perte auditive"],
-      "precision": ["étude", "recherche", "essai clinique"],
+      "mots_cles": [
+        "audition",
+        "surdité",
+        "perte auditive"
+      ],
+      "precision": [
+        "étude",
+        "recherche",
+        "essai clinique"
+      ],
       "exclure": [],
       "sources_rss": []
     },
@@ -101,7 +150,9 @@
       "nom": "Ideal Audition dans la presse",
       "actif": true,
       "priorite": "haute",
-      "mots_cles": ["\"Ideal Audition\""],
+      "mots_cles": [
+        "\"Ideal Audition\""
+      ],
       "precision": [],
       "exclure": [],
       "sources_rss": []

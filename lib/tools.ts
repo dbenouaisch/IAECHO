@@ -112,6 +112,50 @@ export function registerTools(server: McpServer, tenant: Tenant) {
   );
 
   server.registerTool(
+    "echo_lire_executions",
+    {
+      title: "Lire les comptes rendus d'exécution",
+      description:
+        "Renvoie les derniers comptes rendus d'exécution de ce client (statut, chiffres, résumé, erreur, détails des rejets). Sert au diagnostic et au suivi de la qualité.",
+      inputSchema: z.object({ nombre: z.number().int().min(1).max(50).default(10) }),
+    },
+    async ({ nombre }) => {
+      const rows = await sql()`SELECT id, created_at, mode, statut, articles_collectes, articles_retenus, mails_envoyes,
+          duree_secondes, resume, erreur, details
+        FROM executions WHERE tenant_id = ${tenant.id} ORDER BY created_at DESC LIMIT ${nombre}`;
+      return text(rows);
+    },
+  );
+
+  server.registerTool(
+    "echo_importer_historique",
+    {
+      title: "Importer un historique d'envois",
+      description:
+        "Reprend des articles déjà envoyés par un ancien système, avec leur date d'envoi d'origine, pour éviter de les renvoyer. Les articles dont l'URL ou le titre est déjà dans l'historique sont ignorés. Ne l'appeler que sur demande explicite de l'utilisateur.",
+      inputSchema: z.object({
+        articles: z
+          .array(article.extend({ date_envoi: z.string().describe("Date d'envoi d'origine, ISO 8601"), destinataires: z.array(z.string()).optional() }))
+          .max(500),
+      }),
+    },
+    async ({ articles }) => {
+      const q = sql();
+      let ajoutes = 0;
+      for (const a of articles) {
+        const rows = (await q`INSERT INTO historique (tenant_id, date_envoi, theme, titre, url, source, score, impact_type, impact_niveau, resume, destinataires)
+          SELECT ${tenant.id}, ${a.date_envoi}::timestamptz, ${a.theme}, ${a.titre}, ${a.url ?? null}, ${a.source ?? null}, ${a.score ?? null},
+                 ${a.impact_type ?? null}, ${a.impact_niveau ?? null}, ${a.resume ?? null}, ${a.destinataires ?? []}
+          WHERE NOT EXISTS (SELECT 1 FROM historique h WHERE h.tenant_id = ${tenant.id}
+                            AND (h.titre = ${a.titre} OR (${a.url ?? null}::text IS NOT NULL AND h.url = ${a.url ?? null})))
+          RETURNING id`) as { id: number }[];
+        ajoutes += rows.length;
+      }
+      return text({ recus: articles.length, ajoutes, ignores_doublons: articles.length - ajoutes });
+    },
+  );
+
+  server.registerTool(
     "echo_importer_configuration",
     {
       title: "Importer une configuration",
