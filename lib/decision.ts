@@ -100,6 +100,6 @@ export async function valeur(tenantId: number) {
 export async function prochainesEcheances(tenantId: number, jours = 30): Promise<(Echeance & { dossier: string; dossier_id: number })[]> {
   return (await sql()`SELECT e->>'date' AS date, e->>'libelle' AS libelle, d.nom AS dossier, d.id AS dossier_id
     FROM dossiers d, jsonb_array_elements(d.echeances) e
-    WHERE d.tenant_id = ${tenantId} AND d.statut = 'ouvert' AND (e->>'date')::date BETWEEN current_date - 1 AND current_date + ${jours}
+    WHERE d.tenant_id = ${tenantId} AND d.statut = 'ouvert' AND (e->>'date')::date BETWEEN current_date - 1 AND current_date + ${jours}::int
     ORDER BY 1`) as (Echeance & { dossier: string; dossier_id: number })[];
 }
