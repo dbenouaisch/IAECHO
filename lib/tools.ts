@@ -3,6 +3,7 @@ import type { createMcpHandler } from "mcp-handler";
 import { sql } from "./db";
 import type { Tenant } from "./tenants";
 import { creerLiens, recents, statsParTheme } from "./avis";
+import { lireFlux, lirePages } from "./flux";
 
 type McpServer = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
 
@@ -40,7 +41,11 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       }[];
       if (!rows.length) return text({ erreur: "Aucune configuration publiée pour ce client." });
       const maintenant = new Date().toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "full", timeStyle: "short" });
-      return text({ client: tenant.nom, slug: tenant.slug, version: rows[0].version, publiee_le: rows[0].created_at, maintenant_paris: maintenant, configuration: rows[0].data });
+      return text({
+        client: tenant.nom, slug: tenant.slug, version: rows[0].version, publiee_le: rows[0].created_at, maintenant_paris: maintenant,
+        collecte_conseillee: "Lire les flux RSS des thèmes avec echo_lire_flux (lecture côté serveur, dates incluses) et non avec WebFetch. Pour dater ou résumer un résultat de recherche web, utiliser echo_lire_pages.",
+        configuration: rows[0].data,
+      });
     },
   );
 
@@ -210,5 +215,48 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         VALUES (${tenant.id}, ${version}, ${publier ? "publie" : "brouillon"}, ${JSON.stringify(configuration)}::jsonb, ${note ?? null})`;
       return text({ version, statut: publier ? "publie" : "brouillon", themes: configuration.themes.length, destinataires: configuration.destinataires.length });
     },
+  );
+
+  server.registerTool(
+    "echo_lire_flux",
+    {
+      title: "Lire les flux RSS des thèmes",
+      description:
+        "Lit côté serveur Echo tous les flux RSS/Atom des thèmes actifs de la configuration publiée et renvoie, par thème, les articles (titre, url, date ISO, extrait) publiés dans la fenêtre demandée. À utiliser à la place de WebFetch pour les flux : plus rapide, daté, sans autorisation à demander. Respecte robots.txt.",
+      inputSchema: z.object({
+        heures: z.number().int().min(1).max(720).default(30).describe("Fenêtre de fraîcheur en heures (collecte.fraicheur_heures, ou fraicheur_lundi_heures le lundi)"),
+        themes: z.array(z.string()).optional().describe("Identifiants de thèmes à lire (par défaut : tous les thèmes actifs ayant des flux)"),
+      }),
+    },
+    async ({ heures, themes }) => {
+      const rows = (await sql()`SELECT data FROM configs WHERE tenant_id = ${tenant.id} AND statut = 'publie' ORDER BY version DESC LIMIT 1`) as { data: { themes?: { id: string; nom: string; actif?: boolean; sources_rss?: string[] }[] } }[];
+      if (!rows.length) return text({ erreur: "Aucune configuration publiée pour ce client." });
+      const choisis = (rows[0].data.themes ?? []).filter((t) => t.actif !== false && (t.sources_rss?.length ?? 0) > 0 && (!themes?.length || themes.includes(t.id)));
+      const urls = [...new Set(choisis.flatMap((t) => t.sources_rss ?? []))];
+      const depuis = new Date(Date.now() - heures * 36e5);
+      const res = new Map((await lireFlux(urls, depuis)).map((r) => [r.url, r]));
+      return text({
+        fenetre_heures: heures,
+        depuis: depuis.toISOString(),
+        themes: choisis.map((t) => ({
+          id: t.id,
+          nom: t.nom,
+          flux: (t.sources_rss ?? []).map((u) => res.get(u)),
+        })),
+        illisibles: [...res.values()].filter((r) => r.statut !== "ok").map((r) => ({ url: r.url, statut: r.statut, erreur: r.erreur })),
+        note: "Un même flux peut servir plusieurs thèmes : dédoublonner par URL. Un article sans date (date null) est à vérifier avec echo_lire_pages.",
+      });
+    },
+  );
+
+  server.registerTool(
+    "echo_lire_pages",
+    {
+      title: "Lire des pages d'articles",
+      description:
+        "Ouvre côté serveur Echo jusqu'à 15 pages web (par exemple des résultats de recherche web) et renvoie pour chacune : titre, date de publication détectée, source, description et début du texte. Sert à dater et résumer un article sans WebFetch. Respecte robots.txt.",
+      inputSchema: z.object({ urls: z.array(z.string().url()).min(1).max(15) }),
+    },
+    async ({ urls }) => text(await lirePages([...new Set(urls)])),
   );
 }
