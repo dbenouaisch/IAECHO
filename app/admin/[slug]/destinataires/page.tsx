@@ -1,12 +1,14 @@
 import Link from "next/link";
-import { type Cfg, tenantBySlug, working } from "@/lib/config";
-import { deleteDestinataire, saveDestinataire } from "../../actions";
+import { type Cfg, published, tenantBySlug, working } from "@/lib/config";
+import { sql } from "@/lib/db";
+import { deleteDestinataire, envoyerEdition, saveDestinataire } from "../../actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function Destinataires({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ id?: string }> }) {
+export default async function Destinataires({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ id?: string; envoi?: string; msg?: string; suivi?: string }> }) {
   const { slug } = await params;
-  const { id } = await searchParams;
+  const { id, envoi, msg, suivi: suiviBrut } = await searchParams;
+  const suivi = suiviBrut && /^https:\/\/claude\.ai\//.test(suiviBrut) ? suiviBrut : null;
   const t = (await tenantBySlug(slug))!;
   const { v } = await working(t.id);
   const themes: Cfg[] = v?.data?.themes ?? [];
@@ -14,10 +16,36 @@ export default async function Destinataires({ params, searchParams }: { params: 
   const edit: Cfg | null = id === "nouveau" ? { id: "", nom: "", email: "", actif: true, role: "", format: "complet", themes: "tous" } : dests.find((x) => x.id === id) ?? null;
   const base = `/admin/${slug}/destinataires`;
   const nomTheme = (tid: string) => themes.find((x) => x.id === tid)?.nom ?? tid;
+  const pub = await published(t.id);
+  const actifsPublies: Cfg[] = ((pub?.data?.destinataires ?? []) as Cfg[]).filter((d) => d.actif !== false && d.email);
+  const rt = ((await sql()`SELECT routine_hint, envoi_manuel_le FROM tenants WHERE id = ${t.id}`) as { routine_hint: string | null; envoi_manuel_le: string | null }[])[0];
   return (
     <>
       <div className="row between"><h1>Destinataires</h1><Link className="btn p" href={`${base}?id=nouveau`}>+ Ajouter un destinataire</Link></div>
       <p className="muted" style={{ margin: 0 }}>Chacun reçoit un mail à son nom, limité à ses thèmes. En mode test, seules les adresses de test reçoivent l&apos;édition.</p>
+      {envoi === "ok" && <section className="banner ok">Envoi lancé : Echo prépare l&apos;édition (5 à 7 minutes) pour les destinataires choisis. Le résultat apparaîtra dans le Journal des exécutions.{suivi && <> <a href={suivi} target="_blank" rel="noreferrer">Suivre dans Claude</a></>}</section>}
+      {envoi === "ko" && <section className="banner ko">{msg ?? "L'envoi n'a pas pu être lancé."}</section>}
+      {envoi === "confirmer" && <section className="banner ko">Cochez la case de confirmation avant d&apos;envoyer.</section>}
+      {envoi === "vide" && <section className="banner ko">Choisissez au moins un destinataire.</section>}
+      {rt?.routine_hint && actifsPublies.length > 0 && (
+        <form action={envoyerEdition} className="card send" style={{ flexDirection: "column", alignItems: "stretch" }}>
+          <input type="hidden" name="slug" value={slug} /><input type="hidden" name="selection" value="1" />
+          <div>
+            <h2 style={{ margin: 0 }}>Envoyer maintenant</h2>
+            <p className="muted" style={{ margin: "4px 0 0" }}>Édition du jour en mode réel, uniquement aux personnes cochées (chacune limitée à ses thèmes). Une personne qui l&apos;a déjà reçue aujourd&apos;hui n&apos;aura que les nouveautés, ou rien. Un envoi au plus toutes les 10 minutes.</p>
+          </div>
+          <div className="row" style={{ gap: "6px 18px" }}>
+            {actifsPublies.map((d) => (
+              <label key={d.email} className="check"><input type="checkbox" name="dest" value={d.email} defaultChecked /> <span><strong>{d.nom || d.email}</strong> <span className="muted">{d.email}</span></span></label>
+            ))}
+          </div>
+          <div className="row between" style={{ alignItems: "center" }}>
+            <label className="check"><input type="checkbox" name="confirme" required /> Je confirme l&apos;envoi</label>
+            <button className="btn o" type="submit">Envoyer à la sélection</button>
+          </div>
+        </form>
+      )}
+      {!rt?.routine_hint && <p className="muted" style={{ margin: 0, fontSize: 14 }}>Envoi immédiat non configuré (Gérer les clients, colonne Envoi immédiat).</p>}
 
       {edit && (
         <form action={saveDestinataire} className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>

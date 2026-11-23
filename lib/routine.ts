@@ -8,7 +8,7 @@ export const DELAI_MIN_MINUTES = 10;
 export type ResultatEnvoi = { ok: true; session_url?: string } | { ok: false; erreur: string };
 
 /** Déclenche immédiatement la tâche Echo du client. Un seul envoi manuel toutes les 10 minutes. */
-export async function envoyerMaintenant(tenantId: number, par: string): Promise<ResultatEnvoi> {
+export async function envoyerMaintenant(tenantId: number, par: string, emails?: string[]): Promise<ResultatEnvoi> {
   const rows = (await sql()`SELECT routine_url, routine_token_enc, envoi_manuel_le FROM tenants WHERE id = ${tenantId}`) as { routine_url: string | null; routine_token_enc: string | null; envoi_manuel_le: string | null }[];
   const r = rows[0];
   if (!r?.routine_url || !r.routine_token_enc) return { ok: false, erreur: "L'envoi immédiat n'est pas configuré pour ce client." };
@@ -22,6 +22,9 @@ export async function envoyerMaintenant(tenantId: number, par: string): Promise<
   const pris = (await sql()`UPDATE tenants SET envoi_manuel_le = now() WHERE id = ${tenantId}
     AND (envoi_manuel_le IS NULL OR envoi_manuel_le < now() - make_interval(mins => ${DELAI_MIN_MINUTES})) RETURNING id`) as unknown[];
   if (!pris.length) return { ok: false, erreur: "Un envoi vient déjà d'être demandé." };
+  // Sélection : le serveur ne montrera à Claude que ces destinataires jusqu'à la fin de l'exécution (ou 45 minutes).
+  await sql()`UPDATE tenants SET envoi_cible = ${emails?.length ? JSON.stringify(emails.map((e) => e.toLowerCase())) : null}::jsonb WHERE id = ${tenantId}`;
+  const cible = emails?.length ? ` Destinataires sélectionnés dans la console (et seulement eux) : ${emails.join(", ")}.` : "";
 
   try {
     const res = await fetch(r.routine_url, {
@@ -32,18 +35,28 @@ export async function envoyerMaintenant(tenantId: number, par: string): Promise<
         "anthropic-beta": "experimental-cc-routine-2026-04-01",
         "content-type": "application/json",
       },
-      body: JSON.stringify({ text: `Envoi immédiat demandé depuis la console Echo par ${par}. Produire et envoyer l'édition du jour comme prévu par la tâche (mode réel). Si l'édition du jour est déjà partie, n'envoyer que les articles nouveaux depuis, ou rien.` }),
+      body: JSON.stringify({ text: `Envoi immédiat demandé depuis la console Echo par ${par}.${cible} Produire et envoyer l'édition du jour comme prévu par la tâche (mode réel), aux destinataires que renvoie echo_lire_configuration. Si un destinataire a déjà reçu l'édition du jour, ne lui envoyer que les articles nouveaux depuis, ou rien.` }),
       signal: AbortSignal.timeout(20000),
     });
     const corps = (await res.json().catch(() => ({}))) as { claude_code_session_url?: string; error?: { message?: string } };
     if (!res.ok) {
-      await sql()`UPDATE tenants SET envoi_manuel_le = NULL WHERE id = ${tenantId}`;
+      await sql()`UPDATE tenants SET envoi_manuel_le = NULL, envoi_cible = NULL WHERE id = ${tenantId}`;
       const msg = res.status === 401 || res.status === 403 ? "clé refusée (régénérez-la dans la tâche Claude)" : res.status === 404 ? "tâche introuvable (adresse incorrecte)" : res.status === 429 ? "limite quotidienne d'exécutions atteinte" : `erreur ${res.status}`;
       return { ok: false, erreur: `Claude a refusé le déclenchement : ${msg}.${corps.error?.message ? " " + corps.error.message.slice(0, 200) : ""}` };
     }
     return { ok: true, session_url: corps.claude_code_session_url };
   } catch (e) {
-    await sql()`UPDATE tenants SET envoi_manuel_le = NULL WHERE id = ${tenantId}`;
+    await sql()`UPDATE tenants SET envoi_manuel_le = NULL, envoi_cible = NULL WHERE id = ${tenantId}`;
     return { ok: false, erreur: `Claude ne répond pas (${(e as Error).name === "TimeoutError" ? "délai dépassé" : "erreur réseau"}). Réessayez.` };
   }
+}
+
+/** Destinataires choisis pour un envoi immédiat en cours (null = tous). Valable 45 minutes après la demande. */
+export async function cibleEnCours(tenantId: number): Promise<string[] | null> {
+  const r = (await sql()`SELECT envoi_cible FROM tenants WHERE id = ${tenantId}
+    AND envoi_cible IS NOT NULL AND envoi_manuel_le > now() - interval '45 minutes'`) as { envoi_cible: string[] }[];
+  return r[0]?.envoi_cible ?? null;
+}
+export async function effacerCible(tenantId: number) {
+  await sql()`UPDATE tenants SET envoi_cible = NULL WHERE id = ${tenantId} AND envoi_cible IS NOT NULL`;
 }

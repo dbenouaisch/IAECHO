@@ -331,8 +331,17 @@ export async function retirerEnvoiImmediat(f: FormData) {
 export async function envoyerEdition(f: FormData) {
   const t = await tenantFrom(f);
   const s = await requireTenantAccess(t.slug);
-  if (str(f, "confirme") !== "on") redirect(`/admin/${t.slug}?envoi=confirmer`);
-  const r = await envoyerMaintenant(t.id, s.role === "super" ? "l'administrateur" : "l'administrateur du client");
+  if (str(f, "confirme") !== "on") redirect(`/admin/${t.slug}${str(f, "selection") === "1" ? "/destinataires" : ""}?envoi=confirmer`);
+  // Sélection éventuelle (page Destinataires) : uniquement des destinataires actifs de la configuration publiée.
+  const choisis = f.getAll("dest").map((x) => String(x).trim().toLowerCase()).filter(Boolean);
+  let emails: string[] | undefined;
+  if (str(f, "selection") === "1") {
+    const pub = ((await sql()`SELECT data FROM configs WHERE tenant_id = ${t.id} AND statut = 'publie' ORDER BY version DESC LIMIT 1`) as { data: Cfg }[])[0]?.data;
+    const actifs = ((pub?.destinataires ?? []) as Cfg[]).filter((d) => d.actif !== false).map((d) => String(d.email || "").trim().toLowerCase());
+    emails = choisis.filter((e) => actifs.includes(e));
+    if (!emails.length) redirect(`/admin/${t.slug}/destinataires?envoi=vide`);
+  }
+  const r = await envoyerMaintenant(t.id, s.role === "super" ? "l'administrateur" : "l'administrateur du client", emails);
   const q = new URLSearchParams(r.ok ? { envoi: "ok", ...(r.session_url ? { suivi: r.session_url } : {}) } : { envoi: "ko", msg: r.erreur });
-  redirect(`/admin/${t.slug}?${q.toString()}`);
+  redirect(`/admin/${t.slug}${str(f, "selection") === "1" ? "/destinataires" : ""}?${q.toString()}`);
 }

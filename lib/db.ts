@@ -102,6 +102,7 @@ async function migrate(): Promise<void> {
   await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS routine_token_enc text`;
   await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS routine_hint text`;
   await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS envoi_manuel_le timestamptz`;
+  await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS envoi_cible jsonb`;
   await q`CREATE UNIQUE INDEX IF NOT EXISTS tenants_token_hash ON tenants (token_hash) WHERE token_hash IS NOT NULL`;
   // Point 10 : retours des lecteurs (un lien court par article et par destinataire)
   await q`CREATE TABLE IF NOT EXISTS avis_liens (
