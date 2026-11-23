@@ -308,9 +308,14 @@ export async function noterArticle(f: FormData) {
 export async function configurerEnvoiImmediat(f: FormData) {
   await requireSuper();
   const slug = str(f, "slug");
-  const url = str(f, "routine_url");
-  const token = str(f, "routine_token");
-  if (!URL_ROUTINE.test(url) || !/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(token)) redirect(`/admin/clients?erreur=routine`);
+  // Saisie tolérante : espaces et retours à la ligne retirés (jeton affiché sur deux lignes), schéma, « / » final et paramètres normalisés.
+  let url = str(f, "routine_url").replace(/\s+/g, "").replace(/[?#].*$/, "").replace(/\/+$/, "");
+  if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+  url = url.replace(/^http:\/\//i, "https://");
+  if (/\/routines\/[A-Za-z0-9_-]+$/.test(url)) url += "/fire";
+  const token = str(f, "routine_token").replace(/\s+/g, "").replace(/^Bearer/i, "").replace(/^["']|["']$/g, "");
+  if (!URL_ROUTINE.test(url)) redirect(`/admin/clients?erreur=routine_url`);
+  if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(token)) redirect(`/admin/clients?erreur=routine_cle`);
   await sql()`UPDATE tenants SET routine_url = ${url}, routine_token_enc = ${chiffrer(token)}, routine_hint = ${token.slice(-4)} WHERE slug = ${slug}`;
   revalidatePath("/admin/clients");
   redirect("/admin/clients?ok=routine");

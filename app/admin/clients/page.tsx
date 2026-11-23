@@ -48,7 +48,8 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
           )}
 
           <h1>Clients</h1>
-          {erreur === "routine" && <section className="banner ko">Envoi immédiat non enregistré : l&apos;adresse doit être celle du déclencheur API de la tâche Claude (https://api.anthropic.com/v1/claude_code/routines/…/fire) et la clé doit commencer par sk-ant-.</section>}
+          {erreur === "routine_url" && <section className="banner ko">Envoi immédiat non enregistré : l&apos;<strong>adresse</strong> n&apos;est pas reconnue. Elle doit ressembler à https://api.anthropic.com/v1/claude_code/routines/trig_…/fire (celle de l&apos;onglet « Method Not Allowed »).</section>}
+          {erreur === "routine_cle" && <section className="banner ko">Envoi immédiat non enregistré : la <strong>clé</strong> n&apos;est pas reconnue. Elle doit commencer par sk-ant- (utilisez l&apos;icône copier à côté du jeton plutôt qu&apos;une sélection à la souris). Vérifiez aussi que l&apos;adresse et la clé ne sont pas inversées.</section>}
           {ok === "routine" && <section className="banner ok">Envoi immédiat configuré : le bouton « Envoyer maintenant » est disponible sur le tableau de bord du client.</section>}
           <section className="card"><div className="scroll"><table className="cards">
             <thead><tr><th>Client</th><th>Statut</th><th>Configuration</th><th>Jeton du connecteur</th><th>Accès console du client</th><th>Envoi immédiat</th><th></th></tr></thead>
