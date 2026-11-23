@@ -21,13 +21,15 @@ export function adminConfigured(): boolean {
 }
 
 /** Vérifie un mot de passe : super-administrateur, sinon accès d'un client. */
-export async function checkPassword(candidate: string): Promise<Session | null> {
+export async function checkPassword(candidate: string, identifiant = ""): Promise<Session | null> {
   const pw = candidate.trim();
+  const id = identifiant.trim().toLowerCase();
   if (!adminConfigured() || pw.length < 12) return null;
   if (same(pw, superPassword())) return { role: "super" };
   await ensureSchema();
+  // Avec un identifiant : seul le compte de ce client est essayé. Sans : tous (compatibilité avec les accès donnés avant les identifiants).
   const rows = (await sql()`SELECT slug, admin_salt, admin_hash FROM tenants
-    WHERE actif AND admin_hash IS NOT NULL`) as { slug: string; admin_salt: string; admin_hash: string }[];
+    WHERE actif AND admin_hash IS NOT NULL AND (${id} = '' OR lower(admin_login) = ${id} OR slug = ${id})`) as { slug: string; admin_salt: string; admin_hash: string }[];
   for (const r of rows) if (verifyPassword(pw, r.admin_salt, r.admin_hash)) return { role: "client", slug: r.slug };
   return null;
 }

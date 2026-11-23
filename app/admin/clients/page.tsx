@@ -1,25 +1,42 @@
 import Link from "next/link";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { requireSuper } from "@/lib/auth";
 import { ensureSchema, sql } from "@/lib/db";
 import { tokenEnvName } from "@/lib/tenants";
 import MobileNav from "../MobileNav";
 import Pitch from "../Pitch";
 import { pitchGenerique } from "@/lib/pitch";
-import { accesClient, basculerClient, configurerEnvoiImmediat, creerClient, logout, oublierSecret, renouvelerJeton, retirerAccesClient, retirerEnvoiImmediat, revoquerJeton } from "../actions";
+import { accesClient, basculerClient, creerClient, deconnecterClient, definirAcces, logout, oublierSecret, renouvelerJeton, retirerAccesClient, revoquerJeton } from "../actions";
+import Copier from "../Copier";
 
 export const dynamic = "force-dynamic";
 
-type Ligne = { id: number; slug: string; nom: string; actif: boolean; token_hint: string | null; token_cree_le: string | null; acces: boolean; created_at: string; version: number | null; routine_hint: string | null; routine_url: string | null; derniere: { created_at: string; statut: string; mode: string; articles_retenus: number | null; mails_envoyes: number | null } | null; envoyes30: number; utile30: number; hs30: number; lecteurs: number };
+type Ligne = { id: number; slug: string; nom: string; actif: boolean; token_hint: string | null; token_cree_le: string | null; acces: boolean; admin_login: string | null; admin_mdp_le: string | null; sessions: number; derniere_connexion: string | null; created_at: string; version: number | null; routine_hint: string | null; routine_url: string | null; derniere: { created_at: string; statut: string; mode: string; articles_retenus: number | null; mails_envoyes: number | null } | null; envoyes30: number; utile30: number; hs30: number; lecteurs: number };
 
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }) : "—");
 const ERREURS: Record<string, string> = { nom: "Indiquez un nom de client.", existe: "Un client avec cet identifiant existe déjà." };
+const ERREURS_ACCES: Record<string, string> = {
+  identifiant: "Identifiant refusé : 3 à 41 caractères, lettres minuscules, chiffres, point ou tiret.",
+  identifiant_pris: "Cet identifiant est déjà utilisé par un autre client.",
+  mdp_court: "Mot de passe refusé : 12 caractères au minimum.",
+  mdp_diff: "Les deux mots de passe ne sont pas identiques.",
+};
+const OK_ACCES: Record<string, string> = {
+  mdp: "Mot de passe changé. Les appareils du client ont été déconnectés : il devra se reconnecter avec le nouveau.",
+  identifiant: "Identifiant enregistré. Le mot de passe ne change pas.",
+  deconnecte: "Tous les appareils du client ont été déconnectés.",
+};
+const fmtL = (d: string | null) => (d ? new Date(d).toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "jamais");
 
-export default async function Clients({ searchParams }: { searchParams: Promise<{ erreur?: string; ok?: string }> }) {
+export default async function Clients({ searchParams }: { searchParams: Promise<{ erreur?: string; ok?: string; client?: string }> }) {
   await requireSuper();
   await ensureSchema();
-  const { erreur, ok } = await searchParams;
-  const clients = (await sql()`SELECT t.id, t.slug, t.nom, t.actif, t.token_hint, t.token_cree_le, (t.admin_hash IS NOT NULL) AS acces, t.created_at, t.routine_hint, t.routine_url,
+  const { erreur, ok, client } = await searchParams;
+  const h = await headers();
+  const origine = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host") ?? "echo-agent-eta.vercel.app"}`;
+  const clients = (await sql()`SELECT t.id, t.slug, t.nom, t.actif, t.token_hint, t.token_cree_le, (t.admin_hash IS NOT NULL) AS acces, t.admin_login, t.admin_mdp_le, t.created_at,
+      (SELECT count(*)::int FROM sessions se WHERE se.role = 'client' AND se.slug = t.slug AND se.revoked_at IS NULL AND se.expires_at > now()) AS sessions,
+      (SELECT max(last_seen) FROM sessions se WHERE se.role = 'client' AND se.slug = t.slug) AS derniere_connexion, t.routine_hint, t.routine_url,
       (SELECT MAX(version) FROM configs c WHERE c.tenant_id = t.id AND c.statut = 'publie') AS version,
       (SELECT row_to_json(e) FROM (SELECT created_at, statut, mode, articles_retenus, mails_envoyes FROM executions x WHERE x.tenant_id = t.id ORDER BY created_at DESC LIMIT 1) e) AS derniere,
       (SELECT count(*)::int FROM historique h WHERE h.tenant_id = t.id AND h.date_envoi > now() - interval '30 days') AS envoyes30,
@@ -37,7 +54,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
     return ["ok", "En service"] as const;
   };
   const raw = (await cookies()).get("echo_secret")?.value;
-  let secret: { label: string; valeur: string } | null = null;
+  let secret: { label: string; valeur: string; slug?: string; bloc?: "acces" | "connecteur" } | null = null;
   try { secret = raw ? JSON.parse(Buffer.from(raw, "base64url").toString()) : null; } catch { secret = null; }
 
   return (
@@ -54,7 +71,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
       <main className="main">
         <header className="topbar"><div className="who">Clients Echo</div><form action={logout}><button className="btn s" type="submit">Se déconnecter</button></form></header>
         <div className="content"><div className="wrap">
-          {secret && (
+          {secret && !secret.slug && (
             <section className="banner" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <strong>{secret.label}</strong>
               <code style={{ fontSize: 16, background: "#fff", border: "1px solid #E3E6ED", borderRadius: 8, padding: "10px 12px", wordBreak: "break-all", userSelect: "all" }}>{secret.valeur}</code>
@@ -83,52 +100,110 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
               );
             })}
           </div>
-          <h2 style={{ marginTop: 10 }}>Accès et jetons</h2>
-          {erreur === "routine_url" && <section className="banner ko">Envoi immédiat non enregistré : l&apos;<strong>adresse</strong> n&apos;est pas reconnue. Elle doit ressembler à https://api.anthropic.com/v1/claude_code/routines/trig_…/fire (celle de l&apos;onglet « Method Not Allowed »).</section>}
-          {erreur === "routine_cle" && <section className="banner ko">Envoi immédiat non enregistré : la <strong>clé</strong> n&apos;est pas reconnue. Elle doit commencer par sk-ant- (utilisez l&apos;icône copier à côté du jeton plutôt qu&apos;une sélection à la souris). Vérifiez aussi que l&apos;adresse et la clé ne sont pas inversées.</section>}
-          {ok === "routine" && <section className="banner ok">Envoi immédiat configuré : le bouton « Envoyer maintenant » est disponible sur le tableau de bord du client.</section>}
-          <section className="card"><div className="scroll"><table className="cards">
-            <thead><tr><th>Client</th><th>Statut</th><th>Configuration</th><th>Jeton du connecteur</th><th>Accès console du client</th><th>Envoi immédiat</th><th></th></tr></thead>
-            <tbody>{clients.map((c) => (
-              <tr key={c.id}>
-                <td data-label="Client" data-titre=""><Link href={`/admin/${c.slug}`}><strong>{c.nom}</strong></Link><div className="muted">{c.slug} · créé le {fmt(c.created_at)}</div></td>
-                <td data-label="Statut" data-badge=""><span className={`tag ${c.actif ? "ok" : "ko"}`}>{c.actif ? "Actif" : "Suspendu"}</span></td>
-                <td data-label="Configuration" data-wide="">{c.version ? `v${c.version} publiée` : <span className="tag warn">Non publiée</span>}</td>
-                <td data-label="Jeton du connecteur" data-wide="">
-                  {c.token_hint ? <>…{c.token_hint} <span className="muted">({fmt(c.token_cree_le)})</span></> : <span className="muted">Variable Vercel {tokenEnvName(c.slug)}</span>}
-                  <div className="row" style={{ marginTop: 6 }}>
-                    <form action={renouvelerJeton}><input type="hidden" name="slug" value={c.slug} /><button className="btn s" type="submit">{c.token_hint ? "Renouveler" : "Créer un jeton"}</button></form>
-                    {c.token_hint && <form action={revoquerJeton}><input type="hidden" name="slug" value={c.slug} /><button className="btn s d" type="submit">Révoquer</button></form>}
+          <div className="adm-intro">
+            <h2>Administration des clients</h2>
+            <p className="muted">Pour chaque client, deux clés indépendantes : l&apos;<strong>accès console</strong> pour les personnes, le <strong>jeton du connecteur</strong> pour Claude. Les secrets ne sont jamais conservés en clair : ils s&apos;affichent une seule fois, à leur création.</p>
+          </div>
+          {clients.map((c) => {
+            const urlAcces = `${origine}/login?id=${encodeURIComponent(c.admin_login ?? c.slug)}`;
+            const ident = c.admin_login ?? c.slug;
+            const message = `Bonjour,\n\nVotre espace Echo est prêt : vous y réglez votre veille (thèmes, destinataires, consignes) et suivez ses résultats.\n\nAdresse : ${urlAcces}\nIdentifiant : ${ident}\nMot de passe : transmis séparément.\n\nCochez « Se souvenir de cet appareil » : vous n'aurez plus à le saisir pendant 6 mois.`;
+            const ici = client === c.slug;
+            const secretIci = (bloc: "acces" | "connecteur") => secret && secret.slug === c.slug && secret.bloc === bloc ? (
+              <div className="adm-secret" role="alert">
+                <strong>{secret.label}</strong>
+                <Copier valeur={secret.valeur} libelle="Copier" />
+                <form action={oublierSecret}><input type="hidden" name="ancre" value={`#${bloc}-${c.slug}`} /><button className="btn s p" type="submit">C&apos;est copié, masquer</button></form>
+              </div>
+            ) : null;
+            return (
+              <section key={c.id} className={`card adm${c.actif ? "" : " off"}`}>
+                <header className="adm-h">
+                  <div>
+                    <div className="row" style={{ gap: 10, alignItems: "center" }}><h3><Link href={`/admin/${c.slug}`}>{c.nom}</Link></h3><span className={`tag ${c.actif ? "ok" : "ko"}`}>{c.actif ? "Actif" : "Suspendu"}</span></div>
+                    <div className="muted adm-meta">Code client <code>{c.slug}</code> · créé le {fmt(c.created_at)} · configuration {c.version ? `v${c.version} publiée` : "non publiée"}</div>
                   </div>
-                </td>
-                <td data-label="Accès console du client" data-wide="">
-                  {c.acces ? <span className="tag ok">Activé</span> : <span className="muted">Aucun</span>}
-                  <div className="row" style={{ marginTop: 6 }}>
-                    <form action={accesClient}><input type="hidden" name="slug" value={c.slug} /><button className="btn s" type="submit">{c.acces ? "Nouveau mot de passe" : "Créer un accès"}</button></form>
-                    {c.acces && <form action={retirerAccesClient}><input type="hidden" name="slug" value={c.slug} /><button className="btn s d" type="submit">Retirer</button></form>}
+                  <div className="row" style={{ gap: 8 }}>
+                    <Link className="btn s" href={`/admin/${c.slug}`}>Ouvrir sa console</Link>
+                    <form action={basculerClient}><input type="hidden" name="slug" value={c.slug} /><button className={`btn s ${c.actif ? "d" : "p"}`} type="submit">{c.actif ? "Suspendre" : "Réactiver"}</button></form>
                   </div>
-                </td>
-                <td data-label="Envoi immédiat" data-wide="">
-                  {c.routine_hint ? <><span className="tag ok">Configuré</span> <span className="muted">clé …{c.routine_hint}</span></> : <span className="muted">Non configuré</span>}
-                  <details style={{ marginTop: 6 }}>
-                    <summary className="muted" style={{ cursor: "pointer" }}>{c.routine_hint ? "Changer la clé" : "Configurer"}</summary>
-                    <form action={configurerEnvoiImmediat} style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8, minWidth: 240 }}>
-                      <input type="hidden" name="slug" value={c.slug} />
-                      <label htmlFor={`ru-${c.slug}`}>Adresse (URL) du déclencheur API</label>
-                      <input id={`ru-${c.slug}`} name="routine_url" type="url" required placeholder="https://api.anthropic.com/v1/claude_code/routines/…/fire" defaultValue={c.routine_url ?? ""} />
-                      <label htmlFor={`rt-${c.slug}`}>Clé (sk-ant-…)</label>
-                      <input id={`rt-${c.slug}`} name="routine_token" type="password" required autoComplete="off" />
-                      <button className="btn s p" type="submit">Enregistrer</button>
-                    </form>
-                    {c.routine_hint && <form action={retirerEnvoiImmediat} style={{ marginTop: 6 }}><input type="hidden" name="slug" value={c.slug} /><button className="btn s d" type="submit">Retirer</button></form>}
-                  </details>
-                </td>
-                <td data-label="" data-actions=""><form action={basculerClient}><input type="hidden" name="slug" value={c.slug} /><button className={`btn s ${c.actif ? "d" : ""}`} type="submit">{c.actif ? "Suspendre" : "Réactiver"}</button></form></td>
-              </tr>
-            ))}</tbody>
-          </table></div>
-            <p className="muted" style={{ marginBottom: 0 }}>Suspendre un client coupe immédiatement son connecteur et son accès à la console ; ses données sont conservées. Un jeton créé ici remplace la variable Vercel du client.</p>
-          </section>
+                </header>
+
+                <div className="adm-grid">
+                  {/* ——— Accès console ——— */}
+                  <div className="adm-bloc" id={`acces-${c.slug}`}>
+                    <div className="adm-bloc-h"><span className="adm-ico" aria-hidden="true">👤</span><div><h4>Accès console du client</h4><p className="muted">Pour la personne qui règle la veille chez le client. Elle ne voit que l&apos;espace {c.nom}, jamais cette page ni les autres clients.</p></div></div>
+                    {secretIci("acces")}
+                    {ici && erreur && ERREURS_ACCES[erreur] && <div className="banner ko">{ERREURS_ACCES[erreur]}</div>}
+                    {ici && ok && OK_ACCES[ok] && <div className="banner ok">{OK_ACCES[ok]}</div>}
+                    {!c.acces ? (
+                      <div className="adm-vide">
+                        <p><strong>Aucun accès pour l&apos;instant.</strong> Créez-le : un identifiant ({c.slug}) et un mot de passe de 16 caractères sont générés, le mot de passe s&apos;affiche une seule fois.</p>
+                        <form action={accesClient}><input type="hidden" name="slug" value={c.slug} /><button className="btn p" type="submit">Créer l&apos;accès</button></form>
+                      </div>
+                    ) : (
+                      <>
+                        <dl className="adm-dl">
+                          <dt>Adresse de connexion</dt><dd><Copier valeur={urlAcces} /></dd>
+                          <dt>Identifiant</dt><dd><Copier valeur={ident} /></dd>
+                          <dt>Mot de passe</dt><dd><span className="adm-mdp">••••••••••••</span> <span className="muted">changé le {fmtL(c.admin_mdp_le)}</span></dd>
+                          <dt>Utilisation</dt><dd>{c.sessions ? <span className="tag ok">{c.sessions} appareil{c.sessions > 1 ? "s" : ""} connecté{c.sessions > 1 ? "s" : ""}</span> : <span className="tag">Aucun appareil connecté</span>} <span className="muted">dernière activité : {fmtL(c.derniere_connexion)}</span></dd>
+                        </dl>
+                        <details className="adm-det">
+                          <summary>Message prêt à envoyer au client</summary>
+                          <Copier valeur={message} multiligne libelle="Copier le message" />
+                          <p className="hint">Envoyez le mot de passe par un autre canal (SMS, de vive voix).</p>
+                        </details>
+                        <details className="adm-det" open={ici && !!erreur}>
+                          <summary>Changer l&apos;identifiant ou le mot de passe</summary>
+                          <form action={definirAcces} className="adm-form">
+                            <input type="hidden" name="slug" value={c.slug} />
+                            <div><label htmlFor={`id-${c.slug}`}>Identifiant</label><input id={`id-${c.slug}`} name="identifiant" type="text" defaultValue={ident} autoCapitalize="none" spellCheck={false} /></div>
+                            <div className="adm-form-2">
+                              <div><label htmlFor={`pw-${c.slug}`}>Nouveau mot de passe</label><input id={`pw-${c.slug}`} name="mot_de_passe" type="password" autoComplete="new-password" minLength={12} placeholder="12 caractères minimum" /></div>
+                              <div><label htmlFor={`pw2-${c.slug}`}>Confirmation</label><input id={`pw2-${c.slug}`} name="confirmation" type="password" autoComplete="new-password" /></div>
+                            </div>
+                            <p className="hint" style={{ margin: 0 }}>Laissez le mot de passe vide pour ne changer que l&apos;identifiant. Un nouveau mot de passe déconnecte tous les appareils du client.</p>
+                            <div className="row" style={{ gap: 8 }}><button className="btn s p" type="submit">Enregistrer</button></div>
+                          </form>
+                          <div className="adm-ou">ou</div>
+                          <form action={accesClient}><input type="hidden" name="slug" value={c.slug} /><button className="btn s" type="submit">Générer un mot de passe sûr</button> <span className="hint">16 caractères, affiché une seule fois.</span></form>
+                        </details>
+                        <div className="row adm-actions">
+                          {c.sessions > 0 && <form action={deconnecterClient}><input type="hidden" name="slug" value={c.slug} /><button className="btn s" type="submit">Déconnecter ses appareils</button></form>}
+                          <form action={retirerAccesClient}><input type="hidden" name="slug" value={c.slug} /><button className="btn s d" type="submit">Retirer l&apos;accès</button></form>
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {/* ——— Connecteur Claude ——— */}
+                  <div className="adm-bloc" id={`connecteur-${c.slug}`}>
+                    <div className="adm-bloc-h"><span className="adm-ico" aria-hidden="true">🔌</span><div><h4>Jeton du connecteur Claude</h4><p className="muted">La clé que <strong>Claude</strong> (pas une personne) présente au serveur Echo pour lire la configuration de {c.nom}, sa mémoire, et archiver chaque édition. Sans jeton valide, la veille ne part pas.</p></div></div>
+                    {secretIci("connecteur")}
+                    <dl className="adm-dl">
+                      <dt>État</dt><dd>{c.token_hint ? <><span className="tag ok">Relié</span> <span className="muted">jeton …{c.token_hint}, créé le {fmt(c.token_cree_le)}</span></> : <><span className="tag warn">Variable Vercel</span> <span className="muted">{tokenEnvName(c.slug)}</span></>}</dd>
+                      <dt>Dernier usage</dt><dd>{c.derniere ? <span className="muted">édition du {fmtD(c.derniere.created_at)} ({c.derniere.statut === "succes" ? "envoyée" : c.derniere.statut === "echec" ? "échec" : "rien à envoyer"})</span> : <span className="muted">aucun passage enregistré</span>}</dd>
+                      <dt>Adresse du connecteur</dt><dd><Copier valeur={`${origine}/api/mcp`} /></dd>
+                    </dl>
+                    <details className="adm-det">
+                      <summary>Comment il sert, et quand le renouveler</summary>
+                      <ol className="adm-steps">
+                        <li>Dans Claude : <strong>Paramètres › Connecteurs › Echo</strong>, adresse ci-dessus, en-tête <code>Authorization: Bearer &lt;jeton&gt;</code>. Un jeton par client : il ne donne accès qu&apos;aux données de {c.nom}.</li>
+                        <li>La tâche planifiée et le bouton « Envoyer maintenant » passent par ce connecteur, chaque matin.</li>
+                        <li><strong>Renouveler</strong> seulement en cas de fuite ou de départ d&apos;un prestataire : l&apos;ancien cesse aussitôt de fonctionner. Recollez le nouveau dans Claude dans la foulée, sinon l&apos;édition suivante échoue.</li>
+                      </ol>
+                    </details>
+                    <div className="row adm-actions">
+                      <form action={renouvelerJeton}><input type="hidden" name="slug" value={c.slug} /><button className="btn s" type="submit">{c.token_hint ? "Renouveler le jeton" : "Créer un jeton"}</button></form>
+                      {c.token_hint && <form action={revoquerJeton}><input type="hidden" name="slug" value={c.slug} /><button className="btn s d" type="submit">Révoquer</button></form>}
+                    </div>
+                  </div>
+                </div>
+                <p className="hint adm-foot">Suspendre coupe d&apos;un coup le connecteur et l&apos;accès console ; les données sont conservées. L&apos;envoi immédiat se règle dans la page Destinataires du client.</p>
+              </section>
+            );
+          })}
 
           <form action={creerClient} className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <h2>Nouveau client</h2>

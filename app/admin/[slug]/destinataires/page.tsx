@@ -5,14 +5,15 @@ import { getSession } from "@/lib/auth";
 import { statsDestinataires } from "@/lib/stats";
 
 const fmtJ = (d: string) => new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "short" });
-import { deleteDestinataire, envoyerEdition, saveDestinataire } from "../../actions";
+import { configurerEnvoiImmediat, deleteDestinataire, envoyerEdition, retirerEnvoiImmediat, saveDestinataire } from "../../actions";
 import ChoixDestinataires from "./ChoixDestinataires";
 
 export const dynamic = "force-dynamic";
 
-export default async function Destinataires({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ id?: string; envoi?: string; msg?: string; suivi?: string }> }) {
+export default async function Destinataires({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ id?: string; envoi?: string; msg?: string; suivi?: string; routine?: string }> }) {
   const { slug } = await params;
-  const { id, envoi, msg, suivi: suiviBrut } = await searchParams;
+  const { id, envoi, msg, suivi: suiviBrut, routine } = await searchParams;
+  const estSuper = (await getSession())?.role === "super";
   const suivi = suiviBrut && /^https:\/\/claude\.ai\//.test(suiviBrut) ? suiviBrut : null;
   const t = (await tenantBySlug(slug))!;
   const [{ v }, sd] = await Promise.all([working(t.id), statsDestinataires(t.id)]);
@@ -22,7 +23,7 @@ export default async function Destinataires({ params, searchParams }: { params: 
   const base = `/admin/${slug}/destinataires`;
   const nomTheme = (tid: string) => themes.find((x) => x.id === tid)?.nom ?? tid;
   const liste = dests.filter((d) => d.email).map((d) => ({ email: String(d.email).trim().toLowerCase(), nom: String(d.nom || ""), role: d.role ? String(d.role) : undefined, actif: d.actif !== false }));
-  const rt = ((await sql()`SELECT routine_hint, envoi_manuel_le FROM tenants WHERE id = ${t.id}`) as { routine_hint: string | null; envoi_manuel_le: string | null }[])[0];
+  const rt = ((await sql()`SELECT routine_hint, routine_url, envoi_manuel_le FROM tenants WHERE id = ${t.id}`) as { routine_hint: string | null; routine_url: string | null; envoi_manuel_le: string | null }[])[0];
   return (
     <>
       <div className="row between"><h1>Destinataires</h1><Link className="btn p" href={`${base}?id=nouveau`}>+ Ajouter un destinataire</Link></div>
@@ -45,7 +46,28 @@ export default async function Destinataires({ params, searchParams }: { params: 
           </div>
         </form>
       )}
-      {!rt?.routine_hint && (await getSession())?.role === "super" && <p className="hint" style={{ margin: 0 }}>Envoi immédiat non configuré : il se règle dans « Gérer les clients », colonne Envoi immédiat.</p>}
+      {routine === "ok" && <section className="banner ok">Envoi immédiat configuré : le bouton « Envoyer maintenant » est disponible ici et sur le tableau de bord.</section>}
+      {routine === "retire" && <section className="banner">Envoi immédiat retiré : le bouton « Envoyer maintenant » n&apos;apparaît plus.</section>}
+      {routine === "url" && <section className="banner ko">Non enregistré : l&apos;<strong>adresse</strong> n&apos;est pas reconnue. Elle ressemble à https://api.anthropic.com/v1/claude_code/routines/trig_…/fire.</section>}
+      {routine === "cle" && <section className="banner ko">Non enregistré : la <strong>clé</strong> n&apos;est pas reconnue. Elle commence par sk-ant- (utilisez l&apos;icône copier de Claude plutôt qu&apos;une sélection à la souris) ; vérifiez que l&apos;adresse et la clé ne sont pas inversées.</section>}
+      {estSuper && (
+        <details className="card adm-routine" open={!rt?.routine_hint || (!!routine && routine !== "ok")}>
+          <summary>
+            <span><strong>Réglage de l&apos;envoi immédiat</strong> <span className="muted">· visible du super-administrateur seulement</span></span>
+            {rt?.routine_hint ? <span className="tag ok">Configuré · clé …{rt.routine_hint}</span> : <span className="tag warn">Non configuré</span>}
+          </summary>
+          <p className="muted" style={{ margin: "10px 0 0" }}>Le bouton « Envoyer maintenant » déclenche la tâche Claude « envoi immédiat » de ce client. Collez ici l&apos;adresse et la clé de son déclencheur API (Claude › Tâches planifiées › la tâche › Déclencheur API). La clé est chiffrée en base et n&apos;est plus jamais affichée.</p>
+          <form action={configurerEnvoiImmediat} className="adm-form" style={{ marginTop: 12 }}>
+            <input type="hidden" name="slug" value={slug} />
+            <div className="adm-form-2">
+              <div><label htmlFor="routine_url">Adresse du déclencheur</label><input id="routine_url" name="routine_url" type="url" required placeholder="https://api.anthropic.com/v1/claude_code/routines/…/fire" defaultValue={rt?.routine_url ?? ""} /></div>
+              <div><label htmlFor="routine_token">Clé (sk-ant-…)</label><input id="routine_token" name="routine_token" type="password" required autoComplete="off" placeholder={rt?.routine_hint ? "Ressaisir la clé complète pour la remplacer" : ""} /></div>
+            </div>
+            <div className="row" style={{ gap: 8 }}><button className="btn s p" type="submit">{rt?.routine_hint ? "Remplacer" : "Enregistrer"}</button></div>
+          </form>
+          {rt?.routine_hint && <form action={retirerEnvoiImmediat} style={{ marginTop: 8 }}><input type="hidden" name="slug" value={slug} /><button className="btn s d" type="submit">Retirer l&apos;envoi immédiat</button></form>}
+        </details>
+      )}
 
       {edit && (
         <form action={saveDestinataire} className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>

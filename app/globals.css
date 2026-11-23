@@ -380,6 +380,52 @@ details summary{cursor:pointer;color:var(--accent);font-size:13px}
 }
 @media (max-width:360px){.grid.kpis{grid-template-columns:1fr}.mtabs a span,.mtabs button span{font-size:10px}.mtop-s{display:none}}
 
+/* Administration des clients */
+.adm-intro h2{margin:6px 0 4px}.adm-intro p{margin:0;max-width:860px}
+.adm{display:flex;flex-direction:column;gap:16px;border-top:4px solid var(--band)}
+.adm.off{border-top-color:var(--ko);opacity:.85}
+.adm-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.adm-h h3{font-size:20px;margin:0}.adm-h h3 a{color:var(--band);text-decoration:none}
+.adm-meta{font-size:13px;margin-top:4px}.adm-meta code{background:#F3F4F7;border-radius:6px;padding:1px 6px;font-size:12.5px}
+.adm-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.adm-bloc{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(180deg,#FCFDFE,#F6F7FA);scroll-margin-top:90px}
+.adm-bloc:target{box-shadow:0 0 0 2px var(--accent)}
+.adm-bloc-h{display:flex;gap:12px;align-items:flex-start}
+.adm-bloc-h h4{margin:0;font:800 16px Raleway,Arial,sans-serif;color:var(--band)}
+.adm-bloc-h p{margin:3px 0 0;font-size:13px;line-height:1.45}
+.adm-ico{flex:0 0 38px;height:38px;border-radius:10px;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:19px}
+.adm-dl{display:grid;grid-template-columns:128px minmax(0,1fr);gap:10px 14px;margin:0;align-items:center}
+.adm-dl dt{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#8A93A5}
+.adm-dl dd{margin:0;font-size:14px;min-width:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.adm-mdp{font-family:ui-monospace,monospace;letter-spacing:.08em;color:var(--band)}
+.adm-det{border:1px solid var(--line);border-radius:12px;background:#fff;padding:0 14px}
+.adm-det>summary{cursor:pointer;padding:12px 0;font-weight:600;font-size:14px;color:var(--band);list-style:none;display:flex;justify-content:space-between;align-items:center}
+.adm-det>summary::after{content:"›";transform:rotate(90deg);transition:transform .15s;color:var(--muted);font-size:18px}
+.adm-det[open]>summary::after{transform:rotate(-90deg)}
+.adm-det>summary::-webkit-details-marker{display:none}
+.adm-det[open]{padding-bottom:14px}
+.adm-form{display:flex;flex-direction:column;gap:10px}
+.adm-form-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.adm-ou{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;margin:12px 0}
+.adm-ou::before,.adm-ou::after{content:"";flex:1;border-top:1px solid var(--line)}
+.adm-actions{gap:8px;padding-top:4px;border-top:1px dashed var(--line);padding-top:12px}
+.adm-vide{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px dashed #C9CED9;border-radius:12px;background:#fff}
+.adm-vide p{margin:0;font-size:14px}
+.adm-secret{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:12px;background:#FFF6F0;border:1px solid #F5C9A8}
+.adm-secret strong{color:var(--warn)}
+.adm-steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:13.5px;line-height:1.5}
+.adm-steps code{background:#F3F4F7;border-radius:6px;padding:1px 5px;font-size:12.5px}
+.adm-foot{margin:0}
+.adm-routine>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.adm-routine>summary::-webkit-details-marker{display:none}
+.copier{display:flex;gap:6px;width:100%;min-width:0}
+.copier input{flex:1;min-width:0;font-family:ui-monospace,monospace;font-size:13px;background:#fff;min-height:36px;padding:7px 10px}
+.copier textarea{flex:1;min-width:0;font-size:13px;line-height:1.5;background:#fff}
+.copier.multi{flex-direction:column;align-items:flex-start}
+.copier .btn{flex:0 0 auto;white-space:nowrap}
+.copier .btn.copie{background:var(--ok);border-color:var(--ok);color:#fff}
+@media (max-width:1000px){.adm-grid{grid-template-columns:1fr}}
+@media (max-width:860px){.adm-dl{grid-template-columns:1fr;gap:4px}.adm-dl dd{margin-bottom:8px}.adm-form-2{grid-template-columns:1fr}.adm-h .row{width:100%}.adm-h .row>*{flex:1}.adm-h .row .btn{width:100%}}
 /* Echo en cinq points */
 .pitch{border-top:4px solid var(--band)}
 .pitch-grid{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}

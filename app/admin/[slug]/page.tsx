@@ -145,7 +145,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
           <button className="btn o" type="submit">Envoyer maintenant</button>
         </form>
       ) : session?.role === "super" ? (
-        <section className="card muted" style={{ fontSize: 14 }}>Envoi immédiat non configuré. Il se règle dans « Gérer les clients » (colonne Envoi immédiat).</section>
+        <section className="card muted" style={{ fontSize: 14 }}>Envoi immédiat non configuré. Il se règle en bas de la page Destinataires (super-administrateur).</section>
       ) : null}
     </>
   );

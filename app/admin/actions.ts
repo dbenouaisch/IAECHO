@@ -35,7 +35,7 @@ async function mutate(f: FormData, note: string, change: (cfg: Cfg) => void, bac
 }
 
 export async function login(f: FormData) {
-  const session = await checkPassword(str(f, "password"));
+  const session = await checkPassword(str(f, "password"), str(f, "username"));
   if (!session) redirect("/login?erreur=1");
   await setSession(session, f.get("souvenir") === "on");
   redirect(session.role === "client" ? `/admin/${session.slug}` : "/admin");
@@ -188,16 +188,17 @@ export async function setPriorite(f: FormData) {
 const FLASH = "echo_secret";
 
 /** Le secret n'est montré qu'une fois : il transite par un cookie court, lu par la page Clients. */
-async function flash(label: string, valeur: string) {
-  (await cookies()).set(FLASH, Buffer.from(JSON.stringify({ label, valeur })).toString("base64url"), {
+async function flash(label: string, valeur: string, slug?: string, bloc?: "acces" | "connecteur") {
+  (await cookies()).set(FLASH, Buffer.from(JSON.stringify({ label, valeur, slug, bloc })).toString("base64url"), {
     httpOnly: true, secure: true, sameSite: "strict", path: "/admin/clients", maxAge: 300,
   });
 }
 
-export async function oublierSecret() {
+export async function oublierSecret(f?: FormData) {
   await requireSuper();
   (await cookies()).delete({ name: FLASH, path: "/admin/clients" });
-  redirect("/admin/clients");
+  const ancre = f ? String(f.get("ancre") ?? "") : "";
+  redirect(`/admin/clients${/^#[a-z]+-[a-z0-9-]+$/.test(ancre) ? ancre : ""}`);
 }
 
 const slugify = (s: string) =>
@@ -225,9 +226,9 @@ export async function renouvelerJeton(f: FormData) {
   if (!t) redirect("/admin/clients");
   const token = randomToken(24);
   await sql()`UPDATE tenants SET token_hash = ${sha256(token)}, token_hint = ${token.slice(-4)}, token_cree_le = now() WHERE id = ${t.id}`;
-  await flash(`Nouveau jeton du connecteur pour ${t.nom} : l'ancien ne fonctionne plus`, token);
+  await flash(`Jeton du connecteur Claude pour ${t.nom} : collez-le dans le connecteur Echo de Claude maintenant, l'ancien ne fonctionne plus`, token, t.slug, "connecteur");
   revalidatePath("/admin/clients");
-  redirect("/admin/clients");
+  redirect(`/admin/clients#connecteur-${t.slug}`);
 }
 
 export async function revoquerJeton(f: FormData) {
@@ -237,25 +238,63 @@ export async function revoquerJeton(f: FormData) {
   redirect("/admin/clients");
 }
 
+/** Identifiant de connexion d'un client : lettres, chiffres, point, tiret ; unique parmi les clients. */
+function identifiantValide(v: string) { return /^[a-z0-9][a-z0-9._-]{2,40}$/.test(v); }
+
 export async function accesClient(f: FormData) {
   await requireSuper();
   const t = await tenantBySlug(str(f, "slug"));
   if (!t) redirect("/admin/clients");
   const pw = randomPassword();
   const { salt, hash } = hashPassword(pw);
-  await sql()`UPDATE tenants SET admin_salt = ${salt}, admin_hash = ${hash} WHERE id = ${t.id}`;
+  await sql()`UPDATE tenants SET admin_salt = ${salt}, admin_hash = ${hash}, admin_mdp_le = now(), admin_login = coalesce(admin_login, slug) WHERE id = ${t.id}`;
   await revokeAll("client", t.slug);
-  await flash(`Mot de passe de la console pour ${t.nom} (accès limité à ce client)`, pw);
+  await flash(`Mot de passe de la console pour ${t.nom} : à transmettre à part, il ne sera plus affiché`, pw, t.slug, "acces");
   revalidatePath("/admin/clients");
-  redirect("/admin/clients");
+  redirect(`/admin/clients#acces-${t.slug}`);
+}
+
+/** Identifiant et/ou mot de passe choisis par l'administrateur. */
+export async function definirAcces(f: FormData) {
+  await requireSuper();
+  const t = await tenantBySlug(str(f, "slug"));
+  if (!t) redirect("/admin/clients");
+  const ancre = `#acces-${t.slug}`;
+  const id = str(f, "identifiant").trim().toLowerCase();
+  const pw = str(f, "mot_de_passe").trim();
+  const pw2 = str(f, "confirmation").trim();
+  if (id) {
+    if (!identifiantValide(id)) redirect(`/admin/clients?erreur=identifiant&client=${t.slug}${ancre}`);
+    const pris = (await sql()`SELECT 1 FROM tenants WHERE (lower(admin_login) = ${id} OR slug = ${id}) AND id <> ${t.id}`) as unknown[];
+    if (pris.length) redirect(`/admin/clients?erreur=identifiant_pris&client=${t.slug}${ancre}`);
+  }
+  if (pw) {
+    if (pw.length < 12) redirect(`/admin/clients?erreur=mdp_court&client=${t.slug}${ancre}`);
+    if (pw !== pw2) redirect(`/admin/clients?erreur=mdp_diff&client=${t.slug}${ancre}`);
+    const { salt, hash } = hashPassword(pw);
+    await sql()`UPDATE tenants SET admin_salt = ${salt}, admin_hash = ${hash}, admin_mdp_le = now(), admin_login = coalesce(${id || null}, admin_login, slug) WHERE id = ${t.id}`;
+    await revokeAll("client", t.slug);
+  } else if (id) {
+    await sql()`UPDATE tenants SET admin_login = ${id} WHERE id = ${t.id}`;
+  }
+  revalidatePath("/admin/clients");
+  redirect(`/admin/clients?ok=${pw ? "mdp" : "identifiant"}&client=${t.slug}${ancre}`);
+}
+
+export async function deconnecterClient(f: FormData) {
+  await requireSuper();
+  const slug = str(f, "slug");
+  await revokeAll("client", slug);
+  revalidatePath("/admin/clients");
+  redirect(`/admin/clients?ok=deconnecte&client=${slug}#acces-${slug}`);
 }
 
 export async function retirerAccesClient(f: FormData) {
   await requireSuper();
-  await sql()`UPDATE tenants SET admin_salt = NULL, admin_hash = NULL WHERE slug = ${str(f, "slug")}`;
+  await sql()`UPDATE tenants SET admin_salt = NULL, admin_hash = NULL, admin_mdp_le = NULL WHERE slug = ${str(f, "slug")}`;
   await revokeAll("client", str(f, "slug"));
   revalidatePath("/admin/clients");
-  redirect("/admin/clients");
+  redirect(`/admin/clients#acces-${str(f, "slug")}`);
 }
 
 export async function basculerClient(f: FormData) {
@@ -344,18 +383,19 @@ export async function configurerEnvoiImmediat(f: FormData) {
   url = url.replace(/^http:\/\//i, "https://");
   if (/\/routines\/[A-Za-z0-9_-]+$/.test(url)) url += "/fire";
   const token = str(f, "routine_token").replace(/\s+/g, "").replace(/^Bearer/i, "").replace(/^["']|["']$/g, "");
-  if (!URL_ROUTINE.test(url)) redirect(`/admin/clients?erreur=routine_url`);
-  if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(token)) redirect(`/admin/clients?erreur=routine_cle`);
+  const dest = `/admin/${slug}/destinataires`;
+  if (!URL_ROUTINE.test(url)) redirect(`${dest}?routine=url`);
+  if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(token)) redirect(`${dest}?routine=cle`);
   await sql()`UPDATE tenants SET routine_url = ${url}, routine_token_enc = ${chiffrer(token)}, routine_hint = ${token.slice(-4)} WHERE slug = ${slug}`;
-  revalidatePath("/admin/clients");
-  redirect("/admin/clients?ok=routine");
+  revalidatePath(dest);
+  redirect(`${dest}?routine=ok`);
 }
 
 export async function retirerEnvoiImmediat(f: FormData) {
   await requireSuper();
   await sql()`UPDATE tenants SET routine_url = NULL, routine_token_enc = NULL, routine_hint = NULL WHERE slug = ${str(f, "slug")}`;
-  revalidatePath("/admin/clients");
-  redirect("/admin/clients");
+  revalidatePath(`/admin/${str(f, "slug")}/destinataires`);
+  redirect(`/admin/${str(f, "slug")}/destinataires?routine=retire`);
 }
 
 export async function envoyerEdition(f: FormData) {
