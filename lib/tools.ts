@@ -50,11 +50,25 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       const maintenant = new Date().toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "full", timeStyle: "short" });
       const fiches = await fichesEnCours(tenant.id);
       const cible = fiches ? fiches.map((f) => f.email) : null;
+      // Envoi immédiat : ce que chaque destinataire visé a déjà reçu aujourd'hui (heure de Paris), pour que la déduplication se fasse par lecteur et non globalement.
+      let recuAujourdhui: Record<string, number> | null = null;
+      if (cible?.length) {
+        const rows2 = (await sql()`SELECT d AS email, count(*)::int AS n FROM historique h, unnest(h.destinataires) AS d
+          WHERE h.tenant_id = ${tenant.id} AND h.date_envoi >= date_trunc('day', now() AT TIME ZONE 'Europe/Paris') AT TIME ZONE 'Europe/Paris'
+          GROUP BY d`) as { email: string; n: number }[];
+        recuAujourdhui = Object.fromEntries(cible.map((e) => [e, rows2.find((r) => r.email.toLowerCase() === e)?.n ?? 0]));
+      }
+      const sansRien = recuAujourdhui ? Object.entries(recuAujourdhui).filter(([, n]) => !n).map(([e]) => e) : [];
       return text({
         client: tenant.nom, slug: tenant.slug, version: rows[0].version, publiee_le: rows[0].created_at, maintenant_paris: maintenant,
         collecte_conseillee: "Lire les flux RSS des thèmes avec echo_lire_flux (lecture côté serveur, dates incluses) et non avec WebFetch. Pour dater ou résumer un résultat de recherche web, utiliser echo_lire_pages.",
         memoire: "Dossiers suivis : echo_lire_dossiers. Actions ouvertes : echo_lire_actions. Après l'envoi : echo_maj_dossier pour chaque dossier qui a bougé, echo_proposer_actions pour les décisions à prendre.",
-        ...(cible ? { envoi_immediat: { destinataires: cible, consigne: "Envoi immédiat demandé depuis la console : n'envoyer qu'à ces destinataires (la liste des destinataires ci-dessous est déjà limitée à eux)." } } : {}),
+        ...(cible ? { envoi_immediat: {
+          destinataires: cible,
+          deja_recu_aujourdhui: recuAujourdhui,
+          consigne: "Envoi immédiat demandé depuis la console : n'envoyer qu'à ces destinataires (la liste des destinataires ci-dessous est déjà limitée à eux). La déduplication se fait PAR DESTINATAIRE : un article déjà envoyé aujourd'hui à d'autres lecteurs mais pas à l'un d'eux est nouveau pour lui."
+            + (sansRien.length ? ` ${sansRien.join(", ")} n'a encore rien reçu aujourd'hui : lui envoyer l'édition du jour complète (articles du jour déjà parus dans l'historique, destinés à d'autres, plus les nouveautés), jamais « rien à envoyer » pour ce motif.` : ""),
+        } } : {}),
         configuration: fiches ? { ...(rows[0].data as Record<string, unknown>), destinataires: fiches.map((f) => {
           const pub = (((rows[0].data as Record<string, unknown>).destinataires as Record<string, unknown>[]) ?? []).find((d) => String(d.email || "").trim().toLowerCase() === f.email);
           return { ...(pub ?? {}), ...f, actif: true };
@@ -72,10 +86,10 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       inputSchema: z.object({ jours: z.number().int().min(1).max(60).default(7) }),
     },
     async ({ jours }) => {
-      const rows = (await sql()`SELECT date_envoi, theme, titre, url, source FROM historique
+      const rows = (await sql()`SELECT date_envoi, theme, titre, url, source, destinataires, score, impact_type, impact_niveau, resume, proximite, dossier_id FROM historique
         WHERE tenant_id = ${tenant.id} AND date_envoi > now() - make_interval(days => ${jours})
         ORDER BY date_envoi DESC LIMIT 500`) as Record<string, unknown>[];
-      return text({ jours, nombre: rows.length, articles: rows });
+      return text({ jours, nombre: rows.length, note: "destinataires = adresses qui ont reçu l'article. Un article déjà envoyé reste nouveau pour un lecteur absent de cette liste.", articles: rows });
     },
   );
 
