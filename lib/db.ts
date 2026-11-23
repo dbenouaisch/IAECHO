@@ -103,6 +103,8 @@ async function migrate(): Promise<void> {
   await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS routine_hint text`;
   await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS envoi_manuel_le timestamptz`;
   await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS envoi_cible jsonb`;
+  await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS historique_importe boolean NOT NULL DEFAULT false`;
+  await q`UPDATE tenants t SET historique_importe = true WHERE NOT t.historique_importe AND EXISTS (SELECT 1 FROM historique h WHERE h.tenant_id = t.id)`;
   await q`CREATE UNIQUE INDEX IF NOT EXISTS tenants_token_hash ON tenants (token_hash) WHERE token_hash IS NOT NULL`;
   // Point 10 : retours des lecteurs (un lien court par article et par destinataire)
   await q`CREATE TABLE IF NOT EXISTS avis_liens (
@@ -143,12 +145,14 @@ async function migrate(): Promise<void> {
       await q`INSERT INTO configs (tenant_id, version, statut, data, note)
         VALUES (${rows[0].id}, 1, 'publie', ${JSON.stringify(s.config)}::jsonb, 'Configuration de départ (partielle, à compléter par import)')`;
     }
-    // Reprise unique de l'historique de l'ancien système, si l'historique du client est vide.
+    // Reprise de l'historique de l'ancien système : une seule fois dans la vie du client.
+    // (Un historique vidé depuis la console ne doit jamais être rechargé.)
     if (s.historique?.length) {
-      const t = (await q`SELECT t.id, (SELECT count(*) FROM historique h WHERE h.tenant_id = t.id)::int AS n
-        FROM tenants t WHERE t.slug = ${s.slug}`) as { id: number; n: number }[];
-      if (t.length && t[0].n === 0) {
-        for (const a of s.historique) {
+      const t = (await q`SELECT t.id, t.historique_importe FROM tenants t WHERE t.slug = ${s.slug}`) as { id: number; historique_importe: boolean }[];
+      if (t.length && !t[0].historique_importe) {
+        await q`UPDATE tenants SET historique_importe = true WHERE id = ${t[0].id}`;
+        const n = ((await q`SELECT count(*)::int AS n FROM historique WHERE tenant_id = ${t[0].id}`) as { n: number }[])[0].n;
+        if (n === 0) for (const a of s.historique) {
           await q`INSERT INTO historique (tenant_id, date_envoi, theme, titre, url, source, score, impact_type, impact_niveau, destinataires)
             VALUES (${t[0].id}, ${a.date_envoi}::timestamptz, ${a.theme ?? null}, ${a.titre}, ${a.url ?? null}, ${a.source ?? null},
                     ${a.score ?? null}, ${a.impact_type ?? null}, ${a.impact_niveau ?? null}, ${a.destinataires ?? []})`;
