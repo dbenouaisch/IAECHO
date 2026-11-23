@@ -1,10 +1,14 @@
-import { adminConfigured } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { adminConfigured, getSession } from "@/lib/auth";
 import { login } from "../admin/actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ erreur?: string }> }) {
   const { erreur } = await searchParams;
+  // Appareil déjà reconnu : pas de formulaire, on entre directement.
+  const s = await getSession();
+  if (s) redirect(s.role === "client" ? `/admin/${s.slug}` : "/admin/clients");
   return (
     <main style={{ maxWidth: 420, margin: "12vh auto", padding: "0 20px" }}>
       <div className="card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>

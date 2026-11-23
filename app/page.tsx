@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { getSession } from "@/lib/auth";
 import { getStatus } from "@/lib/status";
 
 export const dynamic = "force-dynamic";
@@ -6,6 +8,9 @@ const ok = { color: "#1A6B43", fontWeight: 700 } as const;
 const ko = { color: "#9C2119", fontWeight: 700 } as const;
 
 export default async function Home() {
+  // Appareil reconnu : la page d'accueil mène droit à la console.
+  const session = await getSession();
+  if (session) redirect(session.role === "client" ? `/admin/${session.slug}` : "/admin/clients");
   const s = await getStatus();
   return (
     <main style={{ maxWidth: 720, margin: "48px auto", padding: "0 24px" }}>
