@@ -1,5 +1,6 @@
 import { tenantBySlug, working } from "@/lib/config";
 import { importerImplantations, saveEntreprise } from "../../actions";
+import TableauEditable from "../../TableauEditable";
 
 export const dynamic = "force-dynamic";
 
@@ -25,17 +26,21 @@ export default async function Entreprise({ params }: { params: Promise<{ slug: s
       <div className="reg-grid">
         <div className="reg-main">
           <section className="card sec">
-            <header className="sec-h"><span className="sec-ico" aria-hidden="true">📍</span><div><h2>Implantations</h2><p className="muted">{imp.length} site{imp.length > 1 ? "s" : ""}. Une ligne par site : <code>Nom | Adresse | Code postal | Ville</code>. Claude signale tout signal proche d&apos;un site (ouverture d&apos;un concurrent, décision locale).</p></div></header>
+            <header className="sec-h"><span className="sec-ico" aria-hidden="true">📍</span><div><h2>Implantations</h2><p className="muted">{imp.length} site{imp.length > 1 ? "s" : ""}. Cliquez sur un en-tête pour trier, dans une cellule pour modifier. Claude signale tout signal proche d&apos;un site (ouverture d&apos;un concurrent, décision locale).</p></div></header>
             {depts.length > 0 && <div className="chips-dept">{depts.map(([d, n]) => <span key={d} className="tag">{d} · {n}</span>)}</div>}
-            <textarea name="implantations" style={{ minHeight: 220, fontFamily: "ui-monospace, monospace", fontSize: 13 }} defaultValue={imp.map((x) => [x.nom, x.adresse ?? "", x.cp ?? "", x.ville ?? ""].join(" | ")).join("\n")} placeholder={"Paris 16e - Victor Hugo | 130 Avenue Victor Hugo | 75116 | Paris"} />
+            <TableauEditable name="implantations" libelleLigne="implantation" triInitial="cp"
+              colonnes={[{ cle: "nom", libelle: "Nom", requis: true, placeholder: "Paris 16e - Victor Hugo" }, { cle: "adresse", libelle: "Adresse", placeholder: "130 Avenue Victor Hugo" }, { cle: "cp", libelle: "Code postal", largeur: "120px", placeholder: "75116" }, { cle: "ville", libelle: "Ville", requis: true, placeholder: "Paris" }]}
+              initial={imp.map((x) => ({ nom: x.nom ?? "", adresse: x.adresse ?? "", cp: x.cp ?? "", ville: x.ville ?? "" }))} />
             {imp.length === 0 && (
               <div className="row" style={{ alignItems: "center", gap: 12 }}><button className="btn s" formAction={importerImplantations} type="submit">Importer la liste fournie au démarrage</button><span className="hint" style={{ margin: 0 }}>Ou collez vos sites ci-dessus, un par ligne (un tableur exporté en « Nom | Adresse | CP | Ville » convient).</span></div>
             )}
           </section>
 
           <section className="card sec">
-            <header className="sec-h"><span className="sec-ico" aria-hidden="true">⚔️</span><div><h2>Concurrents</h2><p className="muted">Une ligne par concurrent : <code>Nom | ce qu&apos;il faut savoir</code>. Claude qualifie tout mouvement de ces acteurs en risque ou opportunité, et les compare à vous.</p></div></header>
-            <textarea name="concurrents" style={{ minHeight: 140 }} defaultValue={((e.concurrents ?? []) as { nom: string; note?: string }[]).map((x) => [x.nom, x.note ?? ""].filter(Boolean).join(" | ")).join("\n")} placeholder={"Concurrent A | Leader national, en rachat\nConcurrent B | Enseigne qui se diversifie vers votre métier"} />
+            <header className="sec-h"><span className="sec-ico" aria-hidden="true">⚔️</span><div><h2>Concurrents</h2><p className="muted">Claude qualifie tout mouvement de ces acteurs en risque ou opportunité, et les compare à vous.</p></div></header>
+            <TableauEditable name="concurrents" libelleLigne="concurrent"
+              colonnes={[{ cle: "nom", libelle: "Nom", requis: true, largeur: "30%", placeholder: "Concurrent A" }, { cle: "note", libelle: "Ce qu'il faut savoir", placeholder: "Leader national, en rachat ; dense dans le 92" }]}
+              initial={((e.concurrents ?? []) as { nom: string; note?: string }[]).map((x) => ({ nom: x.nom ?? "", note: x.note ?? "" }))} />
           </section>
 
           <section className="card sec">
@@ -54,8 +59,10 @@ export default async function Entreprise({ params }: { params: Promise<{ slug: s
           </section>
 
           <section className="card sec">
-            <header className="sec-h"><span className="sec-ico" aria-hidden="true">📅</span><div><h2>Calendrier à surveiller</h2><p className="muted">Une ligne par échéance : <code>AAAA-MM-JJ | libellé</code>. Les dossiers suivis ajoutent les leurs automatiquement.</p></div></header>
-            <textarea name="calendrier" style={{ minHeight: 90, fontFamily: "ui-monospace, monospace", fontSize: 13 }} defaultValue={((e.calendrier ?? []) as { date: string; libelle: string }[]).map((x) => `${x.date} | ${x.libelle}`).join("\n")} placeholder={"2026-12-15 | Vote du budget de votre secteur\n2027-01-01 | Entrée en vigueur d'une nouvelle règle"} />
+            <header className="sec-h"><span className="sec-ico" aria-hidden="true">📅</span><div><h2>Calendrier à surveiller</h2><p className="muted">Les dossiers suivis ajoutent les leurs automatiquement.</p></div></header>
+            <TableauEditable name="calendrier" libelleLigne="échéance" triInitial="date"
+              colonnes={[{ cle: "date", libelle: "Date", type: "date", requis: true, largeur: "170px" }, { cle: "libelle", libelle: "Événement", requis: true, placeholder: "Entrée en vigueur d'une nouvelle règle" }]}
+              initial={((e.calendrier ?? []) as { date: string; libelle: string }[]).map((x) => ({ date: x.date ?? "", libelle: x.libelle ?? "" }))} />
           </section>
         </div>
 

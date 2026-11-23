@@ -141,6 +141,25 @@ td{padding:11px 10px;border-bottom:1px solid #EEF0F4;vertical-align:top;font-siz
 .valeur-grid .v{font-family:Raleway,Arial;font-weight:800;font-size:26px;color:var(--band);line-height:1.1}
 .valeur-grid .muted{font-size:12px;line-height:1.3}
 .mini{margin:0;padding-left:18px;font-size:14px;line-height:1.5;display:flex;flex-direction:column;gap:4px}
+/* Tableau éditable */
+.tedit{display:flex;flex-direction:column;gap:10px}
+.tedit-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tedit-bar input[type=search]{flex:1 1 220px;min-height:40px;border:1px solid #C9CED9;border-radius:8px;padding:8px 12px;font:inherit;font-size:14px}
+.tedit-coller{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px dashed #C9CED9;border-radius:10px;background:#FAFBFC}
+.tedit-scroll{overflow:auto;max-height:520px;border:1px solid var(--line);border-radius:10px}
+.tedit-table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
+.tedit-table th{position:sticky;top:0;z-index:1;background:#F3F4F7;text-align:left;padding:0;border-bottom:1px solid var(--line)}
+.tedit-th{width:100%;text-align:left;background:none;border:0;padding:10px 12px;font:600 12.5px "Open Sans",Arial;color:var(--muted);cursor:pointer;white-space:nowrap}
+.tedit-th:hover{color:var(--band)}.tedit-th.on{color:var(--band)}
+.tedit-table td{padding:0;border-bottom:1px solid #EEF0F4}
+.tedit-table td input{width:100%;border:1px solid transparent;border-radius:0;background:transparent;padding:9px 12px;font:inherit;font-size:14px;min-height:40px}
+.tedit-table td input:hover{background:#FAFBFC}
+.tedit-table td input:focus{outline:0;border-color:var(--accent);background:#fff;box-shadow:inset 0 0 0 1px var(--accent)}
+.tedit-table tr.incomplete td{background:#FFF8F0}
+.tedit-del{text-align:center}
+.tedit-del button{width:36px;height:36px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:20px;cursor:pointer;line-height:1}
+.tedit-del button:hover{background:#FDF0EF;color:var(--ko)}
+.tedit-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px}
 /* Tableau de bord */
 .grid.four{grid-template-columns:repeat(4,minmax(0,1fr))}
 .grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -246,6 +265,14 @@ details summary{cursor:pointer;color:var(--accent);font-size:13px}
   .grid.kpis,.grid.four{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .grid.two{grid-template-columns:1fr}
   .reg-grid{grid-template-columns:1fr}
+  .tedit-scroll{max-height:none}
+  .tedit-table thead{display:none}
+  .tedit-table,.tedit-table tbody{display:block}
+  .tedit-table tr{display:grid;grid-template-columns:1fr 36px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;padding:6px}
+  .tedit-table td{display:block;border:0}
+  .tedit-table td[data-label]::before{content:attr(data-label);display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:4px 12px 0}
+  .tedit-table td input{min-height:36px;padding:4px 12px 8px}
+  .tedit-del{grid-row:1 / span 10}
   .valeur-grid{grid-template-columns:repeat(2,1fr)}
   .reg-side{position:static}
   .fields.two,.fields.three{grid-template-columns:1fr}

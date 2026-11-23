@@ -48,15 +48,12 @@ export async function logout() {
 
 /* ——— Dossier d'entreprise structuré ——— */
 export async function saveEntreprise(f: FormData) {
-  const lignes = (k: string) => str(f, k).split("\n").map((x) => x.trim()).filter(Boolean);
+  // Les tableaux éditables envoient du JSON ; on nettoie et on ignore les lignes vides.
+  const table = (k: string): Record<string, string>[] => { try { const v = JSON.parse(str(f, k) || "[]"); return Array.isArray(v) ? v.map((r) => Object.fromEntries(Object.entries(r).map(([a, b]) => [a, String(b ?? "").trim().slice(0, 300)]))) : []; } catch { return []; } };
   await mutate(f, "Dossier d'entreprise modifié", (c) => {
-    // Implantations : une par ligne « Nom | Adresse | CP | Ville » (nom et ville suffisent).
-    const implantations = lignes("implantations").map((l) => {
-      const [nom = "", adresse = "", cp = "", ville = ""] = l.split("|").map((x) => x.trim());
-      return { nom, adresse, cp, ville: ville || nom };
-    }).filter((x) => x.nom);
-    const concurrents = lignes("concurrents").map((l) => { const [nom = "", note = ""] = l.split("|").map((x) => x.trim()); return { nom, note }; }).filter((x) => x.nom);
-    const calendrier = lignes("calendrier").map((l) => { const [date = "", libelle = ""] = l.split("|").map((x) => x.trim()); return { date, libelle }; }).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.date) && x.libelle);
+    const implantations = table("implantations").map((x) => ({ nom: x.nom ?? "", adresse: x.adresse ?? "", cp: x.cp ?? "", ville: x.ville || x.nom || "" })).filter((x) => x.nom);
+    const concurrents = table("concurrents").map((x) => ({ nom: x.nom ?? "", note: x.note ?? "" })).filter((x) => x.nom);
+    const calendrier = table("calendrier").map((x) => ({ date: x.date ?? "", libelle: x.libelle ?? "" })).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.date) && x.libelle).sort((a, b) => a.date.localeCompare(b.date));
     c.entreprise = { ...c.entreprise, implantations, concurrents, chiffres_cles: str(f, "chiffres_cles"), projets: str(f, "projets"), calendrier, fournisseurs: str(f, "fournisseurs") };
   }, `/admin/${str(f, "slug")}/entreprise`);
 }
