@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { createMcpHandler } from "mcp-handler";
 import { sql } from "./db";
 import type { Tenant } from "./tenants";
-import { creerLiens, recents, statsParTheme } from "./avis";
+import { creerLiens, recents, statsParTheme, preferences } from "./avis";
 import { lireFlux, lirePages } from "./flux";
 import { rendreMail } from "./mail";
 import { cibleEnCours, effacerCible, fichesEnCours } from "./routine";
@@ -172,10 +172,10 @@ export function registerTools(server: McpServer, tenant: Tenant) {
     {
       title: "Lire les retours des lecteurs",
       description:
-        "Renvoie les retours « Utile / Hors sujet » des lecteurs sur N jours : bilan par thème et derniers avis (titre, thème, valeur). À lire au début de chaque édition pour ajuster la notation : sujets proches d'articles jugés hors sujet = note plus basse ; proches d'articles jugés utiles = note plus haute.",
+        "Renvoie les retours « Utile / Hors sujet » sur N jours, organisés pour une notation PAR DESTINATAIRE : par_lecteur (les avis de chacun, qui ne jouent que sur son propre mail), collectif (avis de l'administrateur dans la console et convergences d'au moins 2 lecteurs, qui jouent pour tous), plus le bilan par thème. À lire au début de chaque édition ; la règle d'application est dans le champ regle.",
       inputSchema: z.object({ jours: z.number().int().min(1).max(90).default(30) }),
     },
-    async ({ jours }) => text({ jours, par_theme: await statsParTheme(tenant.id, jours), derniers: await recents(tenant.id, jours, 60) }),
+    async ({ jours }) => text({ ...(await preferences(tenant.id, jours)), par_theme: await statsParTheme(tenant.id, jours) }),
   );
 
   server.registerTool(

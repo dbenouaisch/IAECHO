@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { recents, statsParTheme } from "@/lib/avis";
+import { CONVERGENCE, preferences, recents, statsParTheme } from "@/lib/avis";
 import { type Cfg, tenantBySlug, working } from "@/lib/config";
 import { setPriorite, toggleTheme } from "../../actions";
 
@@ -13,7 +13,10 @@ export default async function Retours({ params, searchParams }: { params: Promis
   const { slug } = await params;
   const jours = [7, 30, 90].includes(Number((await searchParams).jours)) ? Number((await searchParams).jours) : 30;
   const t = (await tenantBySlug(slug))!;
-  const [stats, derniers, { v }] = await Promise.all([statsParTheme(t.id, jours), recents(t.id, jours, 80), working(t.id)]);
+  const [stats, derniers, { v }, pref] = await Promise.all([statsParTheme(t.id, jours), recents(t.id, jours, 80), working(t.id), preferences(t.id, jours)]);
+  const dests: Cfg[] = v?.data?.destinataires ?? [];
+  const nomLecteur = (e: string) => e === "console" ? "Administrateur (console)" : (dests.find((d) => String(d.email).toLowerCase() === e)?.nom ?? e);
+  const lecteurs = Object.entries(pref.par_lecteur).sort((a, b) => (b[1].utile.length + b[1].hors_sujet.length) - (a[1].utile.length + a[1].hors_sujet.length));
   const themes: Cfg[] = v?.data?.themes ?? [];
   const parNom = (nom: string) => themes.find((x) => x.nom === nom);
   const total = stats.reduce((a, s) => ({ u: a.u + s.utile, h: a.h + s.hors_sujet }), { u: 0, h: 0 });
@@ -26,13 +29,39 @@ export default async function Retours({ params, searchParams }: { params: Promis
         <h1>Retours des lecteurs</h1>
         <div className="row seg period">{[7, 30, 90].map((j) => <Link key={j} className={`btn s ${j === jours ? "p" : ""}`} href={`${base}?jours=${j}`}>{j} jours</Link>)}</div>
       </div>
-      <p className="muted" style={{ margin: 0 }}>Chaque article du mail porte deux liens « Utile » et « Hors sujet ». Echo lit ces retours à chaque édition pour ajuster sa notation ; ici, vous décidez des réglages à changer.</p>
+      <p className="muted" style={{ margin: 0 }}>Chaque article du mail porte deux liens « Utile » et « Hors sujet ». Echo lit ces retours à chaque édition et ajuste la notation <strong>lecteur par lecteur</strong> : un « hors sujet » ne retire l&apos;article que du mail de celui qui l&apos;a donné. Il ne s&apos;applique à tous que si {CONVERGENCE} lecteurs ou plus vont dans le même sens, ou si l&apos;avis vient de la console (page Éditions).</p>
 
       <div className="grid kpis">
         <div className="card kpi"><div className="muted">Avis reçus</div><div className="v">{total.u + total.h}</div><div className="muted">sur {jours} jours</div></div>
         <div className="card kpi"><div className="muted">Jugés utiles</div><div className="v">{total.u}</div><div className="muted">{total.u + total.h ? Math.round((100 * total.u) / (total.u + total.h)) : 0} %</div></div>
         <div className="card kpi"><div className="muted">Jugés hors sujet</div><div className="v">{total.h}</div><div className="muted">{total.u + total.h ? Math.round((100 * total.h) / (total.u + total.h)) : 0} %</div></div>
       </div>
+
+      <section className="card">
+        <h2>Ce que chaque lecteur a appris à Echo</h2>
+        <p className="muted" style={{ margin: "4px 0 12px" }}>Ces préférences ne jouent que sur le mail de la personne concernée, à ±1 point sur des articles semblables.</p>
+        {lecteurs.length === 0 ? <div className="empty"><div className="empty-ico" aria-hidden="true">💬</div><strong>Aucun avis de lecteur sur la période</strong><span>Les clics « Utile » et « Hors sujet » des mails apparaîtront ici, par personne.</span></div> : (
+          <div className="pref-grid">{lecteurs.map(([email, p]) => {
+            const th = Object.entries(p.par_theme).sort((a, b) => (b[1].utile + b[1].hors_sujet) - (a[1].utile + a[1].hors_sujet));
+            return (
+              <div key={email} className="pref">
+                <div className="row between" style={{ alignItems: "baseline" }}><strong>{nomLecteur(email)}</strong><span className="muted" style={{ fontSize: 13 }}>{p.utile.length} utile{p.utile.length > 1 ? "s" : ""} · {p.hors_sujet.length} hors sujet</span></div>
+                <div className="pref-themes">{th.map(([nom, x]) => <span key={nom} className={`tag ${x.hors_sujet > x.utile ? "ko" : x.utile > x.hors_sujet ? "ok" : ""}`} title={`${x.utile} utile(s), ${x.hors_sujet} hors sujet`}>{x.hors_sujet > x.utile ? "− " : x.utile > x.hors_sujet ? "+ " : ""}{nom}</span>)}</div>
+              </div>
+            );
+          })}</div>
+        )}
+        {(pref.collectif.themes_convergents.length > 0 || pref.collectif.articles_convergents.length > 0 || pref.collectif.console.length > 0) && (
+          <div className="pref-collectif">
+            <strong>S&apos;applique à tous les lecteurs</strong>
+            <ul>
+              {pref.collectif.themes_convergents.map((x) => <li key={x.theme}>Thème <strong>{x.theme}</strong> : {x.lecteurs_hors_sujet >= CONVERGENCE ? `jugé hors sujet par ${x.lecteurs_hors_sujet} lecteurs` : `jugé utile par ${x.lecteurs_utile} lecteurs`}</li>)}
+              {pref.collectif.articles_convergents.map((x, i) => <li key={i}>« {x.titre} » : {x.valeur === "utile" ? "utile" : "hors sujet"} pour {x.lecteurs} lecteurs</li>)}
+              {pref.collectif.console.length > 0 && <li>{pref.collectif.console.length} note{pref.collectif.console.length > 1 ? "s" : ""} de l&apos;administrateur dans la console</li>}
+            </ul>
+          </div>
+        )}
+      </section>
 
       <section className="card">
         <h2>Ajustements suggérés</h2>
@@ -74,7 +103,7 @@ export default async function Retours({ params, searchParams }: { params: Promis
             <td data-label="Avis" data-badge=""><span className={`tag ${d.valeur === "utile" ? "ok" : "ko"}`}>{d.valeur === "utile" ? "Utile" : "Hors sujet"}</span>{d.mode === "test" && <span className="tag" style={{ marginLeft: 4 }}>test</span>}</td>
             <td data-label="Article" data-titre="">{d.url ? <a href={d.url} target="_blank" rel="noreferrer">{d.titre}</a> : d.titre}</td>
             <td data-label="Thème" className="muted">{d.theme}</td>
-            <td data-label="Lecteur" data-wide="" className="muted">{d.email}</td>
+            <td data-label="Lecteur" data-wide="" className="muted">{nomLecteur(String(d.email ?? "").toLowerCase())}</td>
           </tr>
         ))}{!derniers.length && <tr><td data-vide="" colSpan={5} className="muted">Aucun avis pour l&apos;instant.</td></tr>}</tbody>
       </table></div></section>

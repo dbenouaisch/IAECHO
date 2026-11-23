@@ -77,9 +77,12 @@ Avec `consignes.contexte_entreprise`, `consignes.criteres_pertinence` et, si ell
 - **dossier** : si le fait relève d'un dossier suivi (`echo_lire_dossiers`), le nommer ; s'il s'agit d'un sujet nouveau qui va durer plusieurs semaines et compter pour l'entreprise (projet de loi, réforme, mouvement d'un concurrent majeur), prévoir d'ouvrir un dossier à l'étape 7.
 - **chiffrer l'enjeu** quand `entreprise.chiffres_cles` le permet (« concerne environ 40 % de vos ventes »), sinon le qualifier.
 
-**Retours des lecteurs** (`echo_lire_avis`) : un article proche d'articles jugés « hors sujet » (même type de sujet, même source peu pertinente, même angle) perd 1 point ; proche d'articles jugés « utiles », il gagne 1 point (note bornée de 1 à 5). Un thème majoritairement jugé hors sujet appelle plus d'exigence.
+**Retours des lecteurs : notation par destinataire** (`echo_lire_avis`, voir son champ `regle`). La note ci-dessus est la **note de base** (pertinence pour l'entreprise). Puis, pour **chaque destinataire** :
+- ±1 point si l'article ressemble (même type de sujet, même source, même angle) à un article que **ce lecteur** a jugé utile / hors sujet (`par_lecteur[son e-mail]`). Les avis d'un lecteur ne touchent jamais le mail des autres ;
+- ±1 point pour tous si l'article relève du `collectif` : avis de l'administrateur dans la console, ou convergence (même sujet ou même thème jugé hors sujet / utile par au moins 2 lecteurs) ;
+- ajustement total borné à ±1, note finale entre 1 et 5.
 
-Garder les articles de note ≥ `analyse.score_min`, au plus `analyse.max_articles`, triés par thème (priorité haute d'abord) puis par note. Rejet `note_insuffisante` ou `plafond` pour les autres.
+Un article entre dans le mail d'un destinataire si **sa note pour lui** ≥ `analyse.score_min` (au plus `analyse.max_articles` par mail, triés par thème, priorité haute d'abord, puis par note). Un article retenu pour au moins un lecteur est « retenu » ; rejet `note_insuffisante` (aucun lecteur) ou `plafond` pour les autres. Dans le journal, `details.ajustements_lecteurs` = `{ "<e-mail>": { "retires": n, "ajoutes": n } }`.
 
 Si `analyse.essentiel_du_jour` : rédiger « L'essentiel du jour » selon `consignes.essentiel_du_jour`.
 
@@ -95,7 +98,7 @@ En mode `test`, ajouter en bas du mail une ligne « Chiffres du test » : collec
 
 ## Étape 5 — Composer les mails
 
-Un mail par destinataire `actif` (en mode test : un mail par adresse de test, contenu = tous les thèmes). Limiter aux thèmes du destinataire. Format `essentiel` : l'essentiel du jour + les articles d'impact fort seulement.
+Un mail par destinataire `actif` (en mode test : un mail par adresse de test, contenu = tous les thèmes, notes de base). Limiter aux thèmes du destinataire et aux articles retenus **pour lui** (note par destinataire) ; `score` = sa note à lui. Format `essentiel` : l'essentiel du jour + les articles d'impact fort seulement.
 
 **La mise en page est faite par le serveur Echo** : pour chaque destinataire, appeler `echo_composer_mail` avec :
 - `mode`, `destinataire_email`, `prenom` (premier mot du nom du destinataire) ;
@@ -116,7 +119,7 @@ Envoyer chaque mail avec l'outil Gmail `send_message` : `to` = l'adresse, `subje
 
 ## Étape 7 — Archiver et journaliser
 
-1. Mode `reel` : `echo_archiver_envoi` avec les articles envoyés (y compris `sources`, `confirmations`, `dossier`, `proximite`) et les adresses. Mode `test` : ne pas archiver.
+1. Mode `reel` : `echo_archiver_envoi` avec les articles envoyés (y compris `sources`, `confirmations`, `dossier`, `proximite`) et les adresses qui les ont **réellement** reçus : un appel par groupe de destinataires ayant reçu les mêmes articles (un appel par destinataire si leurs mails diffèrent). Mode `test` : ne pas archiver.
    Puis, mode `reel` uniquement :
    - `echo_maj_dossier` pour chaque dossier touché par un signal du jour : une étape datée (le fait, l'URL), l'état mis à jour en une phrase, la liste complète des échéances à venir. Ouvrir ici les nouveaux dossiers repérés à l'étape 4 (avec `description`). Clore un dossier dont le sujet est terminé.
    - `echo_proposer_actions` avec les décisions de l'étape 4 (titre, detail, responsable, echeance AAAA-MM-JJ, enjeu, source_titre, source_url, dossier).

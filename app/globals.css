@@ -380,6 +380,12 @@ details summary{cursor:pointer;color:var(--accent);font-size:13px}
 }
 @media (max-width:360px){.grid.kpis{grid-template-columns:1fr}.mtabs a span,.mtabs button span{font-size:10px}.mtop-s{display:none}}
 
+/* Retours par lecteur */
+.pref-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+.pref{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#FAFBFC}
+.pref-themes{display:flex;flex-wrap:wrap;gap:6px}
+.pref-collectif{margin-top:12px;padding:12px 14px;border-radius:12px;background:#F3F5FA;border-left:4px solid var(--band);font-size:14px}
+.pref-collectif ul{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
 /* Administration des clients */
 .adm-intro h2{margin:6px 0 4px}.adm-intro p{margin:0;max-width:860px}
 .adm{display:flex;flex-direction:column;gap:16px;border-top:4px solid var(--band)}
