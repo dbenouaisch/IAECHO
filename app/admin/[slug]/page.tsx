@@ -2,6 +2,7 @@ import Link from "next/link";
 import { executions, historique, listVersions, published, tenantBySlug } from "@/lib/config";
 import { envoyerEdition, restore } from "../actions";
 import { sql } from "@/lib/db";
+import { getSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +47,9 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
           <button className="btn o" type="submit">Envoyer maintenant</button>
         </form>
       ) : (
-        <section className="card muted" style={{ fontSize: 14 }}>Envoi immédiat non configuré.{"  "}Il se règle dans « Gérer les clients » (colonne Envoi immédiat).</section>
+        (await getSession())?.role === "super"
+          ? <section className="card muted" style={{ fontSize: 14 }}>Envoi immédiat non configuré.{"  "}Il se règle dans « Gérer les clients » (colonne Envoi immédiat).</section>
+          : null
       )}
       <div className="grid kpis">
         <div className="card kpi"><div className="muted">Dernière exécution</div><div className="v">{last ? statutTag(last.statut) : "—"}</div><div className="muted">{last ? `${fmt(last.created_at)} · mode ${last.mode}` : "Aucune pour l'instant"}</div></div>
