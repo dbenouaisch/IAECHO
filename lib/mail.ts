@@ -107,8 +107,8 @@ export function rendreMail(d: DonneesMail): { html: string; texte: string; objet
     ? `${d.essentiel[0].sujet ? d.essentiel[0].sujet + " : " : ""}${d.essentiel[0].texte}`
     : articles[0] ? articles[0].titre : d.rien_de_nouveau || `${agent} · ${d.dateLongue}`;
 
-  const pastille = (n: number, sing: string, plur: string, k: string) => n
-    ? `<span style="display:inline-block;margin:4px 6px 0 0;padding:5px 12px;border-radius:999px;background:${IMPACTS[k][0]};color:${IMPACTS[k][1]};${fX}font-size:13px;font-weight:700;">${n} ${n > 1 ? plur : sing}</span>` : "";
+  const pastille = (n: number, sing: string, plur: string, k: string) =>
+    `<span style="display:inline-block;margin:8px 8px 0 0;padding:6px 14px;border-radius:999px;background:${IMPACTS[k][0]};color:${IMPACTS[k][1]};${fX}font-size:14px;font-weight:700;">${n} ${n > 1 ? plur : sing}</span>`;
 
   const badge = (a: ArticleMail) => {
     const [fond, coul, mot] = impactDe(a.impact_type);
@@ -138,7 +138,7 @@ ${a.resume ? `<tr><td style="padding:0 0 14px 0;${fX}font-size:16px;line-height:
 ${a.pour_entreprise || a.action ? `<tr><td style="padding:0 0 16px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="border-left:4px solid ${A};background:${teinte(A, 0.9)};border-radius:0 8px 8px 0;padding:12px 16px;${fX}font-size:15px;line-height:23px;color:${T};">
 ${a.pour_entreprise ? `<strong style="color:${B};">Pour ${esc(d.entreprise)} :</strong> ${esc(a.pour_entreprise)}` : ""}${a.pour_entreprise && a.action ? "<br>" : ""}${a.action ? `<strong style="color:${B};">Action suggérée :</strong> ${esc(a.action)}` : ""}
 </td></tr></table></td></tr>` : ""}
-${a.url ? `<tr><td style="padding:0 0 4px 0;"><a href="${urlSure(a.url)}" style="display:inline-block;background:${B};color:#FFFFFF;${fX}font-size:14px;font-weight:700;text-decoration:none;padding:11px 20px;border-radius:8px;">Lire l'article&nbsp;→</a></td></tr>` : ""}
+${a.url ? `<tr><td style="padding:0 0 4px 0;"><a href="${urlSure(a.url)}" style="display:inline-block;background:${A};color:#FFFFFF;${fX}font-size:15px;font-weight:700;text-decoration:none;padding:11px 22px;border-radius:8px;">Lire l'article</a></td></tr>` : ""}
 ${avis}
 </table></td></tr></table></td></tr>`;
   };
@@ -151,20 +151,19 @@ ${themes.map((th) => `<div style="${fX}font-size:14px;line-height:22px;color:${T
 </td></tr></table></td></tr>` : "";
 
   const essentiel = d.essentiel.length
-    ? `<tr><td style="padding:0 0 24px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${teinte(A, 0.92)};border-radius:12px;border:1px solid ${teinte(A, 0.75)};"><tr><td class="pad" style="padding:20px 22px 12px 22px;">
-<div style="${fT}font-size:18px;font-weight:800;color:${Al};margin-bottom:12px;">L'essentiel du jour</div>
-${d.essentiel.map((p, i) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:10px;"><tr>
-<td width="30" valign="top" style="${fT}font-size:15px;font-weight:800;color:#FFFFFF;"><div style="width:24px;height:24px;line-height:24px;border-radius:12px;background:${Al};text-align:center;">${i + 1}</div></td>
-<td valign="top" style="padding-left:8px;${fX}font-size:16px;line-height:24px;color:${T};">${p.sujet ? `<strong style="color:${B};">${esc(p.sujet)}</strong> : ` : ""}${esc(p.texte)}</td></tr></table>`).join("")}
-</td></tr></table></td></tr>` : "";
+    ? `<tr><td style="padding:0 0 24px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="border-left:4px solid ${A};padding:4px 0 4px 18px;">
+<div style="${fT}font-size:19px;font-weight:800;color:${B};margin-bottom:10px;">L'essentiel du jour</div>
+<ul style="margin:0;padding-left:20px;${fX}font-size:16px;line-height:25px;color:${T};">
+${d.essentiel.map((p) => `<li style="margin:0 0 10px 0;">${p.sujet ? `<strong style="color:${B};">${esc(p.sujet)}</strong> : ` : ""}${esc(p.texte)}</li>`).join("")}
+</ul></td></tr></table></td></tr>` : "";
 
   let corps = "";
   let n = 0;
   for (const th of themes) {
     const liste = articles.filter((a) => a.theme === th);
     corps += `<tr><td style="padding:10px 0 14px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td style="${fT}font-size:15px;font-weight:800;color:${Al};text-transform:uppercase;letter-spacing:1px;border-bottom:3px solid ${A};padding-bottom:8px;">${esc(th)}</td>
-<td align="right" valign="bottom" style="${fX}font-size:13px;color:#8A93A5;border-bottom:3px solid ${A};padding-bottom:8px;white-space:nowrap;padding-left:10px;">${liste.length} info${liste.length > 1 ? "s" : ""}</td></tr></table></td></tr>`;
+<td style="${fT}font-size:16px;font-weight:800;color:${Al};text-transform:uppercase;letter-spacing:.8px;border-bottom:2px solid ${A};padding-bottom:8px;">${esc(th)}</td>
+<td align="right" valign="bottom" style="${fX}font-size:13px;color:#8A93A5;border-bottom:2px solid ${A};padding-bottom:8px;white-space:nowrap;padding-left:10px;">${liste.length} info${liste.length > 1 ? "s" : ""}</td></tr></table></td></tr>`;
     for (const a of liste) corps += carte(a, n++);
   }
   if (!articles.length) {
@@ -181,14 +180,15 @@ ${rc.echeances?.length ? `<div style="font-weight:700;margin-bottom:6px;">Éché
 
   const enteteGauche = I.url_logo && /^https:\/\//.test(I.url_logo)
     ? `<img src="${esc(I.url_logo)}" alt="${esc(d.entreprise)}" height="40" style="display:block;border:0;height:40px;">`
-    : `<span style="${fT}font-size:22px;font-weight:800;color:#FFFFFF;">${esc(d.entreprise)}</span>`;
+    : `<span style="${fT}font-size:26px;font-weight:800;color:#FFFFFF;">${esc(d.entreprise)}</span>`;
 
-  const vueEnsemble = articles.length
-    ? `<span style="${fX}font-size:14px;font-weight:700;color:${B};margin-right:6px;">${articles.length} information${articles.length > 1 ? "s" : ""} retenue${articles.length > 1 ? "s" : ""}</span>${pastille(nbO, "opportunité", "opportunités", "opportunite")}${pastille(nbI, "info", "infos", "info")}${pastille(nbR, "risque", "risques", "risque")}<span style="${fX}font-size:13px;color:#8A93A5;">&nbsp;· lecture ${minutes} min</span>`
-    : `<span style="${fX}font-size:14px;font-weight:700;color:${B};">Aucune information retenue aujourd'hui</span>`;
+  const vueEnsemble = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F3F4F7;border-radius:10px;"><tr><td class="pad" style="padding:14px 18px 16px 18px;">
+<div style="${fX}font-size:16px;font-weight:700;color:${B};">${articles.length ? `${articles.length} information${articles.length > 1 ? "s" : ""} retenue${articles.length > 1 ? "s" : ""}<span style="font-size:13px;font-weight:400;color:#8A93A5;">&nbsp;· lecture ${minutes} min</span>` : "Aucune information retenue aujourd'hui"}</div>
+${articles.length ? `<div>${pastille(nbO, "opportunité", "opportunités", "opportunite")}${pastille(nbI, "info", "infos", "info")}${pastille(nbR, "risque", "risques", "risque")}</div>` : ""}
+</td></tr></table>`;
 
   const html = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(objet)}</title>${lienPolices}
-<style>body{margin:0;padding:0;}a{text-decoration:none;}@media only screen and (max-width:600px){.wrap{padding:0!important}.pad{padding-left:18px!important;padding-right:18px!important}.hpad{padding:20px 18px!important}.agent{font-size:20px!important}}</style></head>
+<style>body{margin:0;padding:0;}a{text-decoration:none;}@media only screen and (max-width:600px){.wrap{padding:0!important}.pad{padding-left:18px!important;padding-right:18px!important}.hpad{padding:20px 18px!important}.agent{font-size:26px!important}}</style></head>
 <body style="margin:0;padding:0;background:#EEF0F4;">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#EEF0F4;font-size:1px;line-height:1px;">${esc(preheader).slice(0, 180)}&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EEF0F4;"><tr><td align="center" class="wrap" style="padding:28px 12px;">
@@ -197,13 +197,13 @@ ${d.mode === "test" ? `<tr><td style="background:#FFF4D6;color:#7A5300;${fX}font
 <tr><td class="hpad" style="background:${B};${d.mode === "test" ? "" : "border-radius:12px 12px 0 0;"}padding:26px 30px 22px 30px;border-bottom:5px solid ${A};">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
 <td valign="middle">${enteteGauche}</td>
-<td align="right" valign="middle" class="agent" style="${fT}font-size:26px;font-weight:800;color:${A};">${esc(agent)}</td></tr>
-<tr><td colspan="2" style="padding-top:10px;${fX}font-size:14px;line-height:20px;color:#D3D8E2;">${esc(I.sous_titre || "Veille")} · <span style="color:#FFFFFF;font-weight:700;">${esc(d.dateLongue.charAt(0).toUpperCase() + d.dateLongue.slice(1))}</span></td></tr></table>
+<td align="right" valign="middle" class="agent" style="${fT}font-size:32px;font-weight:800;color:${A};">${esc(agent)}</td></tr>
+<tr><td colspan="2" style="padding-top:12px;${fX}font-size:16px;line-height:22px;color:#FFFFFF;">${esc(I.sous_titre || "Veille")} · <span style="color:#FFFFFF;font-weight:700;">${esc(d.dateLongue.charAt(0).toUpperCase() + d.dateLongue.slice(1))}</span></td></tr></table>
 </td></tr>
 <tr><td class="pad" style="background:#FFFFFF;padding:26px 30px 10px 30px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 <tr><td style="${fX}font-size:17px;line-height:26px;color:${T};padding:0 0 12px 0;">Bonjour${d.prenom ? " " + esc(d.prenom) : ""},</td></tr>
-<tr><td style="padding:0 0 22px 0;line-height:30px;">${vueEnsemble}</td></tr>
+<tr><td style="padding:0 0 22px 0;">${vueEnsemble}</td></tr>
 ${essentiel}${sommaire}${corps}${recap}
 ${d.chiffres_test ? `<tr><td style="padding:0 0 18px 0;${fX}font-size:13px;line-height:20px;color:#6B7486;background:#F7F8FA;border-radius:8px;"><div style="padding:12px 16px;"><strong>Chiffres du test :</strong> ${esc(d.chiffres_test)}</div></td></tr>` : ""}
 </table></td></tr>
