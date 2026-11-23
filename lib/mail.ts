@@ -107,111 +107,101 @@ export function rendreMail(d: DonneesMail): { html: string; texte: string; objet
     ? `${d.essentiel[0].sujet ? d.essentiel[0].sujet + " : " : ""}${d.essentiel[0].texte}`
     : articles[0] ? articles[0].titre : d.rien_de_nouveau || `${agent} · ${d.dateLongue}`;
 
+  // ——— Gabarit « mobile d'abord » : fonds en attribut bgcolor (Outlook), marges serrées, colonne de texte large.
+  const cell = (bg: string, style: string, inner: string, cls = "") =>
+    `<td${cls ? ` class="${cls}"` : ""} bgcolor="${bg}" style="background-color:${bg};${style}">${inner}</td>`;
+  const tab = (inner: string, style = "") => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;${style}">${inner}</table>`;
+
   const pastille = (n: number, sing: string, plur: string, k: string) =>
-    `<span style="display:inline-block;margin:8px 8px 0 0;padding:6px 14px;border-radius:999px;background:${IMPACTS[k][0]};color:${IMPACTS[k][1]};${fX}font-size:14px;font-weight:700;">${n} ${n > 1 ? plur : sing}</span>`;
+    `<span style="display:inline-block;margin:6px 6px 0 0;padding:4px 11px;border-radius:999px;background-color:${IMPACTS[k][0]};color:${IMPACTS[k][1]};${fX}font-size:13px;line-height:18px;font-weight:700;white-space:nowrap;">${n}&nbsp;${n > 1 ? plur : sing}</span>`;
 
   const badge = (a: ArticleMail) => {
     const [fond, coul, mot] = impactDe(a.impact_type);
-    const niv = a.impact_niveau ? ` · impact ${esc(a.impact_niveau)}` : "";
-    return `<span style="display:inline-block;padding:4px 11px;border-radius:999px;background:${fond};color:${coul};${fX}font-size:12px;font-weight:700;letter-spacing:.2px;">${mot}${niv}</span>`;
+    const niv = a.impact_niveau ? ` · ${esc(a.impact_niveau)}` : "";
+    return `<span style="display:inline-block;padding:3px 10px;border-radius:999px;background-color:${fond};color:${coul};${fX}font-size:12px;line-height:17px;font-weight:700;white-space:nowrap;">${mot}${niv}</span>`;
   };
   const note = (s?: number) => {
     if (!s) return "";
     const v = Math.max(1, Math.min(5, Math.round(s)));
-    return `<span style="${fX}font-size:12px;color:#8A93A5;white-space:nowrap;" title="Pertinence ${v}/5">&nbsp;&nbsp;<span style="color:${Al};letter-spacing:1px;">${"●".repeat(v)}</span><span style="color:#D5D9E2;letter-spacing:1px;">${"●".repeat(5 - v)}</span>&nbsp;pertinence ${v}/5</span>`;
+    return `<span style="${fX}font-size:12px;line-height:17px;color:#8A93A5;white-space:nowrap;">&nbsp;&nbsp;<span style="color:${Al};">${"●".repeat(v)}</span><span style="color:#D5D9E2;">${"●".repeat(5 - v)}</span>&nbsp;${v}/5</span>`;
   };
 
   const carte = (a: ArticleMail, i: number) => {
     const meta = [a.source, a.date].filter(Boolean).map(esc).join(" · ");
+    const enjeu = a.pour_entreprise || a.action
+      ? `<tr><td style="padding:0 0 14px 0;">${tab(`<tr>${cell(teinte(A, 0.9), `border-left:3px solid ${A};padding:10px 12px;${fX}font-size:15px;line-height:22px;color:${T};`,
+          `${a.pour_entreprise ? `<strong style="color:${B};">Enjeu pour ${esc(d.entreprise)}&nbsp;:</strong> ${esc(a.pour_entreprise)}` : ""}${a.pour_entreprise && a.action ? `<br>` : ""}${a.action ? `<strong style="color:${B};">À faire&nbsp;:</strong> ${esc(a.action)}` : ""}`)}</tr>`)}</td></tr>` : "";
     const avis = a.lien_utile && a.lien_hors_sujet
-      ? `<tr><td style="padding:14px 0 0 0;border-top:1px solid #EEF0F4;${fX}font-size:13px;color:#6B7486;">Cette information vous est utile ?&nbsp;
-          <a href="${urlSure(a.lien_utile)}" style="display:inline-block;margin:4px 4px 0 6px;padding:6px 14px;border:1px solid #CFE7D8;border-radius:999px;background:#F2FAF5;color:#1A6B43;text-decoration:none;font-weight:700;">👍&nbsp;Utile</a>
-          <a href="${urlSure(a.lien_hors_sujet)}" style="display:inline-block;margin:4px 0 0 0;padding:6px 14px;border:1px solid #E3E6EB;border-radius:999px;background:#FFFFFF;color:#6B7486;text-decoration:none;font-weight:700;">Hors sujet</a></td></tr>` : "";
-    return `<tr><td style="padding:0 0 18px 0;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E3E6EB;border-radius:12px;background:#FFFFFF;border-collapse:separate;">
-<tr><td class="pad" style="padding:22px 24px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-<tr><td>${badge(a)}${note(a.score)}</td></tr>
-<tr><td style="padding:12px 0 6px 0;${fT}font-size:20px;line-height:27px;font-weight:700;color:${H};"><a id="a${i}" href="${urlSure(a.url)}" style="color:${H};text-decoration:none;">${esc(a.titre)}</a></td></tr>
-${meta ? `<tr><td style="padding:0 0 12px 0;${fX}font-size:13px;line-height:18px;color:#8A93A5;">${meta}</td></tr>` : ""}
-${a.resume ? `<tr><td style="padding:0 0 14px 0;${fX}font-size:16px;line-height:26px;color:${T};">${esc(a.resume)}</td></tr>` : ""}
-${a.pour_entreprise || a.action ? `<tr><td style="padding:0 0 16px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="border-left:4px solid ${A};background:${teinte(A, 0.9)};border-radius:0 8px 8px 0;padding:12px 16px;${fX}font-size:15px;line-height:23px;color:${T};">
-${a.pour_entreprise ? `<strong style="color:${B};">Pour ${esc(d.entreprise)} :</strong> ${esc(a.pour_entreprise)}` : ""}${a.pour_entreprise && a.action ? "<br>" : ""}${a.action ? `<strong style="color:${B};">Action suggérée :</strong> ${esc(a.action)}` : ""}
-</td></tr></table></td></tr>` : ""}
-${a.url ? `<tr><td style="padding:0 0 4px 0;"><a href="${urlSure(a.url)}" style="display:inline-block;background:${A};color:#FFFFFF;${fX}font-size:15px;font-weight:700;text-decoration:none;padding:11px 22px;border-radius:8px;">Lire l'article</a></td></tr>` : ""}
-${avis}
-</table></td></tr></table></td></tr>`;
+      ? `<tr><td style="padding:12px 0 0 0;border-top:1px solid #EEF0F4;${fX}font-size:13px;line-height:20px;color:#6B7486;">Utile pour vous&nbsp;?
+<a href="${urlSure(a.lien_utile)}" style="display:inline-block;margin:6px 4px 0 6px;padding:5px 12px;border:1px solid #CFE7D8;border-radius:999px;background-color:#F2FAF5;color:#1A6B43;text-decoration:none;font-weight:700;white-space:nowrap;">👍&nbsp;Utile</a><a href="${urlSure(a.lien_hors_sujet)}" style="display:inline-block;margin:6px 0 0 0;padding:5px 12px;border:1px solid #E3E6EB;border-radius:999px;background-color:#FFFFFF;color:#6B7486;text-decoration:none;font-weight:700;white-space:nowrap;">Hors&nbsp;sujet</a></td></tr>` : "";
+    return `<tr><td style="padding:0 0 14px 0;">${tab(`<tr>${cell("#FFFFFF", "border:1px solid #E3E6EB;border-radius:10px;padding:16px 18px;", tab(`
+<tr><td style="line-height:17px;">${badge(a)}${note(a.score)}</td></tr>
+<tr><td style="padding:10px 0 4px 0;${fT}font-size:18px;line-height:24px;font-weight:700;color:${H};"><a id="a${i}" href="${urlSure(a.url)}" style="color:${H};text-decoration:none;">${esc(a.titre)}</a></td></tr>
+${meta ? `<tr><td style="padding:0 0 10px 0;${fX}font-size:13px;line-height:18px;color:#8A93A5;">${meta}</td></tr>` : ""}
+${a.resume ? `<tr><td style="padding:0 0 12px 0;${fX}font-size:15px;line-height:23px;color:${T};">${esc(a.resume)}</td></tr>` : ""}
+${enjeu}
+${a.url ? `<tr><td style="padding:0 0 2px 0;"><a href="${urlSure(a.url)}" style="display:inline-block;background-color:${A};color:#FFFFFF;${fX}font-size:14px;line-height:20px;font-weight:700;text-decoration:none;padding:9px 18px;border-radius:7px;">Lire l'article</a></td></tr>` : ""}
+${avis}`), "card")}</tr>`)}</td></tr>`;
   };
 
-  // Sommaire (à partir de 4 articles)
   const sommaire = articles.length >= 4
-    ? `<tr><td style="padding:0 0 22px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F7F8FA;border-radius:12px;"><tr><td class="pad" style="padding:18px 22px;">
-<div style="${fT}font-size:13px;font-weight:800;color:${B};text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">Au sommaire</div>
-${themes.map((th) => `<div style="${fX}font-size:14px;line-height:22px;color:${T};padding:3px 0;"><strong style="color:${B};">${esc(th)}</strong> · ${articles.filter((a) => a.theme === th).length} info${articles.filter((a) => a.theme === th).length > 1 ? "s" : ""}</div>`).join("")}
-</td></tr></table></td></tr>` : "";
+    ? `<tr><td style="padding:0 0 18px 0;">${tab(`<tr>${cell("#F3F4F7", "border-radius:10px;padding:12px 16px;",
+        `<div style="${fT}font-size:12px;line-height:16px;font-weight:800;color:${B};text-transform:uppercase;letter-spacing:1px;padding-bottom:4px;">Au sommaire</div>
+${themes.map((th) => { const k = articles.filter((a) => a.theme === th).length; return `<div style="${fX}font-size:14px;line-height:21px;color:${T};">${esc(th)} <span style="color:#8A93A5;">· ${k}</span></div>`; }).join("")}`)}</tr>`)}</td></tr>` : "";
 
   const essentiel = d.essentiel.length
-    ? `<tr><td style="padding:0 0 24px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="border-left:4px solid ${A};padding:4px 0 4px 18px;">
-<div style="${fT}font-size:19px;font-weight:800;color:${B};margin-bottom:10px;">L'essentiel du jour</div>
-<ul style="margin:0;padding-left:20px;${fX}font-size:16px;line-height:25px;color:${T};">
-${d.essentiel.map((p) => `<li style="margin:0 0 10px 0;">${p.sujet ? `<strong style="color:${B};">${esc(p.sujet)}</strong> : ` : ""}${esc(p.texte)}</li>`).join("")}
-</ul></td></tr></table></td></tr>` : "";
+    ? `<tr><td style="padding:0 0 18px 0;">${tab(`<tr><td style="border-left:3px solid ${A};padding:2px 0 2px 14px;">
+<div style="${fT}font-size:17px;line-height:22px;font-weight:800;color:${B};padding-bottom:8px;">L'essentiel du jour</div>
+${d.essentiel.map((p) => `<div style="${fX}font-size:15px;line-height:22px;color:${T};padding:0 0 8px 0;"><span style="color:${A};font-weight:800;">▸</span>&nbsp;${p.sujet ? `<strong style="color:${B};">${esc(p.sujet)}</strong>&nbsp;: ` : ""}${esc(p.texte)}</div>`).join("")}
+</td></tr>`)}</td></tr>` : "";
 
   let corps = "";
   let n = 0;
   for (const th of themes) {
     const liste = articles.filter((a) => a.theme === th);
-    corps += `<tr><td style="padding:10px 0 14px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td style="${fT}font-size:16px;font-weight:800;color:${Al};text-transform:uppercase;letter-spacing:.8px;border-bottom:2px solid ${A};padding-bottom:8px;">${esc(th)}</td>
-<td align="right" valign="bottom" style="${fX}font-size:13px;color:#8A93A5;border-bottom:2px solid ${A};padding-bottom:8px;white-space:nowrap;padding-left:10px;">${liste.length} info${liste.length > 1 ? "s" : ""}</td></tr></table></td></tr>`;
+    corps += `<tr><td style="padding:8px 0 10px 0;">${tab(`<tr>
+<td style="${fT}font-size:14px;line-height:19px;font-weight:800;color:${Al};text-transform:uppercase;letter-spacing:.6px;border-bottom:2px solid ${A};padding-bottom:6px;">${esc(th)}</td>
+<td align="right" valign="bottom" style="${fX}font-size:12px;line-height:19px;color:#8A93A5;border-bottom:2px solid ${A};padding-bottom:6px;padding-left:8px;white-space:nowrap;">${liste.length}&nbsp;info${liste.length > 1 ? "s" : ""}</td></tr>`)}</td></tr>`;
     for (const a of liste) corps += carte(a, n++);
   }
   if (!articles.length) {
-    corps = `<tr><td style="padding:6px 0 22px 0;${fX}font-size:16px;line-height:26px;color:${T};">${esc(d.rien_de_nouveau || `Rien de notable sur vos thèmes pour cette période. ${agent} revient vers vous à la prochaine édition.`)}</td></tr>`;
+    corps = `<tr><td style="padding:4px 0 18px 0;${fX}font-size:15px;line-height:23px;color:${T};">${esc(d.rien_de_nouveau || `Rien de notable sur vos thèmes pour cette période. ${agent} revient vers vous à la prochaine édition.`)}</td></tr>`;
   }
 
   const rc = d.recap;
   const recap = rc && ((rc.tendances?.length ?? 0) + (rc.echeances?.length ?? 0))
-    ? `<tr><td style="padding:6px 0 18px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${B};border-radius:12px;"><tr><td class="pad" style="padding:22px 24px;${fX}font-size:15px;line-height:23px;color:#FFFFFF;">
-<div style="${fT}font-size:18px;font-weight:800;color:${A};margin-bottom:12px;">La semaine en bref</div>
-${rc.tendances?.length ? `<div style="font-weight:700;margin-bottom:6px;">Tendances</div><ul style="margin:0 0 14px 0;padding-left:20px;">${rc.tendances.map((t) => `<li style="margin:0 0 6px 0;">${esc(t)}</li>`).join("")}</ul>` : ""}
-${rc.echeances?.length ? `<div style="font-weight:700;margin-bottom:6px;">Échéances à venir</div><ul style="margin:0;padding-left:20px;">${rc.echeances.map((t) => `<li style="margin:0 0 6px 0;">${esc(t)}</li>`).join("")}</ul>` : ""}
-</td></tr></table></td></tr>` : "";
+    ? `<tr><td style="padding:4px 0 16px 0;">${tab(`<tr>${cell(B, `border-radius:10px;padding:16px 18px;${fX}font-size:15px;line-height:22px;color:#FFFFFF;`,
+        `<div style="${fT}font-size:17px;line-height:22px;font-weight:800;color:${A};padding-bottom:8px;">La semaine en bref</div>
+${rc.tendances?.length ? `<div style="font-weight:700;padding-bottom:4px;">Tendances</div>${rc.tendances.map((t) => `<div style="padding:0 0 6px 0;"><span style="color:${A};">▸</span>&nbsp;${esc(t)}</div>`).join("")}` : ""}
+${rc.echeances?.length ? `<div style="font-weight:700;padding:6px 0 4px 0;">Échéances à venir</div>${rc.echeances.map((t) => `<div style="padding:0 0 6px 0;"><span style="color:${A};">▸</span>&nbsp;${esc(t)}</div>`).join("")}` : ""}`)}</tr>`)}</td></tr>` : "";
 
-  const enteteGauche = I.url_logo && /^https:\/\//.test(I.url_logo)
-    ? `<img src="${esc(I.url_logo)}" alt="${esc(d.entreprise)}" height="40" style="display:block;border:0;height:40px;">`
-    : `<span style="${fT}font-size:26px;font-weight:800;color:#FFFFFF;">${esc(d.entreprise)}</span>`;
+  const marque = I.url_logo && /^https:\/\//.test(I.url_logo)
+    ? `<img src="${esc(I.url_logo)}" alt="${esc(d.entreprise)}" height="30" style="display:block;border:0;height:30px;">`
+    : `<span style="${fT}font-size:20px;line-height:26px;font-weight:800;color:#FFFFFF;">${esc(d.entreprise)}</span>`;
+  const dateCap = d.dateLongue.charAt(0).toUpperCase() + d.dateLongue.slice(1);
 
-  const vueEnsemble = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F3F4F7;border-radius:10px;"><tr><td class="pad" style="padding:14px 18px 16px 18px;">
-<div style="${fX}font-size:16px;font-weight:700;color:${B};">${articles.length ? `${articles.length} information${articles.length > 1 ? "s" : ""} retenue${articles.length > 1 ? "s" : ""}<span style="font-size:13px;font-weight:400;color:#8A93A5;">&nbsp;· lecture ${minutes} min</span>` : "Aucune information retenue aujourd'hui"}</div>
-${articles.length ? `<div>${pastille(nbO, "opportunité", "opportunités", "opportunite")}${pastille(nbI, "info", "infos", "info")}${pastille(nbR, "risque", "risques", "risque")}</div>` : ""}
-</td></tr></table>`;
+  const vueEnsemble = `<tr><td style="padding:0 0 18px 0;">${tab(`<tr>${cell("#F3F4F7", "border-radius:10px;padding:10px 14px 12px 14px;",
+    `<div style="${fX}font-size:15px;line-height:21px;font-weight:700;color:${B};">${articles.length ? `${articles.length} information${articles.length > 1 ? "s" : ""} retenue${articles.length > 1 ? "s" : ""}<span style="font-size:13px;font-weight:400;color:#8A93A5;"> · ${minutes}&nbsp;min de lecture</span>` : "Aucune information retenue aujourd'hui"}</div>
+${articles.length ? `<div>${pastille(nbO, "opportunité", "opportunités", "opportunite")}${pastille(nbI, "info", "infos", "info")}${pastille(nbR, "risque", "risques", "risque")}</div>` : ""}`)}</tr>`)}</td></tr>`;
 
-  const html = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(objet)}</title>${lienPolices}
-<style>body{margin:0;padding:0;}a{text-decoration:none;}@media only screen and (max-width:600px){.wrap{padding:0!important}.pad{padding-left:18px!important;padding-right:18px!important}.hpad{padding:20px 18px!important}.agent{font-size:26px!important}}</style></head>
-<body style="margin:0;padding:0;background:#EEF0F4;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#EEF0F4;font-size:1px;line-height:1px;">${esc(preheader).slice(0, 180)}&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EEF0F4;"><tr><td align="center" class="wrap" style="padding:28px 12px;">
-<table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;">
-${d.mode === "test" ? `<tr><td style="background:#FFF4D6;color:#7A5300;${fX}font-size:13px;font-weight:700;text-align:center;padding:8px;border-radius:12px 12px 0 0;">Édition de test : non archivée, réservée aux adresses de test</td></tr>` : ""}
-<tr><td class="hpad" style="background:${B};${d.mode === "test" ? "" : "border-radius:12px 12px 0 0;"}padding:26px 30px 22px 30px;border-bottom:5px solid ${A};">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td valign="middle">${enteteGauche}</td>
-<td align="right" valign="middle" class="agent" style="${fT}font-size:32px;font-weight:800;color:${A};">${esc(agent)}</td></tr>
-<tr><td colspan="2" style="padding-top:12px;${fX}font-size:16px;line-height:22px;color:#FFFFFF;">${esc(I.sous_titre || "Veille")} · <span style="color:#FFFFFF;font-weight:700;">${esc(d.dateLongue.charAt(0).toUpperCase() + d.dateLongue.slice(1))}</span></td></tr></table>
-</td></tr>
-<tr><td class="pad" style="background:#FFFFFF;padding:26px 30px 10px 30px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-<tr><td style="${fX}font-size:17px;line-height:26px;color:${T};padding:0 0 12px 0;">Bonjour${d.prenom ? " " + esc(d.prenom) : ""},</td></tr>
-<tr><td style="padding:0 0 22px 0;">${vueEnsemble}</td></tr>
-${essentiel}${sommaire}${corps}${recap}
-${d.chiffres_test ? `<tr><td style="padding:0 0 18px 0;${fX}font-size:13px;line-height:20px;color:#6B7486;background:#F7F8FA;border-radius:8px;"><div style="padding:12px 16px;"><strong>Chiffres du test :</strong> ${esc(d.chiffres_test)}</div></td></tr>` : ""}
-</table></td></tr>
-<tr><td class="pad" style="background:${B};border-radius:0 0 12px 12px;padding:22px 30px;${fX}font-size:13px;line-height:20px;color:#C9CED9;">
-<strong style="color:#FFFFFF;">${esc(agent)}</strong> · veille automatisée pour ${esc(d.entreprise)}, analyse produite par Claude à partir de sources publiques. Vérifiez l'article avant toute décision.
-${articles.some((a) => a.lien_utile) ? `<br>Vos clics « Utile » et « Hors sujet » affinent les prochaines éditions.` : ""}
-${d.contact ? `<br>Une remarque ? <a href="mailto:${esc(d.contact)}" style="color:${A};">${esc(d.contact)}</a>` : ""}
-</td></tr>
+  const html = `<!DOCTYPE html><html lang="fr" xmlns="http://www.w3.org/1999/xhtml"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="x-apple-disable-message-reformatting"><meta name="format-detection" content="telephone=no,date=no,address=no"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(objet)}</title>${lienPolices}
+<style>body{margin:0!important;padding:0!important;width:100%!important;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;}a{text-decoration:none;}
+@media only screen and (max-width:620px){.outer{padding:0!important}.shell{border-radius:0!important}.pad{padding-left:14px!important;padding-right:14px!important}.head{padding:14px 14px 12px 14px!important}.card{padding:14px 14px!important}}</style></head>
+<body style="margin:0;padding:0;background-color:#EEF0F4;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;color:#EEF0F4;font-size:1px;line-height:1px;">${esc(preheader).slice(0, 180)}&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#EEF0F4" style="background-color:#EEF0F4;"><tr><td align="center" class="outer" style="padding:20px 10px;">
+<table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" class="shell" style="max-width:640px;width:100%;">
+${d.mode === "test" ? `<tr>${cell("#FFF4D6", `color:#7A5300;${fX}font-size:12px;line-height:16px;font-weight:700;text-align:center;padding:6px 10px;`, "Édition de test · non archivée")}</tr>` : ""}
+<tr>${cell(B, `padding:18px 22px 14px 22px;border-bottom:4px solid ${A};`, tab(`<tr>
+<td valign="middle" bgcolor="${B}" style="background-color:${B};">${marque}</td>
+<td align="right" valign="middle" bgcolor="${B}" style="background-color:${B};${fT}font-size:22px;line-height:26px;font-weight:800;color:${A};">${esc(agent)}</td></tr>
+<tr><td colspan="2" bgcolor="${B}" style="background-color:${B};padding-top:6px;${fX}font-size:13px;line-height:18px;color:#D3D8E2;">${esc(I.sous_titre || "Veille")} · <strong style="color:#FFFFFF;">${esc(dateCap)}</strong></td></tr>`), "head")}</tr>
+<tr>${cell("#FFFFFF", "padding:18px 22px 6px 22px;", tab(`
+<tr><td style="${fX}font-size:16px;line-height:22px;color:${T};padding:0 0 12px 0;">Bonjour${d.prenom ? " " + esc(d.prenom) : ""},</td></tr>
+${vueEnsemble}${essentiel}${sommaire}${corps}${recap}
+${d.chiffres_test ? `<tr><td style="padding:0 0 16px 0;">${tab(`<tr>${cell("#F7F8FA", `border-radius:8px;padding:10px 14px;${fX}font-size:12px;line-height:18px;color:#6B7486;`, `<strong>Chiffres du test&nbsp;:</strong> ${esc(d.chiffres_test)}`)}</tr>`)}</td></tr>` : ""}`), "pad")}</tr>
+<tr>${cell(B, `padding:16px 22px;${fX}font-size:12px;line-height:18px;color:#C9CED9;`,
+`<strong style="color:#FFFFFF;">${esc(agent)}</strong> · veille automatisée pour ${esc(d.entreprise)}, analyse produite par Claude à partir de sources publiques. Vérifiez l'article avant toute décision.${articles.some((a) => a.lien_utile) ? `<br>Vos clics « Utile » et « Hors sujet » affinent les prochaines éditions.` : ""}${d.contact ? `<br>Une remarque&nbsp;? <a href="mailto:${esc(d.contact)}" style="color:${A};">${esc(d.contact)}</a>` : ""}`, "pad")}</tr>
 </table></td></tr></table></body></html>`.replace(/\n\s*/g, "\n");
 
   // Version texte
@@ -224,8 +214,8 @@ ${d.contact ? `<br>Une remarque ? <a href="mailto:${esc(d.contact)}" style="colo
       if (a.source || a.date) L.push([a.source, a.date].filter(Boolean).join(" · "));
       if (a.url) L.push(a.url);
       if (a.resume) L.push(a.resume);
-      if (a.pour_entreprise) L.push(`Pour ${d.entreprise} : ${a.pour_entreprise}`);
-      if (a.action) L.push(`Action suggérée : ${a.action}`);
+      if (a.pour_entreprise) L.push(`Enjeu pour ${d.entreprise} : ${a.pour_entreprise}`);
+      if (a.action) L.push(`À faire : ${a.action}`);
       if (a.lien_utile) L.push(`Utile : ${a.lien_utile}`, `Hors sujet : ${a.lien_hors_sujet}`);
       L.push("");
     }
