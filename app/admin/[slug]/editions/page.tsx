@@ -96,7 +96,7 @@ export default async function Editions({ params, searchParams }: { params: Promi
           </details>
         );
       })}
-      {!rows.length && <p className="muted">Aucune édition pour l&apos;instant.</p>}
+      {!rows.length && <div className="empty"><div className="empty-ico" aria-hidden="true">📬</div><strong>Aucune édition pour l&apos;instant</strong><span>La première apparaîtra ici après le prochain passage d&apos;Echo.</span></div>}
     </>
   );
 }

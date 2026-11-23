@@ -71,7 +71,7 @@ export default async function Dossiers({ params, searchParams }: { params: Promi
           </Link>
         ))}
       </div>
-      {!dossiers.length && <p className="muted">Aucun dossier. Echo en ouvre quand un sujet revient plusieurs fois ; vous pouvez en créer un ci-dessous.</p>}
+      {!dossiers.length && <div className="empty"><div className="empty-ico" aria-hidden="true">📂</div><strong>Aucun dossier ouvert</strong><span>Echo en ouvre quand un sujet revient plusieurs fois ; vous pouvez aussi en créer un ci-dessous.</span></div>}
 
       <form action={creerDossier} className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <input type="hidden" name="slug" value={slug} />

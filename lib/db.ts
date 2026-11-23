@@ -18,9 +18,21 @@ export function sql(): Sql {
         "Base non configurée : ajoutez une base Postgres (Neon) au projet Vercel, elle crée DATABASE_URL.",
       );
     }
-    client = neon(url);
+    client = /^postgres(ql)?:\/\/[^@]*@(localhost|127\.0\.0\.1)/.test(url) ? localSql(url) : neon(url);
   }
   return client;
+}
+
+/** Développement local : même interface « sql`...` » que Neon, sur un Postgres classique (jamais utilisé sur Vercel). */
+function localSql(url: string): Sql {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { Pool } = require("pg") as typeof import("pg");
+  const pool = new Pool({ connectionString: url });
+  const fn = (strings: TemplateStringsArray, ...values: unknown[]) => {
+    const text = strings.reduce((acc, s, i) => acc + s + (i < values.length ? `$${i + 1}` : ""), "");
+    return pool.query(text, values as never[]).then((r) => r.rows);
+  };
+  return fn as unknown as Sql;
 }
 
 type HistSeed = { date_envoi: string; theme?: string; titre: string; url?: string; source?: string; score?: number;

@@ -162,6 +162,7 @@ export default function ReglagesForm({ slug, cfg, action, heureTache }: { slug: 
           </div>
         </aside>
       </div>
+      <div className="row savebar monly"><button className="btn p" type="submit">Enregistrer dans le brouillon</button><span className="muted">Puis « Publier » dans la barre du haut.</span></div>
     </form>
   );
 }

@@ -45,7 +45,7 @@ export default async function Destinataires({ params, searchParams }: { params: 
           </div>
         </form>
       )}
-      {!rt?.routine_hint && (await getSession())?.role === "super" && <p className="muted" style={{ margin: 0, fontSize: 14 }}>Envoi immédiat non configuré (Gérer les clients, colonne Envoi immédiat).</p>}
+      {!rt?.routine_hint && (await getSession())?.role === "super" && <p className="hint" style={{ margin: 0 }}>Envoi immédiat non configuré : il se règle dans « Gérer les clients », colonne Envoi immédiat.</p>}
 
       {edit && (
         <form action={saveDestinataire} className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
