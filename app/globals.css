@@ -364,3 +364,20 @@ details summary{cursor:pointer;color:var(--accent);font-size:13px}
   pre{font-size:11px}
 }
 @media (max-width:360px){.grid.kpis{grid-template-columns:1fr}.mtabs a span,.mtabs button span{font-size:10px}.mtop-s{display:none}}
+
+/* Carte des implantations */
+.carte{display:flex;flex-direction:column;gap:12px;margin:4px 0 14px}
+.carte-head{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:flex-end}
+.carte-kpi{display:flex;align-items:baseline;gap:6px}
+.carte-kpi b{font-family:Raleway,Arial,sans-serif;font-size:26px;font-weight:800;color:var(--band);line-height:1}
+.carte-kpi span{font-size:13px;color:var(--muted)}
+.carte-top{font-size:13px;flex-basis:100%}
+.carte-grid{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(200px,1fr);gap:14px;align-items:stretch}
+.carte-svg{width:100%;height:auto;display:block}
+.carte-grid>.carte-svg{background:linear-gradient(180deg,#FBFCFE,#F3F5FA);border:1px solid var(--line);border-radius:16px;padding:8px}
+.carte-idf{background:linear-gradient(180deg,#FBFCFE,#F3F5FA);border:1px solid var(--line);border-radius:16px;padding:12px 12px 6px;display:flex;flex-direction:column;gap:4px}
+.carte-idf-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;font-family:Raleway,Arial,sans-serif}
+.carte-idf-h b{font-size:15px;color:var(--band)}
+.carte-pt{cursor:default;transition:transform .15s}
+.carte-pt:hover circle{filter:brightness(1.08)}
+@media (max-width:760px){.carte-grid{grid-template-columns:1fr}}

@@ -1,6 +1,7 @@
 import { tenantBySlug, working } from "@/lib/config";
 import { importerImplantations, saveEntreprise } from "../../actions";
 import TableauEditable from "../../TableauEditable";
+import CarteImplantations from "../../CarteImplantations";
 
 export const dynamic = "force-dynamic";
 
@@ -12,9 +13,7 @@ export default async function Entreprise({ params }: { params: Promise<{ slug: s
   const { v } = await working(t.id);
   const e = v?.data?.entreprise ?? {};
   const imp: Imp[] = e.implantations ?? [];
-  const parDept = new Map<string, number>();
-  for (const x of imp) { const k = (x.cp ?? "").slice(0, 2) || "—"; parDept.set(k, (parDept.get(k) ?? 0) + 1); }
-  const depts = [...parDept.entries()].sort((a, b) => b[1] - a[1]);
+  const nDepts = new Set(imp.map((x) => (x.cp ?? "").slice(0, 2)).filter((k) => /^\d{2}$/.test(k))).size;
   const T = (k: string, v: unknown) => (typeof v === "string" ? v : "");
 
   return (
@@ -27,7 +26,7 @@ export default async function Entreprise({ params }: { params: Promise<{ slug: s
         <div className="reg-main">
           <section className="card sec">
             <header className="sec-h"><span className="sec-ico" aria-hidden="true">📍</span><div><h2>Implantations</h2><p className="muted">{imp.length} site{imp.length > 1 ? "s" : ""}. Cliquez sur un en-tête pour trier, dans une cellule pour modifier. Claude signale tout signal proche d&apos;un site (ouverture d&apos;un concurrent, décision locale).</p></div></header>
-            {depts.length > 0 && <div className="chips-dept">{depts.map(([d, n]) => <span key={d} className="tag">{d} · {n}</span>)}</div>}
+            {imp.length > 0 && <CarteImplantations implantations={imp} accent={v?.data?.identite?.couleur_accent || undefined} />}
             <TableauEditable name="implantations" libelleLigne="implantation" triInitial="cp"
               colonnes={[{ cle: "nom", libelle: "Nom", requis: true, placeholder: "Paris 16e - Victor Hugo" }, { cle: "adresse", libelle: "Adresse", placeholder: "130 Avenue Victor Hugo" }, { cle: "cp", libelle: "Code postal", largeur: "120px", placeholder: "75116" }, { cle: "ville", libelle: "Ville", requis: true, placeholder: "Paris" }]}
               initial={imp.map((x) => ({ nom: x.nom ?? "", adresse: x.adresse ?? "", cp: x.cp ?? "", ville: x.ville ?? "" }))} />
@@ -70,7 +69,7 @@ export default async function Entreprise({ params }: { params: Promise<{ slug: s
           <div className="card resume">
             <div className="resume-t">Ce que Claude saura</div>
             <ul>
-              <li><strong>{imp.length}</strong> implantation{imp.length > 1 ? "s" : ""}{depts.length ? ` dans ${depts.length} département${depts.length > 1 ? "s" : ""}` : ""} : repère les signaux locaux.</li>
+              <li><strong>{imp.length}</strong> implantation{imp.length > 1 ? "s" : ""}{nDepts ? ` dans ${nDepts} département${nDepts > 1 ? "s" : ""}` : ""} : repère les signaux locaux.</li>
               <li><strong>{(e.concurrents ?? []).length}</strong> concurrent{(e.concurrents ?? []).length > 1 ? "s" : ""} nommé{(e.concurrents ?? []).length > 1 ? "s" : ""} : suit leurs mouvements.</li>
               <li>{e.chiffres_cles ? "Chiffres clés renseignés : enjeux chiffrés." : <span style={{ color: "var(--warn)" }}>Pas de chiffres clés : enjeux qualitatifs seulement.</span>}</li>
               <li>{e.projets ? "Projets connus : priorise les signaux liés." : <span style={{ color: "var(--warn)" }}>Pas de projets renseignés.</span>}</li>
