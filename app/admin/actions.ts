@@ -7,6 +7,7 @@ import { checkPassword, clearSession, requireAdmin, requireSuper, requireTenantA
 import { type Cfg, configParDefaut, discardDraft, publishDraft, restoreVersion, saveWorking, tenantBySlug, working } from "@/lib/config";
 import { chiffrer, hashPassword, randomPassword, randomToken, sha256 } from "@/lib/crypto";
 import { envoyerMaintenant, URL_ROUTINE } from "@/lib/routine";
+import { ajouterActions, changerStatutAction, majDossier } from "@/lib/decision";
 import { ensureSchema, sql } from "@/lib/db";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -43,6 +44,31 @@ export async function login(f: FormData) {
 export async function logout() {
   await clearSession();
   redirect("/login");
+}
+
+/* ——— Dossier d'entreprise structuré ——— */
+export async function saveEntreprise(f: FormData) {
+  const lignes = (k: string) => str(f, k).split("\n").map((x) => x.trim()).filter(Boolean);
+  await mutate(f, "Dossier d'entreprise modifié", (c) => {
+    // Implantations : une par ligne « Nom | Adresse | CP | Ville » (nom et ville suffisent).
+    const implantations = lignes("implantations").map((l) => {
+      const [nom = "", adresse = "", cp = "", ville = ""] = l.split("|").map((x) => x.trim());
+      return { nom, adresse, cp, ville: ville || nom };
+    }).filter((x) => x.nom);
+    const concurrents = lignes("concurrents").map((l) => { const [nom = "", note = ""] = l.split("|").map((x) => x.trim()); return { nom, note }; }).filter((x) => x.nom);
+    const calendrier = lignes("calendrier").map((l) => { const [date = "", libelle = ""] = l.split("|").map((x) => x.trim()); return { date, libelle }; }).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.date) && x.libelle);
+    c.entreprise = { ...c.entreprise, implantations, concurrents, chiffres_cles: str(f, "chiffres_cles"), projets: str(f, "projets"), calendrier, fournisseurs: str(f, "fournisseurs") };
+  }, `/admin/${str(f, "slug")}/entreprise`);
+}
+
+export async function importerImplantations(f: FormData) {
+  const t = await tenantFrom(f);
+  // Générique : un fichier seed/<slug>-implantations.json [[nom, adresse, cp, ville], …] fourni au démarrage du client.
+  let imp: string[][] = [];
+  try { imp = (await import(`@/seed/${t.slug}-implantations.json`)).default as string[][]; } catch { redirect(`/admin/${t.slug}/entreprise`); }
+  await mutate(f, `Implantations importées (${imp.length} centres)`, (c) => {
+    c.entreprise = { ...c.entreprise, implantations: imp.map(([nom, adresse, cp, ville]) => ({ nom, adresse, cp, ville })) };
+  }, `/admin/${t.slug}/entreprise`);
 }
 
 export async function saveReglages(f: FormData) {
@@ -353,4 +379,42 @@ export async function envoyerEdition(f: FormData) {
   const r = await envoyerMaintenant(t.id, s.role === "super" ? "l'administrateur" : "l'administrateur du client", emails, fiches);
   const q = new URLSearchParams(r.ok ? { envoi: "ok", ...(r.session_url ? { suivi: r.session_url } : {}) } : { envoi: "ko", msg: r.erreur });
   redirect(`/admin/${t.slug}${str(f, "selection") === "1" ? "/destinataires" : ""}?${q.toString()}`);
+}
+
+/* ——— Dossiers suivis et actions (console) ——— */
+export async function creerDossier(f: FormData) {
+  const t = await tenantFrom(f);
+  const nom = str(f, "nom");
+  if (nom) { const id = await majDossier(t.id, { nom, description: str(f, "description") || undefined }); revalidatePath(`/admin/${t.slug}/dossiers`); redirect(`/admin/${t.slug}/dossiers?id=${id}`); }
+  redirect(`/admin/${t.slug}/dossiers`);
+}
+export async function ajouterEtape(f: FormData) {
+  const t = await tenantFrom(f);
+  const id = Number(str(f, "id"));
+  const d = (await sql()`SELECT nom FROM dossiers WHERE id = ${id} AND tenant_id = ${t.id}`) as { nom: string }[];
+  if (d.length && str(f, "texte")) await majDossier(t.id, { nom: d[0].nom, etape: { texte: str(f, "texte"), date: str(f, "date") || undefined } });
+  revalidatePath(`/admin/${t.slug}/dossiers`);
+  redirect(`/admin/${t.slug}/dossiers?id=${id}`);
+}
+export async function clôturerDossier(f: FormData) {
+  const t = await tenantFrom(f);
+  const id = Number(str(f, "id"));
+  const statut = str(f, "statut") === "clos" ? "clos" : "ouvert";
+  await sql()`UPDATE dossiers SET statut = ${statut}, updated_at = now() WHERE id = ${id} AND tenant_id = ${t.id}`;
+  revalidatePath(`/admin/${t.slug}/dossiers`);
+  redirect(`/admin/${t.slug}/dossiers${statut === "clos" ? "" : `?id=${id}`}`);
+}
+export async function creerAction(f: FormData) {
+  const t = await tenantFrom(f);
+  if (str(f, "titre")) await ajouterActions(t.id, [{ titre: str(f, "titre"), responsable: str(f, "responsable") || undefined, echeance: str(f, "echeance") || undefined, enjeu: str(f, "enjeu") || undefined }]);
+  revalidatePath(`/admin/${t.slug}/actions`);
+  redirect(`/admin/${t.slug}/actions`);
+}
+export async function statutAction(f: FormData) {
+  const t = await tenantFrom(f);
+  const s = str(f, "statut");
+  await changerStatutAction(t.id, Number(str(f, "id")), s === "faite" ? "faite" : s === "ecartee" ? "ecartee" : "ouverte");
+  revalidatePath(`/admin/${t.slug}/actions`);
+  const r = str(f, "retour");
+  redirect(r.startsWith(`/admin/${t.slug}/actions`) ? r : `/admin/${t.slug}/actions`);
 }

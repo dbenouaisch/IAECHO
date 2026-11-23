@@ -6,6 +6,7 @@ import { creerLiens, recents, statsParTheme } from "./avis";
 import { lireFlux, lirePages } from "./flux";
 import { rendreMail } from "./mail";
 import { cibleEnCours, effacerCible, fichesEnCours } from "./routine";
+import { ajouterActions, listeActions, listeDossiers, majDossier, etapes as etapesDossier, prochainesEcheances } from "./decision";
 
 type McpServer = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
 
@@ -22,6 +23,10 @@ const article = z.object({
   impact_type: z.enum(["opportunite", "info", "risque"]).optional(),
   impact_niveau: z.enum(["fort", "moyen", "faible"]).optional(),
   resume: z.string().optional(),
+  sources: z.array(z.object({ source: z.string(), url: z.string().optional() })).max(10).optional().describe("Toutes les sources qui rapportent ce fait (signal multi-sources)"),
+  confirmations: z.number().int().min(1).max(10).optional().describe("Nombre de sources indépendantes qui confirment le fait"),
+  dossier: z.string().optional().describe("Nom du dossier suivi auquel ce signal se rattache"),
+  proximite: z.string().optional().describe("Implantation du client concernée, ex. « centre de Boulogne-Billancourt (92) »"),
 });
 
 /** Outils exposés au connecteur Claude. Chaque appel est limité au client du jeton. */
@@ -48,6 +53,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       return text({
         client: tenant.nom, slug: tenant.slug, version: rows[0].version, publiee_le: rows[0].created_at, maintenant_paris: maintenant,
         collecte_conseillee: "Lire les flux RSS des thèmes avec echo_lire_flux (lecture côté serveur, dates incluses) et non avec WebFetch. Pour dater ou résumer un résultat de recherche web, utiliser echo_lire_pages.",
+        memoire: "Dossiers suivis : echo_lire_dossiers. Actions ouvertes : echo_lire_actions. Après l'envoi : echo_maj_dossier pour chaque dossier qui a bougé, echo_proposer_actions pour les décisions à prendre.",
         ...(cible ? { envoi_immediat: { destinataires: cible, consigne: "Envoi immédiat demandé depuis la console : n'envoyer qu'à ces destinataires (la liste des destinataires ci-dessous est déjà limitée à eux)." } } : {}),
         configuration: fiches ? { ...(rows[0].data as Record<string, unknown>), destinataires: fiches.map((f) => {
           const pub = (((rows[0].data as Record<string, unknown>).destinataires as Record<string, unknown>[]) ?? []).find((d) => String(d.email || "").trim().toLowerCase() === f.email);
@@ -89,9 +95,15 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       if (mode === "test") return text({ archive: false, raison: "Mode test : rien n'est archivé." });
       const q = sql();
       for (const a of articles) {
-        await q`INSERT INTO historique (tenant_id, theme, titre, url, source, score, impact_type, impact_niveau, resume, destinataires)
+        let dossierId: number | null = null;
+        if (a.dossier) {
+          const d = (await q`SELECT id FROM dossiers WHERE tenant_id = ${tenant.id} AND lower(nom) = lower(${a.dossier.trim()})`) as { id: number }[];
+          dossierId = d[0]?.id ?? null;
+        }
+        await q`INSERT INTO historique (tenant_id, theme, titre, url, source, score, impact_type, impact_niveau, resume, destinataires, sources, confirmations, dossier_id, proximite)
           VALUES (${tenant.id}, ${a.theme}, ${a.titre}, ${a.url ?? null}, ${a.source ?? null}, ${a.score ?? null},
-                  ${a.impact_type ?? null}, ${a.impact_niveau ?? null}, ${a.resume ?? null}, ${destinataires})`;
+                  ${a.impact_type ?? null}, ${a.impact_niveau ?? null}, ${a.resume ?? null}, ${destinataires},
+                  ${a.sources ? JSON.stringify(a.sources) : null}::jsonb, ${a.confirmations ?? (a.sources?.length || null)}, ${dossierId}, ${a.proximite ?? null})`;
       }
       return text({ archive: true, articles: articles.length });
     },
@@ -292,7 +304,12 @@ export function registerTools(server: McpServer, tenant: Tenant) {
           resume: z.string().optional().describe("2 à 3 phrases"),
           pour_entreprise: z.string().optional().describe("Ce que ça change pour l'entreprise (1 phrase)"),
           action: z.string().optional().describe("Action suggérée courte"),
+          confirmations: z.number().int().min(1).max(10).optional().describe("Nombre de sources qui confirment"),
+          proximite: z.string().optional().describe("Implantation concernée, ex. « centre de Boulogne-Billancourt »"),
+          dossier: z.string().optional().describe("Dossier suivi auquel le signal se rattache"),
         })).max(40).default([]),
+        decisions: z.array(z.object({ titre: z.string(), responsable: z.string().optional(), echeance: z.string().optional().describe("Date lisible ou AAAA-MM-JJ"), enjeu: z.string().optional() })).max(6).optional().describe("Décisions à prendre, affichées en bloc après l'essentiel"),
+        dossiers: z.array(z.object({ nom: z.string(), etat: z.string(), echeance: z.string().optional() })).max(8).optional().describe("Jour du récap : état des dossiers suivis"),
         recap: z.object({ tendances: z.array(z.string()).optional(), echeances: z.array(z.string()).optional() }).optional(),
         rien_de_nouveau: z.string().optional().describe("Texte affiché si aucun article (mail « rien de nouveau »)"),
         chiffres_test: z.string().optional().describe("Mode test : collectés, retenus, écartés par raison"),
@@ -330,6 +347,8 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         dateObjet,
         essentiel: inp.essentiel,
         recap: inp.recap ?? null,
+        decisions: inp.decisions ?? [],
+        dossiers: inp.dossiers ?? [],
         articles: inp.articles.map((a, i) => ({ ...a, lien_utile: liens[i]?.utile, lien_hors_sujet: liens[i]?.hors_sujet })),
         rien_de_nouveau: inp.rien_de_nouveau ?? null,
         chiffres_test: inp.mode === "test" ? inp.chiffres_test ?? null : null,
@@ -337,5 +356,63 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       });
       return text({ a: email, objet: r.objet, html: r.html, texte: r.texte, consigne: "Envoyer avec Gmail send_message : to = a, subject = objet, htmlBody = html, body = texte, sans rien modifier." });
     },
+  );
+
+  server.registerTool(
+    "echo_lire_dossiers",
+    {
+      title: "Lire les dossiers suivis",
+      description: "Renvoie les dossiers suivis ouverts (sujets qui vivent dans le temps : un projet de loi, un concurrent, une réforme) avec leur état, leurs dernières étapes et leurs échéances. À lire au début de chaque édition pour rattacher les signaux du jour et détecter ce qui a bougé.",
+      inputSchema: z.object({ inclure_clos: z.boolean().default(false), etapes_par_dossier: z.number().int().min(0).max(20).default(5) }),
+    },
+    async ({ inclure_clos, etapes_par_dossier }) => {
+      const dossiers = await listeDossiers(tenant.id, inclure_clos ? undefined : "ouvert");
+      const out = [];
+      for (const d of dossiers) out.push({ id: d.id, nom: d.nom, statut: d.statut, description: d.description, etat: d.etat, echeances: d.echeances, maj: d.updated_at, etapes: etapes_par_dossier ? await etapesDossier(d.id, etapes_par_dossier) : [] });
+      return text({ dossiers: out, prochaines_echeances: await prochainesEcheances(tenant.id, 30) });
+    },
+  );
+
+  server.registerTool(
+    "echo_maj_dossier",
+    {
+      title: "Créer ou mettre à jour un dossier suivi",
+      description: "Crée le dossier s'il n'existe pas (par son nom), ajoute une étape datée (ce qui a bougé, avec l'article source), met à jour l'état en une phrase et la liste des échéances à venir. À appeler après l'envoi pour chaque dossier touché par un signal du jour. Ouvrir un nouveau dossier seulement pour un sujet qui va durer (plusieurs semaines) et compter pour l'entreprise.",
+      inputSchema: z.object({
+        nom: z.string().min(2).max(120),
+        description: z.string().max(600).optional().describe("Pourquoi ce dossier compte pour l'entreprise (à la création)"),
+        etat: z.string().max(400).optional().describe("Où en est le sujet aujourd'hui, en une phrase"),
+        etape: z.object({ date: z.string().optional().describe("AAAA-MM-JJ, défaut aujourd'hui"), texte: z.string().max(600), url: z.string().optional() }).optional(),
+        echeances: z.array(z.object({ date: z.string().describe("AAAA-MM-JJ"), libelle: z.string().max(200) })).max(12).optional().describe("Remplace la liste complète des échéances à venir"),
+        statut: z.enum(["ouvert", "clos"]).optional(),
+      }),
+    },
+    async (inp) => text({ id: await majDossier(tenant.id, inp), ok: true }),
+  );
+
+  server.registerTool(
+    "echo_lire_actions",
+    {
+      title: "Lire le registre des actions",
+      description: "Renvoie les actions ouvertes (décisions à prendre proposées par les éditions précédentes) pour ne pas les reproposer et pour la note hebdomadaire.",
+      inputSchema: z.object({ statut: z.enum(["ouverte", "faite", "ecartee"]).optional(), limite: z.number().int().min(1).max(200).default(60) }),
+    },
+    async ({ statut, limite }) => text({ actions: await listeActions(tenant.id, statut, limite) }),
+  );
+
+  server.registerTool(
+    "echo_proposer_actions",
+    {
+      title: "Proposer des actions à prendre",
+      description: "Enregistre dans le registre les décisions ou actions que l'édition du jour recommande : titre à l'impératif, responsable (rôle : Direction, Réseau, Marketing, Finance, RH, Achats…), échéance si elle existe, enjeu chiffré ou qualifié, article source, dossier. Une action = une décision concrète, pas « surveiller ». 0 à 3 par édition. Les doublons d'actions encore ouvertes sont ignorés.",
+      inputSchema: z.object({
+        actions: z.array(z.object({
+          titre: z.string().max(200), detail: z.string().max(1000).optional(), responsable: z.string().max(80).optional(),
+          echeance: z.string().optional().describe("AAAA-MM-JJ"), enjeu: z.string().max(300).optional(),
+          source_titre: z.string().max(300).optional(), source_url: z.string().optional(), dossier: z.string().max(120).optional(),
+        })).min(1).max(10),
+      }),
+    },
+    async ({ actions }) => text(await ajouterActions(tenant.id, actions)),
   );
 }

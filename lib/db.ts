@@ -138,6 +138,49 @@ async function migrate(): Promise<void> {
   )`;
   await q`CREATE INDEX IF NOT EXISTS sessions_role_slug ON sessions (role, slug)`;
 
+  // Intelligence décisionnelle : signaux multi-sources, dossiers suivis, registre d'actions.
+  await q`ALTER TABLE historique ADD COLUMN IF NOT EXISTS sources jsonb`;
+  await q`ALTER TABLE historique ADD COLUMN IF NOT EXISTS confirmations int`;
+  await q`ALTER TABLE historique ADD COLUMN IF NOT EXISTS dossier_id int`;
+  await q`ALTER TABLE historique ADD COLUMN IF NOT EXISTS proximite text`;
+  await q`CREATE TABLE IF NOT EXISTS dossiers (
+    id bigserial PRIMARY KEY,
+    tenant_id int NOT NULL REFERENCES tenants(id),
+    nom text NOT NULL,
+    description text,
+    statut text NOT NULL DEFAULT 'ouvert' CHECK (statut IN ('ouvert','clos')),
+    etat text,
+    echeances jsonb NOT NULL DEFAULT '[]'::jsonb,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`;
+  await q`CREATE UNIQUE INDEX IF NOT EXISTS dossiers_tenant_nom ON dossiers (tenant_id, lower(nom))`;
+  await q`CREATE TABLE IF NOT EXISTS dossier_etapes (
+    id bigserial PRIMARY KEY,
+    dossier_id bigint NOT NULL REFERENCES dossiers(id) ON DELETE CASCADE,
+    date date NOT NULL DEFAULT current_date,
+    texte text NOT NULL,
+    url text,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`;
+  await q`CREATE INDEX IF NOT EXISTS dossier_etapes_dossier ON dossier_etapes (dossier_id, date DESC)`;
+  await q`CREATE TABLE IF NOT EXISTS actions (
+    id bigserial PRIMARY KEY,
+    tenant_id int NOT NULL REFERENCES tenants(id),
+    titre text NOT NULL,
+    detail text,
+    responsable text,
+    echeance date,
+    enjeu text,
+    statut text NOT NULL DEFAULT 'ouverte' CHECK (statut IN ('ouverte','faite','ecartee')),
+    source_titre text,
+    source_url text,
+    dossier_id bigint REFERENCES dossiers(id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`;
+  await q`CREATE INDEX IF NOT EXISTS actions_tenant_statut ON actions (tenant_id, statut, created_at DESC)`;
+
   for (const s of SEEDS) {
     const rows = (await q`INSERT INTO tenants (slug, nom) VALUES (${s.slug}, ${s.nom})
       ON CONFLICT (slug) DO NOTHING RETURNING id`) as { id: number }[];

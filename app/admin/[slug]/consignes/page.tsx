@@ -11,7 +11,7 @@ const FICHES: Record<string, Fiche> = {
     quand: "Lue par Claude avant d'analyser chaque article.",
     effet: "Donne le point de vue : c'est à travers lui que Claude juge l'impact (« Enjeu pour l'entreprise ») et propose une action. Sans contexte, l'analyse reste générale et le bulletin perd sa valeur.",
     conseil: "Dites qui vous êtes, votre taille, vos marchés, vos concurrents, vos projets du moment et ce qui vous ferait réagir.",
-    exemple: "Réseau de 12 centres d'audioprothèse en Île-de-France, en croissance par ouvertures. Concurrents : Amplifon, Audika, les enseignes d'optique. Sujets sensibles : remboursement 100 % Santé, recrutement d'audioprothésistes, vente libre.",
+    exemple: "Réseau de 90 centres de santé spécialisés, en croissance par ouvertures. Concurrents : deux leaders nationaux et les enseignes généralistes qui se diversifient. Sujets sensibles : remboursement, recrutement, vente en ligne.",
   },
   criteres_pertinence: {
     titre: "Critères de pertinence", essentielle: true,
