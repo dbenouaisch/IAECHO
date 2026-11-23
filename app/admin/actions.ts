@@ -54,7 +54,7 @@ export async function saveReglages(f: FormData) {
       couleur_texte: str(f, "couleur_texte"), couleur_titre: str(f, "couleur_titre"),
       police_titres: str(f, "police_titres"), police_texte: str(f, "police_texte"), url_logo: str(f, "url_logo") };
     c.planning = { ...c.planning, actif: bool(f, "actif"), jours: f.getAll("jours").map(String),
-      heure: str(f, "heure"), jour_recap: str(f, "jour_recap"), envoyer_si_vide: bool(f, "envoyer_si_vide") };
+      heure: str(f, "heure"), fuseau: str(f, "fuseau") || "Europe/Paris", jour_recap: str(f, "jour_recap"), envoyer_si_vide: bool(f, "envoyer_si_vide") };
     c.collecte = { ...c.collecte, fraicheur_heures: num(f, "fraicheur_heures", 30),
       fraicheur_lundi_heures: num(f, "fraicheur_lundi_heures", 78), articles_par_theme: num(f, "articles_par_theme", 10),
       recherche_web: bool(f, "recherche_web"), recherches_web_max: num(f, "recherches_web_max", 30) };
@@ -114,7 +114,8 @@ export async function deleteDestinataire(f: FormData) {
 export async function saveConsignes(f: FormData) {
   await mutate(f, "Consignes modifiées", (c) => {
     const out: Cfg = {};
-    for (const [k, v] of f.entries()) if (k.startsWith("c_")) out[k.slice(2)] = String(v).trim();
+    // Un champ vidé supprime la consigne (les fiches essentielles s'affichent même vides).
+    for (const [k, v] of f.entries()) if (k.startsWith("c_") && String(v).trim()) out[k.slice(2)] = String(v).trim();
     const nk = str(f, "nouvelle_cle").toLowerCase().replace(/[^a-z0-9_]/g, "_");
     if (nk && str(f, "nouvelle_valeur")) out[nk] = str(f, "nouvelle_valeur");
     c.consignes = out;
@@ -260,25 +261,25 @@ export async function deconnecterAutres(f: FormData) {
 
 /** Retour sur la page historique en gardant tri et filtre. */
 function retourHistorique(f: FormData, slug: string) {
-  const base = `/admin/${slug}/historique`;
+  const base = `/admin/${slug}/editions`;
   const r = str(f, "retour");
-  return r.startsWith(base) && /^[\w\/?=&.-]*$/.test(r) ? r : base;
+  return r.startsWith(base) && /^[\w\/?=&.-]*$/.test(r) ? r : `${base}?vue=articles`;
 }
 
 export async function supprimerArticle(f: FormData) {
   const t = await tenantFrom(f);
   const id = Number(str(f, "id"));
   if (Number.isInteger(id)) await sql()`DELETE FROM historique WHERE id = ${id} AND tenant_id = ${t.id}`;
-  revalidatePath(`/admin/${t.slug}/historique`);
+  revalidatePath(`/admin/${t.slug}/editions`);
   redirect(retourHistorique(f, t.slug));
 }
 
 export async function viderHistorique(f: FormData) {
   const t = await tenantFrom(f);
-  if (str(f, "confirme") !== t.slug) redirect(`/admin/${t.slug}/historique?erreur=confirmation`);
+  if (str(f, "confirme") !== t.slug) redirect(`/admin/${t.slug}/editions?vue=articles&erreur=confirmation`);
   await sql()`DELETE FROM historique WHERE tenant_id = ${t.id}`;
-  revalidatePath(`/admin/${t.slug}/historique`);
-  redirect(`/admin/${t.slug}/historique?vide=1`);
+  revalidatePath(`/admin/${t.slug}/editions`);
+  redirect(`/admin/${t.slug}/editions?vue=articles&vide=1`);
 }
 
 /** Note de pertinence donnée dans la console : stockée comme un avis de lecteur, donc lue par Echo (echo_lire_avis). Un second clic sur la même note l'annule. */
@@ -298,7 +299,7 @@ export async function noterArticle(f: FormData) {
     else await sql()`INSERT INTO avis (lien_id, tenant_id, valeur) VALUES (${lienId}, ${t.id}, ${v})
       ON CONFLICT (lien_id) DO UPDATE SET valeur = EXCLUDED.valeur, updated_at = now()`;
   }
-  revalidatePath(`/admin/${t.slug}/historique`);
+  revalidatePath(`/admin/${t.slug}/editions`);
   revalidatePath(`/admin/${t.slug}/retours`);
   redirect(retourHistorique(f, t.slug));
 }

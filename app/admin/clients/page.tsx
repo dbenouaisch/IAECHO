@@ -8,7 +8,7 @@ import { accesClient, basculerClient, configurerEnvoiImmediat, creerClient, logo
 
 export const dynamic = "force-dynamic";
 
-type Ligne = { id: number; slug: string; nom: string; actif: boolean; token_hint: string | null; token_cree_le: string | null; acces: boolean; created_at: string; version: number | null; routine_hint: string | null; routine_url: string | null };
+type Ligne = { id: number; slug: string; nom: string; actif: boolean; token_hint: string | null; token_cree_le: string | null; acces: boolean; created_at: string; version: number | null; routine_hint: string | null; routine_url: string | null; derniere: { created_at: string; statut: string; mode: string; articles_retenus: number | null; mails_envoyes: number | null } | null; envoyes30: number; utile30: number; hs30: number; lecteurs: number };
 
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }) : "—");
 const ERREURS: Record<string, string> = { nom: "Indiquez un nom de client.", existe: "Un client avec cet identifiant existe déjà." };
@@ -18,8 +18,22 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
   await ensureSchema();
   const { erreur, ok } = await searchParams;
   const clients = (await sql()`SELECT t.id, t.slug, t.nom, t.actif, t.token_hint, t.token_cree_le, (t.admin_hash IS NOT NULL) AS acces, t.created_at, t.routine_hint, t.routine_url,
-      (SELECT MAX(version) FROM configs c WHERE c.tenant_id = t.id AND c.statut = 'publie') AS version
+      (SELECT MAX(version) FROM configs c WHERE c.tenant_id = t.id AND c.statut = 'publie') AS version,
+      (SELECT row_to_json(e) FROM (SELECT created_at, statut, mode, articles_retenus, mails_envoyes FROM executions x WHERE x.tenant_id = t.id ORDER BY created_at DESC LIMIT 1) e) AS derniere,
+      (SELECT count(*)::int FROM historique h WHERE h.tenant_id = t.id AND h.date_envoi > now() - interval '30 days') AS envoyes30,
+      (SELECT count(*) FILTER (WHERE valeur = 'utile')::int FROM avis a WHERE a.tenant_id = t.id AND a.updated_at > now() - interval '30 days') AS utile30,
+      (SELECT count(*) FILTER (WHERE valeur = 'hors_sujet')::int FROM avis a WHERE a.tenant_id = t.id AND a.updated_at > now() - interval '30 days') AS hs30,
+      (SELECT count(*)::int FROM (SELECT jsonb_array_elements(c.data->'destinataires') d FROM configs c WHERE c.tenant_id = t.id AND c.statut = 'publie' ORDER BY c.version DESC LIMIT 1) x WHERE coalesce((x.d->>'actif')::boolean, true)) AS lecteurs
     FROM tenants t ORDER BY t.created_at`) as Ligne[];
+  const fmtD = (d: string) => new Date(d).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" });
+  const sante = (c: Ligne) => {
+    if (!c.actif) return ["", "Suspendu"] as const;
+    if (!c.version) return ["ko", "Non publié"] as const;
+    if (c.derniere?.statut === "echec") return ["ko", "Dernier passage en échec"] as const;
+    if (c.derniere && Date.now() - new Date(c.derniere.created_at).getTime() > 4 * 864e5) return ["warn", "Aucun passage depuis 4 jours"] as const;
+    if (!c.derniere) return ["warn", "Jamais exécuté"] as const;
+    return ["ok", "En service"] as const;
+  };
   const raw = (await cookies()).get("echo_secret")?.value;
   let secret: { label: string; valeur: string } | null = null;
   try { secret = raw ? JSON.parse(Buffer.from(raw, "base64url").toString()) : null; } catch { secret = null; }
@@ -48,6 +62,25 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
           )}
 
           <h1>Clients</h1>
+          <p className="muted" style={{ margin: 0 }}>Vue d&apos;ensemble de tous les agents de veille. Cliquez sur un client pour entrer dans sa console ; le tableau ci-dessous gère les accès et les jetons.</p>
+          <div className="grid clients">
+            {clients.map((c) => {
+              const [niv, lib] = sante(c);
+              const tot = c.utile30 + c.hs30;
+              return (
+                <Link key={c.slug} href={`/admin/${c.slug}`} className={`card client-card ${niv}`}>
+                  <div className="row between"><strong style={{ fontSize: 17 }}>{c.nom}</strong><span className={`tag ${niv}`}>{lib}</span></div>
+                  <div className="client-kpis">
+                    <div><span className="v">{c.lecteurs}</span><span className="muted">lecteur{c.lecteurs > 1 ? "s" : ""}</span></div>
+                    <div><span className="v">{c.envoyes30}</span><span className="muted">articles / 30 j</span></div>
+                    <div><span className="v">{tot ? `${Math.round((100 * c.utile30) / tot)} %` : "—"}</span><span className="muted">satisfaction</span></div>
+                  </div>
+                  <div className="muted" style={{ fontSize: 13 }}>{c.derniere ? `Dernier passage ${fmtD(c.derniere.created_at)} · ${c.derniere.statut === "succes" ? `${c.derniere.mails_envoyes ?? 0} mail(s) envoyé(s)` : c.derniere.statut === "echec" ? "échec" : "rien à envoyer"}` : "Aucun passage enregistré"} · config {c.version ? `v${c.version}` : "non publiée"}</div>
+                </Link>
+              );
+            })}
+          </div>
+          <h2 style={{ marginTop: 10 }}>Accès et jetons</h2>
           {erreur === "routine_url" && <section className="banner ko">Envoi immédiat non enregistré : l&apos;<strong>adresse</strong> n&apos;est pas reconnue. Elle doit ressembler à https://api.anthropic.com/v1/claude_code/routines/trig_…/fire (celle de l&apos;onglet « Method Not Allowed »).</section>}
           {erreur === "routine_cle" && <section className="banner ko">Envoi immédiat non enregistré : la <strong>clé</strong> n&apos;est pas reconnue. Elle doit commencer par sk-ant- (utilisez l&apos;icône copier à côté du jeton plutôt qu&apos;une sélection à la souris). Vérifiez aussi que l&apos;adresse et la clé ne sont pas inversées.</section>}
           {ok === "routine" && <section className="banner ok">Envoi immédiat configuré : le bouton « Envoyer maintenant » est disponible sur le tableau de bord du client.</section>}

@@ -53,7 +53,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
       <main className="main">
         <header className="topbar">
           <div>
-            <div className="who">{t.nom}</div>
+            <div className="who">{session.role === "super" && <><Link href="/admin/clients" style={{ color: "var(--muted)", fontWeight: 400 }}>Clients</Link><span style={{ color: "var(--muted)", margin: "0 8px" }}>›</span></>}{t.nom}</div>
             <div className="muted">Configuration publiée : {p ? `v${p.version}` : "aucune"}</div>
           </div>
           <div className="state">

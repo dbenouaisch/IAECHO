@@ -1,79 +1,126 @@
 import Link from "next/link";
-import { executions, historique, listVersions, published, tenantBySlug } from "@/lib/config";
-import { envoyerEdition, restore } from "../actions";
-import { sql } from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { published, tenantBySlug } from "@/lib/config";
+import { sql } from "@/lib/db";
+import { pilotage } from "@/lib/stats";
+import { envoyerEdition } from "../actions";
+import { Anneau, BarresJour, BarresTheme, COULEURS } from "../Graphiques";
 
 export const dynamic = "force-dynamic";
 
 const fmt = (d: string) => new Date(d).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "medium", timeStyle: "short" });
+const fmtJ = (d: string) => new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" });
 const statutTag = (s: string) => <span className={`tag ${s === "succes" ? "ok" : s === "echec" ? "ko" : "warn"}`}>{s === "succes" ? "Succès" : s === "echec" ? "Échec" : "Rien à envoyer"}</span>;
 
 export default async function Dashboard({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ envoi?: string; msg?: string; suivi?: string }> }) {
   const { slug } = await params;
   const sp = await searchParams;
   const t = (await tenantBySlug(slug))!;
-  const [p, ex, hist, versions] = await Promise.all([published(t.id), executions(t.id, 8), historique(t.id, 7), listVersions(t.id)]);
+  const [p, st, session, rt] = await Promise.all([
+    published(t.id), pilotage(t.id, slug), getSession(),
+    sql()`SELECT routine_hint, envoi_manuel_le FROM tenants WHERE id = ${t.id}`.then((r) => (r as { routine_hint: string | null; envoi_manuel_le: string | null }[])[0]),
+  ]);
   const c = p?.data ?? {};
-  const themesActifs = (c.themes ?? []).filter((x: { actif: boolean }) => x.actif).length;
-  const dest = (c.destinataires ?? []).filter((x: { actif: boolean }) => x.actif).length;
-  const last = ex[0];
-  const rt = ((await sql()`SELECT routine_hint, envoi_manuel_le FROM tenants WHERE id = ${t.id}`) as { routine_hint: string | null; envoi_manuel_le: string | null }[])[0];
+  const dests = (c.destinataires ?? []).filter((x: { actif: boolean }) => x.actif !== false);
+  const nomDest = (email: string) => dests.find((d: { email: string }) => String(d.email).toLowerCase() === email.toLowerCase())?.nom ?? email;
   const suivi = sp.suivi && /^https:\/\/claude\.ai\//.test(sp.suivi) ? sp.suivi : null;
+  const problemes = st.verifs.filter((v) => !v.ok);
+  const sat = st.satisfaction;
+  const nbAvis = sat.utile + sat.hors_sujet;
+  const tendance = sat.taux !== null && sat.avant !== null ? sat.taux - sat.avant : null;
+
   return (
     <>
-      <h1>Tableau de bord</h1>
-      <section className="card row between">
+      <div className="row between">
         <div>
-          <span className={`tag ${c.planning?.actif === false ? "warn" : "ok"}`}>{c.planning?.actif === false ? "En pause" : "Actif"}</span>
-          <h2 style={{ marginTop: 8 }}>{c.identite?.nom_agent ?? "Echo"} · {t.nom}</h2>
-          <p className="muted" style={{ margin: "4px 0 0" }}>
-            {(c.planning?.jours ?? []).join(", ")} · récap le {c.planning?.jour_recap ?? "—"} · {themesActifs} thèmes actifs · {dest} destinataire(s) actif(s)
-          </p>
+          <h1 style={{ margin: 0 }}>Tableau de bord</h1>
+          <p className="muted" style={{ margin: "4px 0 0" }}>{c.identite?.nom_agent ?? "Echo"} · {t.nom} · 30 derniers jours</p>
         </div>
-        <Link className="btn" href={`/admin/${slug}/reglages`}>Modifier les réglages</Link>
-      </section>
-      {sp.envoi === "ok" && <section className="banner ok">Envoi lancé : Echo prépare l&apos;édition (5 à 7 minutes), puis l&apos;envoie aux destinataires actifs. Le résultat apparaîtra dans « Dernières exécutions ».{suivi && <> <a href={suivi} target="_blank" rel="noreferrer">Suivre dans Claude</a></>}</section>}
+        <span className={`tag ${c.planning?.actif === false ? "warn" : "ok"}`} style={{ fontSize: 14 }}>{c.planning?.actif === false ? "En pause" : "Actif"}</span>
+      </div>
+
+      {sp.envoi === "ok" && <section className="banner ok">Envoi lancé : Echo prépare l&apos;édition (5 à 7 minutes), puis l&apos;envoie aux destinataires actifs. Le résultat apparaîtra dans « Éditions ».{suivi && <> <a href={suivi} target="_blank" rel="noreferrer">Suivre dans Claude</a></>}</section>}
       {sp.envoi === "ko" && <section className="banner ko">{sp.msg ?? "L'envoi n'a pas pu être lancé."}</section>}
       {sp.envoi === "confirmer" && <section className="banner ko">Cochez la case de confirmation avant d&apos;envoyer.</section>}
+
+      {/* Bloc 1 : où en est Echo */}
+      <div className="grid kpis four">
+        <div className="card kpi">
+          <div className="muted">Satisfaction des lecteurs</div>
+          <div className="v" style={{ color: sat.taux === null ? "var(--muted)" : sat.taux >= 70 ? COULEURS.ok : sat.taux >= 40 ? COULEURS.warn : COULEURS.ko }}>{sat.taux === null ? "—" : `${sat.taux} %`}</div>
+          <div className="muted">{nbAvis ? `${sat.utile} utile${sat.utile > 1 ? "s" : ""} · ${sat.hors_sujet} hors sujet` : "aucun avis reçu"}{tendance !== null ? ` · ${tendance >= 0 ? "+" : ""}${tendance} pt vs mois précédent` : ""}</div>
+        </div>
+        <div className="card kpi">
+          <div className="muted">Dernier envoi</div>
+          <div className="v" style={{ fontSize: 18 }}>{st.dernierEnvoi ? fmtJ(st.dernierEnvoi.date) : "—"}</div>
+          <div className="muted">{st.dernierEnvoi ? `${st.dernierEnvoi.articles} article${st.dernierEnvoi.articles > 1 ? "s" : ""} à ${st.dernierEnvoi.destinataires.map(nomDest).join(", ") || "—"}` : "aucune édition réelle envoyée"}</div>
+        </div>
+        <div className="card kpi">
+          <div className="muted">Prochaine édition</div>
+          <div className="v" style={{ fontSize: 18 }}>{st.prochainEnvoi ?? (c.planning?.actif === false ? "En pause" : "—")}</div>
+          <div className="muted">{st.lecteurs} lecteur{st.lecteurs > 1 ? "s" : ""} · {(c.themes ?? []).filter((x: { actif: boolean }) => x.actif !== false).length} thèmes · récap le {c.planning?.jour_recap ?? "—"}</div>
+        </div>
+        <div className="card kpi">
+          <div className="muted">Éditions sur 30 jours</div>
+          <div className="v">{st.editions30.succes}<span style={{ fontSize: 14, fontWeight: 400, color: "var(--muted)" }}> envoyée{st.editions30.succes > 1 ? "s" : ""}</span></div>
+          <div className="muted">{st.editions30.vide} sans nouveauté · {st.editions30.echec} en échec</div>
+        </div>
+      </div>
+
+      {/* Bloc 2 : vérifications */}
+      <section className={`card ${problemes.some((v) => v.niveau === "ko") ? "verif-ko" : problemes.length ? "verif-warn" : "verif-ok"}`}>
+        <div className="row between">
+          <h2 style={{ margin: 0 }}>{problemes.length ? `${problemes.length} point${problemes.length > 1 ? "s" : ""} à vérifier` : "Tout est en ordre"}</h2>
+          <span className="muted">Configuration {p ? `v${p.version} publiée le ${fmt(p.created_at)}` : "non publiée"}</span>
+        </div>
+        <ul className="verifs">
+          {[...problemes, ...st.verifs.filter((v) => v.ok)].map((v, i) => (
+            <li key={i} className={v.niveau}>
+              <span className="verif-dot" aria-hidden="true" />
+              <span><strong>{v.libelle}</strong>{v.detail && <span className="muted"> · {v.detail}</span>}{v.lien && !v.ok && <> · <Link href={v.lien}>Corriger</Link></>}</span>
+            </li>
+          ))}
+        </ul>
+        {st.derniereExecution && (
+          <p className="muted" style={{ margin: "8px 0 0" }}>Dernière exécution : {statutTag(st.derniereExecution.statut)} {fmt(st.derniereExecution.date)} ({st.derniereExecution.mode}){st.derniereExecution.resume ? ` — ${st.derniereExecution.resume}` : ""} · <Link href={`/admin/${slug}/editions`}>Toutes les éditions</Link></p>
+        )}
+      </section>
+
+      {/* Bloc 3 : graphiques */}
+      <div className="grid two">
+        <section className="card">
+          <h2>Articles envoyés par jour</h2>
+          <BarresJour data={st.parJour} />
+        </section>
+        <section className="card">
+          <h2>Nature des informations</h2>
+          <Anneau centre={String(st.impacts.opportunite + st.impacts.info + st.impacts.risque)} sous="articles" parts={[
+            { label: "Opportunités", n: st.impacts.opportunite, couleur: COULEURS.ok },
+            { label: "Infos", n: st.impacts.info, couleur: COULEURS.accent },
+            { label: "Risques", n: st.impacts.risque, couleur: COULEURS.ko },
+          ]} />
+        </section>
+      </div>
+      <section className="card">
+        <div className="row between"><h2 style={{ margin: 0 }}>Thèmes : volume et satisfaction</h2><Link href={`/admin/${slug}/retours`}>Retours des lecteurs</Link></div>
+        <p className="muted" style={{ margin: "4px 0 12px" }}>Barre : articles envoyés sur 30 jours. Pastille : part des avis « Utile » sur ce thème.</p>
+        <BarresTheme data={st.parTheme.slice(0, 12)} />
+      </section>
+
+      {/* Bloc 4 : agir */}
       {rt?.routine_hint ? (
         <form action={envoyerEdition} className="card send">
           <input type="hidden" name="slug" value={slug} />
           <div style={{ flex: "1 1 260px" }}>
             <h2 style={{ margin: 0 }}>Envoyer maintenant</h2>
-            <p className="muted" style={{ margin: "4px 0 8px" }}>Lance tout de suite l&apos;édition du jour, en mode réel, aux {dest} destinataire(s) actif(s). Si elle est déjà partie aujourd&apos;hui, Echo n&apos;envoie que les nouveautés, ou rien. Un envoi au plus toutes les 10 minutes.{rt.envoi_manuel_le ? ` Dernier envoi manuel : ${fmt(rt.envoi_manuel_le)}.` : ""}</p>
+            <p className="muted" style={{ margin: "4px 0 8px" }}>Édition du jour en mode réel aux {st.lecteurs} destinataire{st.lecteurs > 1 ? "s" : ""} actif{st.lecteurs > 1 ? "s" : ""}. Pour choisir les personnes : <Link href={`/admin/${slug}/destinataires`}>page Destinataires</Link>. Un envoi au plus toutes les 10 minutes.{rt.envoi_manuel_le ? ` Dernier envoi manuel : ${fmt(rt.envoi_manuel_le)}.` : ""}</p>
             <label className="check"><input type="checkbox" name="confirme" required /> Je confirme l&apos;envoi aux destinataires</label>
           </div>
           <button className="btn o" type="submit">Envoyer maintenant</button>
         </form>
-      ) : (
-        (await getSession())?.role === "super"
-          ? <section className="card muted" style={{ fontSize: 14 }}>Envoi immédiat non configuré.{"  "}Il se règle dans « Gérer les clients » (colonne Envoi immédiat).</section>
-          : null
-      )}
-      <div className="grid kpis">
-        <div className="card kpi"><div className="muted">Dernière exécution</div><div className="v">{last ? statutTag(last.statut) : "—"}</div><div className="muted">{last ? `${fmt(last.created_at)} · mode ${last.mode}` : "Aucune pour l'instant"}</div></div>
-        <div className="card kpi"><div className="muted">Dernière édition</div><div className="v">{last ? `${last.articles_retenus ?? 0} / ${last.articles_collectes ?? 0}` : "—"}</div><div className="muted">articles retenus / collectés</div></div>
-        <div className="card kpi"><div className="muted">Envoyés sur 7 jours</div><div className="v">{hist.length}</div><div className="muted">articles archivés (éditions réelles)</div></div>
-        <div className="card kpi"><div className="muted">Configuration</div><div className="v">{p ? `v${p.version}` : "—"}</div><div className="muted">{p ? `publiée le ${fmt(p.created_at)}` : "Non publiée"}</div></div>
-      </div>
-      <section className="card">
-        <div className="row between"><h2>Dernières exécutions</h2><Link href={`/admin/${slug}/journal`}>Tout le journal</Link></div>
-        <div className="scroll"><table className="cards"><thead><tr><th>Date</th><th>Mode</th><th>Statut</th><th>Collectés</th><th>Retenus</th><th>Mails</th><th>Résumé</th></tr></thead>
-          <tbody>{ex.map((e) => (
-            <tr key={e.id}><td data-label="Date" data-titre="">{fmt(e.created_at)}</td><td data-label="Mode">{e.mode}</td><td data-label="Statut" data-badge="">{statutTag(e.statut)}</td><td data-label="Collectés">{e.articles_collectes ?? "—"}</td><td data-label="Retenus">{e.articles_retenus ?? "—"}</td><td data-label="Mails">{e.mails_envoyes ?? "—"}</td><td data-label="Résumé" data-wide="" className="muted">{e.resume ?? e.erreur ?? ""}</td></tr>
-          ))}{!ex.length && <tr><td data-vide="" colSpan={7} className="muted">Aucune exécution enregistrée.</td></tr>}</tbody></table></div>
-      </section>
-      <section className="card">
-        <h2>Versions de la configuration</h2>
-        <p className="muted">Restaurer une version la recopie dans un brouillon, à vérifier puis publier.</p>
-        <div className="scroll"><table className="cards"><thead><tr><th>Version</th><th>Statut</th><th>Date</th><th>Note</th><th></th></tr></thead>
-          <tbody>{versions.map((v) => (
-            <tr key={v.id}><td data-label="Version" data-titre="">v{v.version}</td><td data-label="Statut" data-badge=""><span className={`tag ${v.statut === "publie" ? "ok" : v.statut === "brouillon" ? "warn" : ""}`}>{v.statut === "publie" ? "Publiée" : v.statut === "brouillon" ? "Brouillon" : "Archivée"}</span></td>
-              <td data-label="Date">{fmt(v.created_at)}</td><td data-label="Note" data-wide="" className="muted">{v.note}</td>
-              <td data-label="" data-actions="">{v.statut === "archive" && (<form action={restore}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="version" value={v.version} /><button className="btn s" type="submit">Restaurer</button></form>)}</td></tr>
-          ))}</tbody></table></div>
-      </section>
+      ) : session?.role === "super" ? (
+        <section className="card muted" style={{ fontSize: 14 }}>Envoi immédiat non configuré. Il se règle dans « Gérer les clients » (colonne Envoi immédiat).</section>
+      ) : null}
     </>
   );
 }

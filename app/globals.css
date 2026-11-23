@@ -49,6 +49,45 @@ td{padding:11px 10px;border-bottom:1px solid #EEF0F4;vertical-align:top;font-siz
 .vote-btn{white-space:nowrap}
 .vote-btn.on-ok{background:#E5F4EC;border-color:#9FD3B4;color:var(--ok);font-weight:700}
 .vote-btn.on-ko{background:#FCE8E6;border-color:#EDB0AA;color:var(--ko);font-weight:700}
+.hint{font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.4}
+/* Consignes */
+.consigne-tete{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.consigne-grille{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(220px,1fr);gap:16px}
+.consigne-impact{background:#F7F8FA;border-radius:10px;padding:12px 14px;font-size:13.5px;line-height:1.5;display:flex;flex-direction:column;gap:8px}
+.consigne-impact strong{color:var(--band);display:block;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+.consigne-impact p{margin:2px 0 0;color:var(--text)}
+/* Page maître : cartes clients */
+.grid.clients{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+.client-card{display:flex;flex-direction:column;gap:12px;color:var(--text);text-decoration:none;border-left:4px solid var(--ok);transition:transform .12s,box-shadow .12s}
+.client-card:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(48,57,92,.12)}
+.client-card.warn{border-left-color:var(--warn)}.client-card.ko{border-left-color:var(--ko)}.client-card:not(.ok):not(.warn):not(.ko){border-left-color:var(--line)}
+.client-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.client-kpis>div{display:flex;flex-direction:column}
+.client-kpis .v{font-family:Raleway,Arial;font-weight:800;font-size:22px;color:var(--band)}
+.client-kpis .muted{font-size:12px}
+/* Tableau de bord */
+.grid.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.verifs{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.verifs li{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.45}
+.verif-dot{flex:0 0 10px;width:10px;height:10px;border-radius:50%;margin-top:6px;background:var(--ok)}
+.verifs li.warn .verif-dot{background:var(--warn)}.verifs li.ko .verif-dot{background:var(--ko)}
+.card.verif-ok{border-left:4px solid var(--ok)}.card.verif-warn{border-left:4px solid var(--warn)}.card.verif-ko{border-left:4px solid var(--ko)}
+.theme-bar{display:grid;grid-template-columns:minmax(120px,1.2fr) 2fr 64px;gap:10px;align-items:center;font-size:14px}
+.theme-bar-l{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.theme-bar-t{display:flex;align-items:center;gap:8px}
+.theme-bar-t>div{transition:width .3s}
+.theme-bar-s{text-align:right}
+/* Éditions */
+.edition>summary{list-style:none;cursor:pointer}
+.edition>summary::-webkit-details-marker{display:none}
+.edition-chiffres{gap:14px;font-size:14px;color:var(--muted)}
+.edition-resume{margin-top:6px;font-size:14px}
+.edition-corps{margin-top:14px;padding-top:12px;border-top:1px solid #EEF0F4}
+.entonnoir{display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px;background:#F3F4F7}
+.ent-seg{min-width:0}
+.edition-arts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.edition-arts li{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
 .card.send{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px;border-color:#F5C9A8;background:#FFFAF6}
 .card.send .btn{flex:0 0 auto}
 .multi{position:relative;max-width:520px}
@@ -128,7 +167,10 @@ details summary{cursor:pointer;color:var(--accent);font-size:13px}
   .card{padding:16px;border-radius:16px}
   .banner{border-radius:14px}
   .grid{grid-template-columns:1fr;gap:14px}
-  .grid.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .grid.kpis,.grid.four{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .grid.two{grid-template-columns:1fr}
+  .consigne-grille{grid-template-columns:1fr}
+  .theme-bar{grid-template-columns:minmax(90px,1fr) 1.4fr 56px;gap:6px;font-size:13px}
   .kpi{min-width:0;padding:14px}
   .kpi .v{font-size:24px}
 

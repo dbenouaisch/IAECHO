@@ -2,6 +2,9 @@ import Link from "next/link";
 import { type Cfg, tenantBySlug, working } from "@/lib/config";
 import { sql } from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { statsDestinataires } from "@/lib/stats";
+
+const fmtJ = (d: string) => new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "short" });
 import { deleteDestinataire, envoyerEdition, saveDestinataire } from "../../actions";
 import ChoixDestinataires from "./ChoixDestinataires";
 
@@ -12,7 +15,7 @@ export default async function Destinataires({ params, searchParams }: { params: 
   const { id, envoi, msg, suivi: suiviBrut } = await searchParams;
   const suivi = suiviBrut && /^https:\/\/claude\.ai\//.test(suiviBrut) ? suiviBrut : null;
   const t = (await tenantBySlug(slug))!;
-  const { v } = await working(t.id);
+  const [{ v }, sd] = await Promise.all([working(t.id), statsDestinataires(t.id)]);
   const themes: Cfg[] = v?.data?.themes ?? [];
   const dests: Cfg[] = v?.data?.destinataires ?? [];
   const edit: Cfg | null = id === "nouveau" ? { id: "", nom: "", email: "", actif: true, role: "", format: "complet", themes: "tous" } : dests.find((x) => x.id === id) ?? null;
@@ -23,7 +26,7 @@ export default async function Destinataires({ params, searchParams }: { params: 
   return (
     <>
       <div className="row between"><h1>Destinataires</h1><Link className="btn p" href={`${base}?id=nouveau`}>+ Ajouter un destinataire</Link></div>
-      <p className="muted" style={{ margin: 0 }}>Chacun reçoit un mail à son nom, limité à ses thèmes. En mode test, seules les adresses de test reçoivent l&apos;édition.</p>
+      <p className="muted" style={{ margin: 0 }}>Chacun reçoit un mail à son nom, limité à ses thèmes et dans son format. « Complet » : tous les articles retenus ; « Essentiel » : l&apos;essentiel du jour et les articles d&apos;impact fort seulement, pour un dirigeant pressé.</p>
       {envoi === "ok" && <section className="banner ok">Envoi lancé : Echo prépare l&apos;édition (5 à 7 minutes) pour les destinataires choisis. Le résultat apparaîtra dans le Journal des exécutions.{suivi && <> <a href={suivi} target="_blank" rel="noreferrer">Suivre dans Claude</a></>}</section>}
       {envoi === "ko" && <section className="banner ko">{msg ?? "L'envoi n'a pas pu être lancé."}</section>}
       {envoi === "confirmer" && <section className="banner ko">Cochez la case de confirmation avant d&apos;envoyer.</section>}
@@ -51,8 +54,8 @@ export default async function Destinataires({ params, searchParams }: { params: 
           <div className="grid">
             <div><label htmlFor="nom">Prénom et nom</label><input id="nom" name="nom" type="text" required defaultValue={edit.nom} /></div>
             <div><label htmlFor="email">E-mail</label><input id="email" name="email" type="email" required defaultValue={edit.email} /></div>
-            <div><label htmlFor="role">Rôle</label><input id="role" name="role" type="text" defaultValue={edit.role} /></div>
-            <div><label htmlFor="format">Format</label><select id="format" name="format" defaultValue={edit.format}><option value="complet">Complet</option><option value="essentiel">Essentiel seul</option></select></div>
+            <div><label htmlFor="role">Rôle</label><input id="role" name="role" type="text" defaultValue={edit.role} placeholder="Direction, Marketing, Associé…" /><div className="hint">Claude adapte l&apos;action suggérée au rôle du lecteur.</div></div>
+            <div><label htmlFor="format">Format</label><select id="format" name="format" defaultValue={edit.format}><option value="complet">Complet : tous les articles retenus</option><option value="essentiel">Essentiel : résumé + impacts forts</option></select></div>
           </div>
           <label className="check"><input type="checkbox" name="actif" defaultChecked={edit.actif !== false} /> Reçoit la veille</label>
           <label className="check"><input type="checkbox" name="tous" defaultChecked={edit.themes === "tous"} /> Tous les thèmes (y compris ceux ajoutés plus tard)</label>
@@ -69,13 +72,15 @@ export default async function Destinataires({ params, searchParams }: { params: 
       )}
 
       <section className="card"><div className="scroll"><table className="cards">
-        <thead><tr><th>Destinataire</th><th>Statut</th><th>Format</th><th>Thèmes</th><th></th></tr></thead>
+        <thead><tr><th>Destinataire</th><th>Statut</th><th>Format</th><th>Thèmes</th><th>Dernier envoi</th><th>30 j</th><th></th></tr></thead>
         <tbody>{dests.map((d) => (
           <tr key={d.id}>
             <td data-label="Destinataire" data-titre=""><strong>{d.nom}</strong><div className="muted">{d.role ? `${d.role} · ` : ""}{d.email}</div></td>
             <td data-label="Statut" data-badge=""><span className={`tag ${d.actif ? "ok" : ""}`}>{d.actif ? "Actif" : "En pause"}</span></td>
             <td data-label="Format">{d.format === "essentiel" ? "Essentiel seul" : "Complet"}</td>
-            <td data-label="Thèmes" data-wide="" className="chips">{d.themes === "tous" ? <span>Tous</span> : (d.themes ?? []).map((x: string) => <span key={x}>{nomTheme(x)}</span>)}</td>
+            <td data-label="Thèmes" data-wide="" className="chips">{d.themes === "tous" ? <span>Tous ({themes.filter((x) => x.actif !== false).length})</span> : (d.themes ?? []).map((x: string) => <span key={x}>{nomTheme(x)}</span>)}</td>
+            <td data-label="Dernier envoi">{(() => { const x = sd.get(String(d.email || "").toLowerCase()); return x ? fmtJ(x.dernier) : <span className="muted">jamais</span>; })()}</td>
+            <td data-label="30 j">{(() => { const x = sd.get(String(d.email || "").toLowerCase()); return x ? <><strong>{x.n30}</strong> <span className="muted" style={{ fontSize: 12 }}>articles</span></> : <span className="muted">0</span>; })()}</td>
             <td data-label="" data-actions=""><Link className="btn s" href={`${base}?id=${d.id}`}>Modifier</Link></td>
           </tr>
         ))}{!dests.length && <tr><td data-vide="" colSpan={5} className="muted">Aucun destinataire.</td></tr>}</tbody>

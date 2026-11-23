@@ -13,8 +13,7 @@ const ITEMS = [
   ["/destinataires", "Destinataires"],
   ["/consignes", "Consignes à Claude"],
   ["/retours", "Retours des lecteurs"],
-  ["/historique", "Historique"],
-  ["/journal", "Journal des exécutions"],
+  ["/editions", "Éditions"],
   ["/appareils", "Appareils connectés"],
 ] as const;
 
