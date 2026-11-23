@@ -49,10 +49,6 @@ export async function saveReglages(f: FormData) {
   await mutate(f, "Réglages modifiés", (c) => {
     c.entreprise = { ...c.entreprise, nom: str(f, "entreprise_nom"), site: str(f, "entreprise_site"),
       secteur: str(f, "entreprise_secteur"), langue: str(f, "langue") || "fr", pays: str(f, "pays") || "FR" };
-    c.identite = { ...c.identite, nom_agent: str(f, "nom_agent"), sous_titre: str(f, "sous_titre"), objet: str(f, "objet"),
-      couleur_accent: str(f, "couleur_accent"), couleur_bandeau: str(f, "couleur_bandeau"),
-      couleur_texte: str(f, "couleur_texte"), couleur_titre: str(f, "couleur_titre"),
-      police_titres: str(f, "police_titres"), police_texte: str(f, "police_texte"), url_logo: str(f, "url_logo") };
     c.planning = { ...c.planning, actif: bool(f, "actif"), jours: f.getAll("jours").map(String),
       heure: str(f, "heure"), fuseau: str(f, "fuseau") || "Europe/Paris", jour_recap: str(f, "jour_recap"), envoyer_si_vide: bool(f, "envoyer_si_vide") };
     c.collecte = { ...c.collecte, fraicheur_heures: num(f, "fraicheur_heures", 30),
@@ -63,6 +59,16 @@ export async function saveReglages(f: FormData) {
       anti_repetition_recap_jours: num(f, "anti_repetition_recap_jours", 7) };
     c.alertes = { ...c.alertes, email: str(f, "alerte_email") };
   });
+}
+
+export async function saveIdentite(f: FormData) {
+  const hex = (k: string, d: string) => (/^#[0-9a-f]{6}$/i.test(str(f, k)) ? str(f, k) : d);
+  await mutate(f, "Identité du mail modifiée", (c) => {
+    c.identite = { ...c.identite, nom_agent: str(f, "nom_agent") || "Echo", sous_titre: str(f, "sous_titre"), objet: str(f, "objet"),
+      couleur_accent: hex("couleur_accent", "#FF6701"), couleur_bandeau: hex("couleur_bandeau", "#30395C"),
+      couleur_texte: hex("couleur_texte", "#3B495B"), couleur_titre: hex("couleur_titre", "#212121"),
+      police_titres: str(f, "police_titres") || "Arial", police_texte: str(f, "police_texte") || "Arial", url_logo: str(f, "url_logo") };
+  }, `/admin/${str(f, "slug")}/identite`);
 }
 
 export async function saveTheme(f: FormData) {

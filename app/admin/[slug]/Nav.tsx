@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 
 const ITEMS = [
   ["", "Tableau de bord"],
-  ["/reglages", "Réglages et identité"],
+  ["/reglages", "Réglages"],
+  ["/identite", "Identité du mail"],
   ["/themes", "Thèmes et sources"],
   ["/destinataires", "Destinataires"],
   ["/consignes", "Consignes à Claude"],
