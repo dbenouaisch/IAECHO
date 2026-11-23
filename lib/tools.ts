@@ -5,7 +5,7 @@ import type { Tenant } from "./tenants";
 import { creerLiens, recents, statsParTheme } from "./avis";
 import { lireFlux, lirePages } from "./flux";
 import { rendreMail } from "./mail";
-import { cibleEnCours, effacerCible } from "./routine";
+import { cibleEnCours, effacerCible, fichesEnCours } from "./routine";
 
 type McpServer = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
 
@@ -43,12 +43,16 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       }[];
       if (!rows.length) return text({ erreur: "Aucune configuration publiée pour ce client." });
       const maintenant = new Date().toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "full", timeStyle: "short" });
-      const cible = await cibleEnCours(tenant.id);
+      const fiches = await fichesEnCours(tenant.id);
+      const cible = fiches ? fiches.map((f) => f.email) : null;
       return text({
         client: tenant.nom, slug: tenant.slug, version: rows[0].version, publiee_le: rows[0].created_at, maintenant_paris: maintenant,
         collecte_conseillee: "Lire les flux RSS des thèmes avec echo_lire_flux (lecture côté serveur, dates incluses) et non avec WebFetch. Pour dater ou résumer un résultat de recherche web, utiliser echo_lire_pages.",
         ...(cible ? { envoi_immediat: { destinataires: cible, consigne: "Envoi immédiat demandé depuis la console : n'envoyer qu'à ces destinataires (la liste des destinataires ci-dessous est déjà limitée à eux)." } } : {}),
-        configuration: cible ? { ...(rows[0].data as Record<string, unknown>), destinataires: (((rows[0].data as Record<string, unknown>).destinataires as { email?: string }[]) ?? []).filter((d) => cible.includes(String(d.email || "").trim().toLowerCase())) } : rows[0].data,
+        configuration: fiches ? { ...(rows[0].data as Record<string, unknown>), destinataires: fiches.map((f) => {
+          const pub = (((rows[0].data as Record<string, unknown>).destinataires as Record<string, unknown>[]) ?? []).find((d) => String(d.email || "").trim().toLowerCase() === f.email);
+          return { ...(pub ?? {}), ...f, actif: true };
+        }) } : rows[0].data,
       });
     },
   );
@@ -300,10 +304,13 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       const cfg = rows[0].data;
       const email = inp.destinataire_email.trim().toLowerCase();
       if (inp.mode === "reel") {
-        const ok = (cfg.destinataires ?? []).some((d: any) => d.actif !== false && String(d.email || "").trim().toLowerCase() === email);
-        if (!ok) return text({ erreur: `En mode réel, ${email} doit être un destinataire actif de la configuration publiée.` });
         const cible = await cibleEnCours(tenant.id);
-        if (cible && !cible.includes(email)) return text({ erreur: `Envoi immédiat en cours limité à : ${cible.join(", ")}. Ne pas envoyer à ${email}.` });
+        if (cible) {
+          if (!cible.includes(email)) return text({ erreur: `Envoi immédiat en cours limité à : ${cible.join(", ")}. Ne pas envoyer à ${email}.` });
+        } else {
+          const ok = (cfg.destinataires ?? []).some((d: any) => d.actif !== false && String(d.email || "").trim().toLowerCase() === email);
+          if (!ok) return text({ erreur: `En mode réel, ${email} doit être un destinataire actif de la configuration publiée.` });
+        }
       }
       const prio: Record<string, number> = { haute: 0, normale: 1, basse: 2 };
       const ordreThemes = [...(cfg.themes ?? [])]

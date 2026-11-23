@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { type Cfg, published, tenantBySlug, working } from "@/lib/config";
+import { type Cfg, tenantBySlug, working } from "@/lib/config";
 import { sql } from "@/lib/db";
 import { deleteDestinataire, envoyerEdition, saveDestinataire } from "../../actions";
+import ChoixDestinataires from "./ChoixDestinataires";
 
 export const dynamic = "force-dynamic";
 
@@ -16,8 +17,7 @@ export default async function Destinataires({ params, searchParams }: { params: 
   const edit: Cfg | null = id === "nouveau" ? { id: "", nom: "", email: "", actif: true, role: "", format: "complet", themes: "tous" } : dests.find((x) => x.id === id) ?? null;
   const base = `/admin/${slug}/destinataires`;
   const nomTheme = (tid: string) => themes.find((x) => x.id === tid)?.nom ?? tid;
-  const pub = await published(t.id);
-  const actifsPublies: Cfg[] = ((pub?.data?.destinataires ?? []) as Cfg[]).filter((d) => d.actif !== false && d.email);
+  const liste = dests.filter((d) => d.email).map((d) => ({ email: String(d.email).trim().toLowerCase(), nom: String(d.nom || ""), role: d.role ? String(d.role) : undefined, actif: d.actif !== false }));
   const rt = ((await sql()`SELECT routine_hint, envoi_manuel_le FROM tenants WHERE id = ${t.id}`) as { routine_hint: string | null; envoi_manuel_le: string | null }[])[0];
   return (
     <>
@@ -27,18 +27,14 @@ export default async function Destinataires({ params, searchParams }: { params: 
       {envoi === "ko" && <section className="banner ko">{msg ?? "L'envoi n'a pas pu être lancé."}</section>}
       {envoi === "confirmer" && <section className="banner ko">Cochez la case de confirmation avant d&apos;envoyer.</section>}
       {envoi === "vide" && <section className="banner ko">Choisissez au moins un destinataire.</section>}
-      {rt?.routine_hint && actifsPublies.length > 0 && (
+      {rt?.routine_hint && liste.length > 0 && (
         <form action={envoyerEdition} className="card send" style={{ flexDirection: "column", alignItems: "stretch" }}>
           <input type="hidden" name="slug" value={slug} /><input type="hidden" name="selection" value="1" />
           <div>
             <h2 style={{ margin: 0 }}>Envoyer maintenant</h2>
-            <p className="muted" style={{ margin: "4px 0 0" }}>Édition du jour en mode réel, uniquement aux personnes cochées (chacune limitée à ses thèmes). Une personne qui l&apos;a déjà reçue aujourd&apos;hui n&apos;aura que les nouveautés, ou rien. Un envoi au plus toutes les 10 minutes.</p>
+            <p className="muted" style={{ margin: "4px 0 0" }}>Édition du jour en mode réel, uniquement aux personnes choisies dans la liste (chacune limitée à ses thèmes et à son format, même si elle est inactive ou pas encore publiée). Une personne qui l&apos;a déjà reçue aujourd&apos;hui n&apos;aura que les nouveautés, ou rien. Un envoi au plus toutes les 10 minutes.</p>
           </div>
-          <div className="row" style={{ gap: "6px 18px" }}>
-            {actifsPublies.map((d) => (
-              <label key={d.email} className="check"><input type="checkbox" name="dest" value={d.email} defaultChecked /> <span><strong>{d.nom || d.email}</strong> <span className="muted">{d.email}</span></span></label>
-            ))}
-          </div>
+          <div><label>Destinataires</label><ChoixDestinataires dests={liste} /></div>
           <div className="row between" style={{ alignItems: "center" }}>
             <label className="check"><input type="checkbox" name="confirme" required /> Je confirme l&apos;envoi</label>
             <button className="btn o" type="submit">Envoyer à la sélection</button>

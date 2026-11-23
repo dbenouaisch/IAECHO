@@ -51,6 +51,15 @@ td{padding:11px 10px;border-bottom:1px solid #EEF0F4;vertical-align:top;font-siz
 .vote-btn.on-ko{background:#FCE8E6;border-color:#EDB0AA;color:var(--ko);font-weight:700}
 .card.send{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px;border-color:#F5C9A8;background:#FFFAF6}
 .card.send .btn{flex:0 0 auto}
+.multi{position:relative;max-width:520px}
+.multi-btn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;font:inherit;color:var(--text);cursor:pointer;text-align:left}
+.multi-btn:focus-visible{outline:3px solid #FF9A55;outline-offset:2px}
+.multi-chev{color:var(--muted)}
+.multi-pop{position:absolute;z-index:50;left:0;right:0;top:calc(100% + 6px);max-height:320px;overflow-y:auto;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(20,26,44,.16);padding:6px}
+.multi-opt{display:flex;align-items:flex-start;gap:10px;padding:10px;border-radius:8px;cursor:pointer;min-height:44px}
+.multi-opt:hover{background:#F5F6F9}
+.multi-opt input{margin-top:3px;width:18px;height:18px;flex:0 0 auto}
+.multi-all{border-bottom:1px solid #EEF0F4;border-radius:8px 8px 0 0}
 details.danger{border-color:#F2C2BE}
 details.danger summary{cursor:pointer;color:var(--ko);list-style-position:inside}
 details.danger[open] summary{margin-bottom:8px}

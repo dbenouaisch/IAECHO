@@ -335,13 +335,15 @@ export async function envoyerEdition(f: FormData) {
   // Sélection éventuelle (page Destinataires) : uniquement des destinataires actifs de la configuration publiée.
   const choisis = f.getAll("dest").map((x) => String(x).trim().toLowerCase()).filter(Boolean);
   let emails: string[] | undefined;
+  let fiches: Cfg[] | undefined;
   if (str(f, "selection") === "1") {
-    const pub = ((await sql()`SELECT data FROM configs WHERE tenant_id = ${t.id} AND statut = 'publie' ORDER BY version DESC LIMIT 1`) as { data: Cfg }[])[0]?.data;
-    const actifs = ((pub?.destinataires ?? []) as Cfg[]).filter((d) => d.actif !== false).map((d) => String(d.email || "").trim().toLowerCase());
-    emails = choisis.filter((e) => actifs.includes(e));
+    const w = await working(t.id);
+    const connus = new Map((((w.v?.data?.destinataires ?? []) as Cfg[])).filter((d) => d.email).map((d) => [String(d.email).trim().toLowerCase(), d]));
+    fiches = choisis.filter((e) => connus.has(e)).map((e) => ({ ...connus.get(e), email: e, actif: true }));
+    emails = fiches.map((d) => d.email as string);
     if (!emails.length) redirect(`/admin/${t.slug}/destinataires?envoi=vide`);
   }
-  const r = await envoyerMaintenant(t.id, s.role === "super" ? "l'administrateur" : "l'administrateur du client", emails);
+  const r = await envoyerMaintenant(t.id, s.role === "super" ? "l'administrateur" : "l'administrateur du client", emails, fiches);
   const q = new URLSearchParams(r.ok ? { envoi: "ok", ...(r.session_url ? { suivi: r.session_url } : {}) } : { envoi: "ko", msg: r.erreur });
   redirect(`/admin/${t.slug}${str(f, "selection") === "1" ? "/destinataires" : ""}?${q.toString()}`);
 }

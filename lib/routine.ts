@@ -8,7 +8,7 @@ export const DELAI_MIN_MINUTES = 10;
 export type ResultatEnvoi = { ok: true; session_url?: string } | { ok: false; erreur: string };
 
 /** Déclenche immédiatement la tâche Echo du client. Un seul envoi manuel toutes les 10 minutes. */
-export async function envoyerMaintenant(tenantId: number, par: string, emails?: string[]): Promise<ResultatEnvoi> {
+export async function envoyerMaintenant(tenantId: number, par: string, emails?: string[], fiches?: Record<string, unknown>[]): Promise<ResultatEnvoi> {
   const rows = (await sql()`SELECT routine_url, routine_token_enc, envoi_manuel_le FROM tenants WHERE id = ${tenantId}`) as { routine_url: string | null; routine_token_enc: string | null; envoi_manuel_le: string | null }[];
   const r = rows[0];
   if (!r?.routine_url || !r.routine_token_enc) return { ok: false, erreur: "L'envoi immédiat n'est pas configuré pour ce client." };
@@ -23,7 +23,7 @@ export async function envoyerMaintenant(tenantId: number, par: string, emails?: 
     AND (envoi_manuel_le IS NULL OR envoi_manuel_le < now() - make_interval(mins => ${DELAI_MIN_MINUTES})) RETURNING id`) as unknown[];
   if (!pris.length) return { ok: false, erreur: "Un envoi vient déjà d'être demandé." };
   // Sélection : le serveur ne montrera à Claude que ces destinataires jusqu'à la fin de l'exécution (ou 45 minutes).
-  await sql()`UPDATE tenants SET envoi_cible = ${emails?.length ? JSON.stringify(emails.map((e) => e.toLowerCase())) : null}::jsonb WHERE id = ${tenantId}`;
+  await sql()`UPDATE tenants SET envoi_cible = ${emails?.length ? JSON.stringify(fiches?.length ? fiches : emails.map((e) => ({ email: e.toLowerCase() }))) : null}::jsonb WHERE id = ${tenantId}`;
   const cible = emails?.length ? ` Destinataires sélectionnés dans la console (et seulement eux) : ${emails.join(", ")}.` : "";
 
   try {
@@ -51,11 +51,18 @@ export async function envoyerMaintenant(tenantId: number, par: string, emails?: 
   }
 }
 
+export type Fiche = { email: string; nom?: string; themes?: unknown; format?: string; role?: string; actif?: boolean; id?: string };
+
 /** Destinataires choisis pour un envoi immédiat en cours (null = tous). Valable 45 minutes après la demande. */
-export async function cibleEnCours(tenantId: number): Promise<string[] | null> {
+export async function fichesEnCours(tenantId: number): Promise<Fiche[] | null> {
   const r = (await sql()`SELECT envoi_cible FROM tenants WHERE id = ${tenantId}
-    AND envoi_cible IS NOT NULL AND envoi_manuel_le > now() - interval '45 minutes'`) as { envoi_cible: string[] }[];
-  return r[0]?.envoi_cible ?? null;
+    AND envoi_cible IS NOT NULL AND envoi_manuel_le > now() - interval '45 minutes'`) as { envoi_cible: (Fiche | string)[] }[];
+  const c = r[0]?.envoi_cible;
+  return c ? c.map((x) => (typeof x === "string" ? { email: x } : { ...x, email: String(x.email).toLowerCase() })) : null;
+}
+export async function cibleEnCours(tenantId: number): Promise<string[] | null> {
+  const f = await fichesEnCours(tenantId);
+  return f ? f.map((x) => x.email) : null;
 }
 export async function effacerCible(tenantId: number) {
   await sql()`UPDATE tenants SET envoi_cible = NULL WHERE id = ${tenantId} AND envoi_cible IS NOT NULL`;
