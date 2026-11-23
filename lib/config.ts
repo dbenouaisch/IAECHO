@@ -74,9 +74,11 @@ export async function restoreVersion(tid: number, version: number) {
 }
 
 export async function historique(tid: number, jours = 30) {
-  return (await sql()`SELECT date_envoi, theme, titre, url, source, score, impact_type, impact_niveau FROM historique
-    WHERE tenant_id = ${tid} AND date_envoi > now() - make_interval(days => ${jours})
-    ORDER BY date_envoi DESC LIMIT 300`) as Record<string, string | number | null>[];
+  return (await sql()`SELECT h.id, h.date_envoi, h.theme, h.titre, h.url, h.source, h.score, h.impact_type, h.impact_niveau, a.valeur AS avis
+    FROM historique h
+    LEFT JOIN avis a ON a.lien_id = 'console-' || h.id::text
+    WHERE h.tenant_id = ${tid} AND h.date_envoi > now() - make_interval(days => ${jours})
+    ORDER BY h.date_envoi DESC LIMIT 300`) as Record<string, string | number | null>[];
 }
 
 export async function executions(tid: number, n = 30) {

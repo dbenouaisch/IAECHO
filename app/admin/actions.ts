@@ -254,3 +254,50 @@ export async function deconnecterAutres(f: FormData) {
   revalidatePath(retour);
   redirect(retour);
 }
+
+/* ——— Historique : supprimer, tout effacer, noter la pertinence ——— */
+
+/** Retour sur la page historique en gardant tri et filtre. */
+function retourHistorique(f: FormData, slug: string) {
+  const base = `/admin/${slug}/historique`;
+  const r = str(f, "retour");
+  return r.startsWith(base) && /^[\w\/?=&.-]*$/.test(r) ? r : base;
+}
+
+export async function supprimerArticle(f: FormData) {
+  const t = await tenantFrom(f);
+  const id = Number(str(f, "id"));
+  if (Number.isInteger(id)) await sql()`DELETE FROM historique WHERE id = ${id} AND tenant_id = ${t.id}`;
+  revalidatePath(`/admin/${t.slug}/historique`);
+  redirect(retourHistorique(f, t.slug));
+}
+
+export async function viderHistorique(f: FormData) {
+  const t = await tenantFrom(f);
+  if (str(f, "confirme") !== t.slug) redirect(`/admin/${t.slug}/historique?erreur=confirmation`);
+  await sql()`DELETE FROM historique WHERE tenant_id = ${t.id}`;
+  revalidatePath(`/admin/${t.slug}/historique`);
+  redirect(`/admin/${t.slug}/historique?vide=1`);
+}
+
+/** Note de pertinence donnée dans la console : stockée comme un avis de lecteur, donc lue par Echo (echo_lire_avis). Un second clic sur la même note l'annule. */
+export async function noterArticle(f: FormData) {
+  const t = await tenantFrom(f);
+  const id = Number(str(f, "id"));
+  const v = str(f, "valeur") === "utile" ? "utile" : "hors_sujet";
+  if (!Number.isInteger(id)) redirect(retourHistorique(f, t.slug));
+  const rows = (await sql()`SELECT titre, url, theme FROM historique WHERE id = ${id} AND tenant_id = ${t.id}`) as { titre: string; url: string | null; theme: string | null }[];
+  if (rows.length) {
+    const lienId = `console-${id}`;
+    await sql()`INSERT INTO avis_liens (id, tenant_id, email, titre, url, theme, mode)
+      VALUES (${lienId}, ${t.id}, 'console', ${rows[0].titre}, ${rows[0].url}, ${rows[0].theme}, 'reel')
+      ON CONFLICT (id) DO UPDATE SET created_at = now()`;
+    const actuel = (await sql()`SELECT valeur FROM avis WHERE lien_id = ${lienId}`) as { valeur: string }[];
+    if (actuel[0]?.valeur === v) await sql()`DELETE FROM avis WHERE lien_id = ${lienId}`;
+    else await sql()`INSERT INTO avis (lien_id, tenant_id, valeur) VALUES (${lienId}, ${t.id}, ${v})
+      ON CONFLICT (lien_id) DO UPDATE SET valeur = EXCLUDED.valeur, updated_at = now()`;
+  }
+  revalidatePath(`/admin/${t.slug}/historique`);
+  revalidatePath(`/admin/${t.slug}/retours`);
+  redirect(retourHistorique(f, t.slug));
+}
