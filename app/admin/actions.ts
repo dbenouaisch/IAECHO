@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { checkPassword, clearSession, requireAdmin, requireSuper, requireTenantAccess, revokeAll, setSession } from "@/lib/auth";
 import { type Cfg, configParDefaut, discardDraft, publishDraft, restoreVersion, saveWorking, tenantBySlug, working } from "@/lib/config";
-import { hashPassword, randomPassword, randomToken, sha256 } from "@/lib/crypto";
+import { chiffrer, hashPassword, randomPassword, randomToken, sha256 } from "@/lib/crypto";
+import { envoyerMaintenant, URL_ROUTINE } from "@/lib/routine";
 import { ensureSchema, sql } from "@/lib/db";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -300,4 +301,33 @@ export async function noterArticle(f: FormData) {
   revalidatePath(`/admin/${t.slug}/historique`);
   revalidatePath(`/admin/${t.slug}/retours`);
   redirect(retourHistorique(f, t.slug));
+}
+
+/* ——— Envoi immédiat (déclenchement de la tâche Claude du client) ——— */
+
+export async function configurerEnvoiImmediat(f: FormData) {
+  await requireSuper();
+  const slug = str(f, "slug");
+  const url = str(f, "routine_url");
+  const token = str(f, "routine_token");
+  if (!URL_ROUTINE.test(url) || !/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(token)) redirect(`/admin/clients?erreur=routine`);
+  await sql()`UPDATE tenants SET routine_url = ${url}, routine_token_enc = ${chiffrer(token)}, routine_hint = ${token.slice(-4)} WHERE slug = ${slug}`;
+  revalidatePath("/admin/clients");
+  redirect("/admin/clients?ok=routine");
+}
+
+export async function retirerEnvoiImmediat(f: FormData) {
+  await requireSuper();
+  await sql()`UPDATE tenants SET routine_url = NULL, routine_token_enc = NULL, routine_hint = NULL WHERE slug = ${str(f, "slug")}`;
+  revalidatePath("/admin/clients");
+  redirect("/admin/clients");
+}
+
+export async function envoyerEdition(f: FormData) {
+  const t = await tenantFrom(f);
+  const s = await requireTenantAccess(t.slug);
+  if (str(f, "confirme") !== "on") redirect(`/admin/${t.slug}?envoi=confirmer`);
+  const r = await envoyerMaintenant(t.id, s.role === "super" ? "l'administrateur" : "l'administrateur du client");
+  const q = new URLSearchParams(r.ok ? { envoi: "ok", ...(r.session_url ? { suivi: r.session_url } : {}) } : { envoi: "ko", msg: r.erreur });
+  redirect(`/admin/${t.slug}?${q.toString()}`);
 }

@@ -4,20 +4,20 @@ import { requireSuper } from "@/lib/auth";
 import { ensureSchema, sql } from "@/lib/db";
 import { tokenEnvName } from "@/lib/tenants";
 import MobileNav from "../MobileNav";
-import { accesClient, basculerClient, creerClient, logout, oublierSecret, renouvelerJeton, retirerAccesClient, revoquerJeton } from "../actions";
+import { accesClient, basculerClient, configurerEnvoiImmediat, creerClient, logout, oublierSecret, renouvelerJeton, retirerAccesClient, retirerEnvoiImmediat, revoquerJeton } from "../actions";
 
 export const dynamic = "force-dynamic";
 
-type Ligne = { id: number; slug: string; nom: string; actif: boolean; token_hint: string | null; token_cree_le: string | null; acces: boolean; created_at: string; version: number | null };
+type Ligne = { id: number; slug: string; nom: string; actif: boolean; token_hint: string | null; token_cree_le: string | null; acces: boolean; created_at: string; version: number | null; routine_hint: string | null; routine_url: string | null };
 
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }) : "—");
 const ERREURS: Record<string, string> = { nom: "Indiquez un nom de client.", existe: "Un client avec cet identifiant existe déjà." };
 
-export default async function Clients({ searchParams }: { searchParams: Promise<{ erreur?: string }> }) {
+export default async function Clients({ searchParams }: { searchParams: Promise<{ erreur?: string; ok?: string }> }) {
   await requireSuper();
   await ensureSchema();
-  const { erreur } = await searchParams;
-  const clients = (await sql()`SELECT t.id, t.slug, t.nom, t.actif, t.token_hint, t.token_cree_le, (t.admin_hash IS NOT NULL) AS acces, t.created_at,
+  const { erreur, ok } = await searchParams;
+  const clients = (await sql()`SELECT t.id, t.slug, t.nom, t.actif, t.token_hint, t.token_cree_le, (t.admin_hash IS NOT NULL) AS acces, t.created_at, t.routine_hint, t.routine_url,
       (SELECT MAX(version) FROM configs c WHERE c.tenant_id = t.id AND c.statut = 'publie') AS version
     FROM tenants t ORDER BY t.created_at`) as Ligne[];
   const raw = (await cookies()).get("echo_secret")?.value;
@@ -48,8 +48,10 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
           )}
 
           <h1>Clients</h1>
+          {erreur === "routine" && <section className="banner ko">Envoi immédiat non enregistré : l&apos;adresse doit être celle du déclencheur API de la tâche Claude (https://api.anthropic.com/v1/claude_code/routines/…/fire) et la clé doit commencer par sk-ant-.</section>}
+          {ok === "routine" && <section className="banner ok">Envoi immédiat configuré : le bouton « Envoyer maintenant » est disponible sur le tableau de bord du client.</section>}
           <section className="card"><div className="scroll"><table className="cards">
-            <thead><tr><th>Client</th><th>Statut</th><th>Configuration</th><th>Jeton du connecteur</th><th>Accès console du client</th><th></th></tr></thead>
+            <thead><tr><th>Client</th><th>Statut</th><th>Configuration</th><th>Jeton du connecteur</th><th>Accès console du client</th><th>Envoi immédiat</th><th></th></tr></thead>
             <tbody>{clients.map((c) => (
               <tr key={c.id}>
                 <td data-label="Client" data-titre=""><Link href={`/admin/${c.slug}`}><strong>{c.nom}</strong></Link><div className="muted">{c.slug} · créé le {fmt(c.created_at)}</div></td>
@@ -68,6 +70,21 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
                     <form action={accesClient}><input type="hidden" name="slug" value={c.slug} /><button className="btn s" type="submit">{c.acces ? "Nouveau mot de passe" : "Créer un accès"}</button></form>
                     {c.acces && <form action={retirerAccesClient}><input type="hidden" name="slug" value={c.slug} /><button className="btn s d" type="submit">Retirer</button></form>}
                   </div>
+                </td>
+                <td data-label="Envoi immédiat" data-wide="">
+                  {c.routine_hint ? <><span className="tag ok">Configuré</span> <span className="muted">clé …{c.routine_hint}</span></> : <span className="muted">Non configuré</span>}
+                  <details style={{ marginTop: 6 }}>
+                    <summary className="muted" style={{ cursor: "pointer" }}>{c.routine_hint ? "Changer la clé" : "Configurer"}</summary>
+                    <form action={configurerEnvoiImmediat} style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8, minWidth: 240 }}>
+                      <input type="hidden" name="slug" value={c.slug} />
+                      <label htmlFor={`ru-${c.slug}`}>Adresse (URL) du déclencheur API</label>
+                      <input id={`ru-${c.slug}`} name="routine_url" type="url" required placeholder="https://api.anthropic.com/v1/claude_code/routines/…/fire" defaultValue={c.routine_url ?? ""} />
+                      <label htmlFor={`rt-${c.slug}`}>Clé (sk-ant-…)</label>
+                      <input id={`rt-${c.slug}`} name="routine_token" type="password" required autoComplete="off" />
+                      <button className="btn s p" type="submit">Enregistrer</button>
+                    </form>
+                    {c.routine_hint && <form action={retirerEnvoiImmediat} style={{ marginTop: 6 }}><input type="hidden" name="slug" value={c.slug} /><button className="btn s d" type="submit">Retirer</button></form>}
+                  </details>
                 </td>
                 <td data-label="" data-actions=""><form action={basculerClient}><input type="hidden" name="slug" value={c.slug} /><button className={`btn s ${c.actif ? "d" : ""}`} type="submit">{c.actif ? "Suspendre" : "Réactiver"}</button></form></td>
               </tr>

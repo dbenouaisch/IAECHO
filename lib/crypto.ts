@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
@@ -33,4 +33,25 @@ export function hashPassword(pw: string) {
 
 export function verifyPassword(pw: string, salt: string, hash: string) {
   return same(scryptSync(pw, salt, 32).toString("hex"), hash);
+}
+
+/** Chiffrement AES-256-GCM des secrets stockés en base (clé dérivée des secrets du serveur). */
+function encKey() {
+  return createHash("sha256").update(`echo-enc:${process.env.ECHO_ADMIN_PASSWORD || ""}:${process.env.DATABASE_URL || process.env.POSTGRES_URL || ""}`).digest();
+}
+export function chiffrer(clair: string): string {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", encKey(), iv);
+  const data = Buffer.concat([c.update(clair, "utf8"), c.final()]);
+  return [iv, c.getAuthTag(), data].map((b) => b.toString("base64url")).join(".");
+}
+export function dechiffrer(enc: string): string | null {
+  try {
+    const [iv, tag, data] = enc.split(".").map((x) => Buffer.from(x, "base64url"));
+    const d = createDecipheriv("aes-256-gcm", encKey(), iv);
+    d.setAuthTag(tag);
+    return Buffer.concat([d.update(data), d.final()]).toString("utf8");
+  } catch {
+    return null;
+  }
 }

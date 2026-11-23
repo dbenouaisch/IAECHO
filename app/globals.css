@@ -49,6 +49,8 @@ td{padding:11px 10px;border-bottom:1px solid #EEF0F4;vertical-align:top;font-siz
 .vote-btn{white-space:nowrap}
 .vote-btn.on-ok{background:#E5F4EC;border-color:#9FD3B4;color:var(--ok);font-weight:700}
 .vote-btn.on-ko{background:#FCE8E6;border-color:#EDB0AA;color:var(--ko);font-weight:700}
+.card.send{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px;border-color:#F5C9A8;background:#FFFAF6}
+.card.send .btn{flex:0 0 auto}
 details.danger{border-color:#F2C2BE}
 details.danger summary{cursor:pointer;color:var(--ko);list-style-position:inside}
 details.danger[open] summary{margin-bottom:8px}
@@ -185,6 +187,7 @@ details summary{cursor:pointer;color:var(--accent);font-size:13px}
   table.cards td[data-actions]{order:99;grid-column:1/-1;flex-direction:row;padding-top:12px;border-top:1px solid #EEF0F4}
   table.cards td[data-actions]>*{flex:1}
   table.cards td[data-actions] .btn{width:100%}
+  .card.send .btn{flex:1 1 100%}
   .vote{width:100%}
   .vote form{flex:1}
   .vote .btn{width:100%}
