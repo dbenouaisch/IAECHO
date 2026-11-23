@@ -4,6 +4,8 @@ import { requireSuper } from "@/lib/auth";
 import { ensureSchema, sql } from "@/lib/db";
 import { tokenEnvName } from "@/lib/tenants";
 import MobileNav from "../MobileNav";
+import Pitch from "../Pitch";
+import { pitchGenerique } from "@/lib/pitch";
 import { accesClient, basculerClient, configurerEnvoiImmediat, creerClient, logout, oublierSecret, renouvelerJeton, retirerAccesClient, retirerEnvoiImmediat, revoquerJeton } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -63,6 +65,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
 
           <h1>Clients</h1>
           <p className="muted" style={{ margin: 0 }}>Vue d&apos;ensemble de tous les agents de veille. Cliquez sur un client pour entrer dans sa console ; le tableau ci-dessous gère les accès et les jetons.</p>
+          <Pitch titre="Echo en cinq points" sous="Ce que chaque client obtient, quel que soit son métier" points={pitchGenerique()} />
           <div className="grid clients">
             {clients.map((c) => {
               const [niv, lib] = sante(c);

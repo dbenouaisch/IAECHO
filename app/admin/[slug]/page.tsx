@@ -6,6 +6,8 @@ import { pilotage } from "@/lib/stats";
 import { listeActions, prochainesEcheances, valeur } from "@/lib/decision";
 import { envoyerEdition } from "../actions";
 import { Anneau, BarresJour, BarresTheme, COULEURS } from "../Graphiques";
+import Pitch from "../Pitch";
+import { pitchClient } from "@/lib/pitch";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +24,7 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
     sql()`SELECT routine_hint, envoi_manuel_le FROM tenants WHERE id = ${t.id}`.then((r) => (r as { routine_hint: string | null; envoi_manuel_le: string | null }[])[0]),
   ]);
   const c = p?.data ?? {};
+  const pitch = await pitchClient(t.id, c);
   const dests = (c.destinataires ?? []).filter((x: { actif: boolean }) => x.actif !== false);
   const nomDest = (email: string) => dests.find((d: { email: string }) => String(d.email).toLowerCase() === email.toLowerCase())?.nom ?? email;
   const suivi = sp.suivi && /^https:\/\/claude\.ai\//.test(sp.suivi) ? sp.suivi : null;
@@ -67,6 +70,9 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
           <div className="muted">{st.editions30.vide} sans nouveauté · {st.editions30.echec} en échec</div>
         </div>
       </div>
+
+      {/* Bloc 1 bis : Echo en cinq points, chiffré pour ce client */}
+      <Pitch titre={`Ce qu'Echo apporte à ${t.nom}`} sous="Chiffres réels : configuration publiée et 30 derniers jours" points={pitch} />
 
       {/* Bloc 2 : vérifications */}
       <section className={`card ${problemes.some((v) => v.niveau === "ko") ? "verif-ko" : problemes.length ? "verif-warn" : "verif-ok"}`}>
