@@ -4,6 +4,7 @@ import { sql } from "./db";
 import type { Tenant } from "./tenants";
 import { creerLiens, recents, statsParTheme } from "./avis";
 import { lireFlux, lirePages } from "./flux";
+import { rendreMail } from "./mail";
 
 type McpServer = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
 
@@ -258,5 +259,70 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       inputSchema: z.object({ urls: z.array(z.string().url()).min(1).max(15) }),
     },
     async ({ urls }) => text(await lirePages([...new Set(urls)])),
+  );
+
+  server.registerTool(
+    "echo_composer_mail",
+    {
+      title: "Composer le mail d'un destinataire",
+      description:
+        "Met en page le bulletin d'un destinataire avec le gabarit Echo (charte du client, en-tête, vue d'ensemble, essentiel numéroté, sommaire, cartes d'articles avec codes d'impact, boutons Utile / Hors sujet, semaine en bref, pied). Crée aussi les liens de retour. Renvoie objet, html et texte : les passer TELS QUELS à Gmail send_message (subject, htmlBody, body). Un appel par destinataire.",
+      inputSchema: z.object({
+        mode: z.enum(["test", "reel"]),
+        destinataire_email: z.string().email(),
+        prenom: z.string().optional(),
+        essentiel: z.array(z.object({ sujet: z.string().optional(), texte: z.string() })).max(8).default([]),
+        articles: z.array(z.object({
+          theme: z.string().describe("Nom du thème (tel que dans la configuration)"),
+          titre: z.string(),
+          url: z.string().optional(),
+          source: z.string().optional(),
+          date: z.string().optional().describe("Date lisible, ex. « 20 novembre »"),
+          score: z.number().int().min(1).max(5).optional(),
+          impact_type: z.enum(["opportunite", "info", "risque"]).optional(),
+          impact_niveau: z.enum(["fort", "moyen", "faible"]).optional(),
+          resume: z.string().optional().describe("2 à 3 phrases"),
+          pour_entreprise: z.string().optional().describe("Ce que ça change pour l'entreprise (1 phrase)"),
+          action: z.string().optional().describe("Action suggérée courte"),
+        })).max(40).default([]),
+        recap: z.object({ tendances: z.array(z.string()).optional(), echeances: z.array(z.string()).optional() }).optional(),
+        rien_de_nouveau: z.string().optional().describe("Texte affiché si aucun article (mail « rien de nouveau »)"),
+        chiffres_test: z.string().optional().describe("Mode test : collectés, retenus, écartés par raison"),
+      }),
+    },
+    async (inp) => {
+      const rows = (await sql()`SELECT data FROM configs WHERE tenant_id = ${tenant.id} AND statut = 'publie' ORDER BY version DESC LIMIT 1`) as { data: Record<string, any> }[];
+      if (!rows.length) return text({ erreur: "Aucune configuration publiée pour ce client." });
+      const cfg = rows[0].data;
+      const email = inp.destinataire_email.trim().toLowerCase();
+      if (inp.mode === "reel") {
+        const ok = (cfg.destinataires ?? []).some((d: any) => d.actif !== false && String(d.email || "").trim().toLowerCase() === email);
+        if (!ok) return text({ erreur: `En mode réel, ${email} doit être un destinataire actif de la configuration publiée.` });
+      }
+      const prio: Record<string, number> = { haute: 0, normale: 1, basse: 2 };
+      const ordreThemes = [...(cfg.themes ?? [])]
+        .map((t: any, i: number) => ({ nom: String(t.nom), r: (prio[String(t.priorite)] ?? 1) * 1000 + i }))
+        .sort((a, b) => a.r - b.r).map((t) => t.nom);
+      const liens = inp.articles.length ? await creerLiens(tenant.id, inp.mode, email, inp.articles.map((a) => ({ titre: a.titre, url: a.url, theme: a.theme }))) : [];
+      const now = new Date();
+      const dateLongue = now.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", year: "numeric" });
+      const dateObjet = now.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" });
+      const r = rendreMail({
+        entreprise: String(cfg.entreprise?.nom || tenant.nom),
+        identite: cfg.identite ?? {},
+        ordreThemes,
+        mode: inp.mode,
+        prenom: inp.prenom,
+        dateLongue,
+        dateObjet,
+        essentiel: inp.essentiel,
+        recap: inp.recap ?? null,
+        articles: inp.articles.map((a, i) => ({ ...a, lien_utile: liens[i]?.utile, lien_hors_sujet: liens[i]?.hors_sujet })),
+        rien_de_nouveau: inp.rien_de_nouveau ?? null,
+        chiffres_test: inp.mode === "test" ? inp.chiffres_test ?? null : null,
+        contact: cfg.alertes?.email ?? null,
+      });
+      return text({ a: email, objet: r.objet, html: r.html, texte: r.texte, consigne: "Envoyer avec Gmail send_message : to = a, subject = objet, htmlBody = html, body = texte, sans rien modifier." });
+    },
   );
 }

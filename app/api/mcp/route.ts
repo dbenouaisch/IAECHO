@@ -25,6 +25,7 @@ async function handle(req: Request): Promise<Response> {
       `Serveur de données de l'agent de veille Echo pour ${tenant.nom}. ` +
       "Au début d'une édition : echo_lire_configuration puis echo_lire_historique. " +
       "Collecte : lire les flux RSS avec echo_lire_flux (pas WebFetch) ; dater ou résumer un résultat de recherche web avec echo_lire_pages. " +
+      "Mise en page : un appel à echo_composer_mail par destinataire, puis envoyer objet, html et texte tels quels avec Gmail. " +
       "Après l'envoi : echo_archiver_envoi (mode réel uniquement) puis echo_journaliser_execution, même en cas d'échec.",
   });
   return handler(req);
