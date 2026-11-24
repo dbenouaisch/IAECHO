@@ -1,4 +1,5 @@
 import { sql } from "./db";
+import { controles } from "./references";
 import { published } from "./config";
 import { tokenEnvName } from "./tenants";
 
@@ -114,6 +115,8 @@ export async function pilotage(tenantId: number, slug: string): Promise<Pilotage
   verifs.push(themesActifs ? { ok: true, niveau: "ok", libelle: `${themesActifs} thèmes actifs` } : { ok: false, niveau: "ko", libelle: "Aucun thème actif", lien: `${base}/themes` });
   if (flux) verifs.push(illisibles.length ? { ok: false, niveau: "warn", libelle: `${illisibles.length} flux illisible${illisibles.length > 1 ? "s" : ""} au dernier passage`, detail: illisibles.join(", "), lien: `${base}/themes` } : { ok: true, niveau: "ok", libelle: `${flux.total} flux RSS lisibles au dernier passage` });
   verifs.push(cfg.consignes?.contexte_entreprise && cfg.consignes?.criteres_pertinence ? { ok: true, niveau: "ok", libelle: "Contexte et critères de pertinence renseignés" } : { ok: false, niveau: "warn", libelle: "Consignes incomplètes", detail: "Le contexte de l'entreprise et les critères de pertinence font la qualité de la veille.", lien: `${base}/consignes` });
+  for (const c of controles(cfg)) verifs.push({ ok: false, niveau: "warn", libelle: c.libelle, detail: c.detail, lien: `${base}/${c.lien}` });
+  if (!controles(cfg).length && (cfg.entreprise?.concurrents ?? []).length) verifs.push({ ok: true, niveau: "ok", libelle: "Thèmes et consignes alignés sur le dossier d'entreprise" });
   verifs.push(cfg.alertes?.email ? { ok: true, niveau: "ok", libelle: "Adresse d'alerte renseignée" } : { ok: false, niveau: "warn", libelle: "Pas d'adresse d'alerte", detail: "Vous ne serez pas prévenu en cas d'échec.", lien: `${base}/reglages` });
   verifs.push(t0.token_hash || process.env[tokenEnvName(slug)] ? { ok: true, niveau: "ok", libelle: "Connecteur Claude relié" } : { ok: false, niveau: "ko", libelle: "Aucun jeton de connecteur", detail: "Claude ne peut pas lire la configuration." });
   if (derExec?.statut === "echec") verifs.push({ ok: false, niveau: "ko", libelle: "Dernière exécution en échec", detail: derExec.erreur ?? derExec.resume ?? undefined, lien: `${base}/editions` });

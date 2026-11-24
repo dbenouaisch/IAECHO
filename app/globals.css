@@ -468,3 +468,11 @@ details summary{cursor:pointer;color:var(--accent);font-size:13px}
   .pitch-chiffre{flex-direction:row;align-items:baseline;gap:8px;font-size:24px;margin:0}
   .pitch-titre{margin:0}
 }
+
+.chips .auto{background:#EEF2FB;color:var(--band);border:1px dashed #B9C3DD;font-weight:600}
+.renvois-dl{display:flex;flex-direction:column;gap:8px;margin:0}
+.renvois-dl>div{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;align-items:baseline}
+.renvois-dl dt code{background:#EEF2FB;color:var(--band);border-radius:6px;padding:2px 7px;font-size:13px;font-weight:700}
+.renvois-dl dd{margin:0;font-size:13.5px;line-height:1.5}
+@media (max-width:860px){.renvois-dl>div{grid-template-columns:1fr;gap:2px}}
+.banner.warn{background:#FFF6EC;border-color:#F5D2A8;color:var(--warn)}

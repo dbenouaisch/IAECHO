@@ -52,9 +52,10 @@ export async function saveEntreprise(f: FormData) {
   const table = (k: string): Record<string, string>[] => { try { const v = JSON.parse(str(f, k) || "[]"); return Array.isArray(v) ? v.map((r) => Object.fromEntries(Object.entries(r).map(([a, b]) => [a, String(b ?? "").trim().slice(0, 300)]))) : []; } catch { return []; } };
   await mutate(f, "Dossier d'entreprise modifié", (c) => {
     const implantations = table("implantations").map((x) => ({ nom: x.nom ?? "", adresse: x.adresse ?? "", cp: x.cp ?? "", ville: x.ville || x.nom || "" })).filter((x) => x.nom);
-    const concurrents = table("concurrents").map((x) => ({ nom: x.nom ?? "", note: x.note ?? "" })).filter((x) => x.nom);
+    const concurrents = table("concurrents").map((x) => ({ nom: x.nom ?? "", recherche: x.recherche ?? "", note: x.note ?? "" })).filter((x) => x.nom);
+    const partenaires = table("partenaires").map((x) => ({ nom: x.nom ?? "", type: x.type ?? "" })).filter((x) => x.nom);
     const calendrier = table("calendrier").map((x) => ({ date: x.date ?? "", libelle: x.libelle ?? "" })).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.date) && x.libelle).sort((a, b) => a.date.localeCompare(b.date));
-    c.entreprise = { ...c.entreprise, implantations, concurrents, chiffres_cles: str(f, "chiffres_cles"), projets: str(f, "projets"), calendrier, fournisseurs: str(f, "fournisseurs") };
+    c.entreprise = { ...c.entreprise, implantations, concurrents, partenaires, chiffres_cles: str(f, "chiffres_cles"), projets: str(f, "projets"), calendrier, fournisseurs: str(f, "fournisseurs") };
   }, `/admin/${str(f, "slug")}/entreprise`);
 }
 
@@ -99,7 +100,7 @@ export async function saveTheme(f: FormData) {
   await mutate(f, `Thème « ${str(f, "nom")} » enregistré`, (c) => {
     const t = { id, nom: str(f, "nom"), actif: bool(f, "actif"), priorite: str(f, "priorite") || "normale",
       mots_cles: list(str(f, "mots_cles")), precision: list(str(f, "precision")), exclure: list(str(f, "exclure")),
-      sources_rss: lines(str(f, "sources_rss")) };
+      sources_rss: lines(str(f, "sources_rss")), auto: ["concurrents", "fournisseurs", "partenaires"].includes(str(f, "auto")) ? str(f, "auto") : "" };
     c.themes = c.themes ?? [];
     const i = c.themes.findIndex((x: Cfg) => x.id === id);
     if (i >= 0) c.themes[i] = { ...c.themes[i], ...t };

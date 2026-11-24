@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { tenantBySlug, working } from "@/lib/config";
+import { controles, resoudreTexte } from "@/lib/references";
 import { saveConsignes } from "../../actions";
 
 export const dynamic = "force-dynamic";
@@ -61,6 +63,7 @@ export default async function Consignes({ params }: { params: Promise<{ slug: st
   const c: Record<string, string> = v?.data?.consignes ?? {};
   // Consignes essentielles d'abord, même vides, puis les autres dans l'ordre existant.
   const cles = [...Object.keys(FICHES).filter((k) => FICHES[k].essentielle || k in c), ...Object.keys(c).filter((k) => !(k in FICHES))];
+  const ecarts = controles(v?.data ?? {}).filter((e) => e.lien !== "themes");
   const manquantes = cles.filter((k) => FICHES[k]?.essentielle && !c[k]?.trim());
 
   return (
@@ -68,6 +71,15 @@ export default async function Consignes({ params }: { params: Promise<{ slug: st
       <input type="hidden" name="slug" value={slug} />
       <div className="row between"><h1>Consignes à Claude</h1><button className="btn p" type="submit">Enregistrer dans le brouillon</button></div>
       <p className="muted" style={{ margin: 0 }}>Les consignes sont le « briefing » que Claude relit à chaque édition. Elles font la différence entre une revue de presse et une veille utile à votre métier. Chaque fiche explique quand la consigne sert et ce qu&apos;elle change dans le mail. Videz un champ pour supprimer la consigne.</p>
+      <section className="card renvois">
+        <h2 style={{ margin: 0 }}>Renvois au dossier d&apos;entreprise</h2>
+        <p className="muted" style={{ margin: "4px 0 10px" }}>Ne recopiez pas vos listes dans les consignes : écrivez le renvoi, Echo le remplace par la liste à jour à chaque édition. Modifiez la liste une seule fois, dans le <Link href={`/admin/${slug}/entreprise`}>dossier d&apos;entreprise</Link>.</p>
+        <dl className="renvois-dl">{(["concurrents", "fournisseurs", "partenaires", "implantations"] as const).map((k) => {
+          const val = resoudreTexte(`{${k}}`, v?.data ?? {});
+          return <div key={k}><dt><code>{`{${k}}`}</code></dt><dd className={val.startsWith("(non") ? "muted" : ""}>{val.length > 220 ? `${val.slice(0, 220)}…` : val}</dd></div>;
+        })}</dl>
+        {ecarts.length > 0 && <div className="banner warn" style={{ marginTop: 10 }}><strong>À corriger :</strong><ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>{ecarts.map((e, i) => <li key={i}>{e.libelle}. {e.detail}</li>)}</ul></div>}
+      </section>
       {manquantes.length > 0 && <section className="banner ko">Consigne{manquantes.length > 1 ? "s" : ""} essentielle{manquantes.length > 1 ? "s" : ""} manquante{manquantes.length > 1 ? "s" : ""} : {manquantes.map((k) => FICHES[k].titre).join(", ")}. Sans elles, Echo analyse sans connaître votre entreprise.</section>}
 
       {cles.map((k) => {

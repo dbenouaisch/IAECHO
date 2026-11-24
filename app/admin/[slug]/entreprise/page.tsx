@@ -38,8 +38,9 @@ export default async function Entreprise({ params }: { params: Promise<{ slug: s
           <section className="card sec">
             <header className="sec-h"><span className="sec-ico" aria-hidden="true">⚔️</span><div><h2>Concurrents</h2><p className="muted">Claude qualifie tout mouvement de ces acteurs en risque ou opportunité, et les compare à vous.</p></div></header>
             <TableauEditable name="concurrents" libelleLigne="concurrent"
-              colonnes={[{ cle: "nom", libelle: "Nom", requis: true, largeur: "30%", placeholder: "Concurrent A" }, { cle: "note", libelle: "Ce qu'il faut savoir", placeholder: "Leader national, en rachat ; dense dans le 92" }]}
-              initial={((e.concurrents ?? []) as { nom: string; note?: string }[]).map((x) => ({ nom: x.nom ?? "", note: x.note ?? "" }))} />
+              colonnes={[{ cle: "nom", libelle: "Nom", requis: true, largeur: "26%", placeholder: "Concurrent A" }, { cle: "recherche", libelle: "Terme de recherche", largeur: "24%", placeholder: "Si le nom seul est ambigu" }, { cle: "note", libelle: "Ce qu'il faut savoir", placeholder: "Leader national, en rachat ; dense dans le 92" }]}
+              initial={((e.concurrents ?? []) as { nom: string; note?: string; recherche?: string }[]).map((x) => ({ nom: x.nom ?? "", recherche: x.recherche ?? "", note: x.note ?? "" }))} />
+            <p className="hint" style={{ margin: "8px 0 0" }}>Cette liste est la référence : un thème peut s&apos;y relier (Thèmes › « Compléter automatiquement ») et les consignes y renvoient avec <code>{"{concurrents}"}</code>. « Terme de recherche » sert quand le nom seul ramène autre chose (par exemple un nom commun).</p>
           </section>
 
           <section className="card sec">
@@ -53,8 +54,15 @@ export default async function Entreprise({ params }: { params: Promise<{ slug: s
           </section>
 
           <section className="card sec">
-            <header className="sec-h"><span className="sec-ico" aria-hidden="true">🤝</span><div><h2>Fournisseurs et partenaires</h2><p className="muted">Fabricants, centrales, assureurs, réseaux de soins. Un mouvement chez eux vous concerne directement.</p></div></header>
-            <textarea name="fournisseurs" style={{ minHeight: 80 }} defaultValue={T("fournisseurs", e.fournisseurs)} placeholder={"Exemple : vos trois principaux fabricants ou fournisseurs ; les réseaux, assureurs ou plateformes dont vous dépendez."} />
+            <header className="sec-h"><span className="sec-ico" aria-hidden="true">🏭</span><div><h2>Fournisseurs et marques</h2><p className="muted">Un nom par ligne. Un mouvement chez eux vous concerne directement. Renvoi dans les consignes : <code>{"{fournisseurs}"}</code>.</p></div></header>
+            <textarea name="fournisseurs" style={{ minHeight: 80 }} defaultValue={T("fournisseurs", e.fournisseurs)} placeholder={"Fournisseur A\nFournisseur B\nMarque C"} />
+          </section>
+
+          <section className="card sec">
+            <header className="sec-h"><span className="sec-ico" aria-hidden="true">🤝</span><div><h2>Partenaires</h2><p className="muted">Assureurs, réseaux, financeurs, plateformes dont vous dépendez. Renvoi dans les consignes : <code>{"{partenaires}"}</code>.</p></div></header>
+            <TableauEditable name="partenaires" libelleLigne="partenaire"
+              colonnes={[{ cle: "nom", libelle: "Nom", requis: true, largeur: "45%", placeholder: "Partenaire A" }, { cle: "type", libelle: "Type", placeholder: "Assureur, réseau, financement…" }]}
+              initial={((e.partenaires ?? []) as { nom: string; type?: string }[]).map((x) => ({ nom: x.nom ?? "", type: x.type ?? "" }))} />
           </section>
 
           <section className="card sec">

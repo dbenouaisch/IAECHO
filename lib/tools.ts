@@ -4,6 +4,7 @@ import { sql } from "./db";
 import type { Tenant } from "./tenants";
 import { creerLiens, recents, statsParTheme, preferences } from "./avis";
 import { saveWorking, working } from "./config";
+import { resoudre } from "./references";
 import { lireFlux, lirePages } from "./flux";
 import { rendreMail } from "./mail";
 import { cibleEnCours, effacerCible, fichesEnCours } from "./routine";
@@ -59,6 +60,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
           GROUP BY d`) as { email: string; n: number }[];
         recuAujourdhui = Object.fromEntries(cible.map((e) => [e, rows2.find((r) => r.email.toLowerCase() === e)?.n ?? 0]));
       }
+      const donnees = resoudre(rows[0].data as Record<string, unknown>) as Record<string, unknown>;
       const sansRien = recuAujourdhui ? Object.entries(recuAujourdhui).filter(([, n]) => !n).map(([e]) => e) : [];
       return text({
         client: tenant.nom, slug: tenant.slug, version: rows[0].version, publiee_le: rows[0].created_at, maintenant_paris: maintenant,
@@ -70,10 +72,11 @@ export function registerTools(server: McpServer, tenant: Tenant) {
           consigne: "Envoi immédiat demandé depuis la console : n'envoyer qu'à ces destinataires (la liste des destinataires ci-dessous est déjà limitée à eux). La déduplication se fait PAR DESTINATAIRE : un article déjà envoyé aujourd'hui à d'autres lecteurs mais pas à l'un d'eux est nouveau pour lui."
             + (sansRien.length ? ` ${sansRien.join(", ")} n'a encore rien reçu aujourd'hui : lui envoyer l'édition du jour complète (articles du jour déjà parus dans l'historique, destinés à d'autres, plus les nouveautés), jamais « rien à envoyer » pour ce motif.` : ""),
         } } : {}),
-        configuration: fiches ? { ...(rows[0].data as Record<string, unknown>), destinataires: fiches.map((f) => {
-          const pub = (((rows[0].data as Record<string, unknown>).destinataires as Record<string, unknown>[]) ?? []).find((d) => String(d.email || "").trim().toLowerCase() === f.email);
+        references: "Les consignes et les thèmes sont déjà complétés à partir du dossier d'entreprise (concurrents, fournisseurs, partenaires, implantations) : utiliser les mots-clés et les textes tels quels.",
+        configuration: fiches ? { ...donnees, destinataires: fiches.map((f) => {
+          const pub = ((donnees.destinataires as Record<string, unknown>[]) ?? []).find((d) => String(d.email || "").trim().toLowerCase() === f.email);
           return { ...(pub ?? {}), ...f, actif: true };
-        }) } : rows[0].data,
+        }) } : donnees,
       });
     },
   );

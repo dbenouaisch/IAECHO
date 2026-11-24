@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { type Cfg, tenantBySlug, working } from "@/lib/config";
+import { AUTO, motsAuto } from "@/lib/references";
 import { statsThemes } from "@/lib/stats";
 import { deleteTheme, saveTheme, toggleTheme } from "../../actions";
 
@@ -17,7 +18,7 @@ export default async function Themes({ params, searchParams }: { params: Promise
   const compteMots = new Map<string, string[]>();
   for (const th of themes) for (const m of (th.mots_cles ?? []) as string[]) { const k = m.trim().toLowerCase(); compteMots.set(k, [...(compteMots.get(k) ?? []), th.nom]); }
   const partages = [...compteMots.entries()].filter(([, l]) => new Set(l).size > 1);
-  const sansCollecte = themes.filter((x) => x.actif !== false && !(x.sources_rss?.length) && !(x.mots_cles?.length));
+  const sansCollecte = themes.filter((x) => x.actif !== false && !(x.sources_rss?.length) && !(x.mots_cles?.length) && !x.auto);
   const edit: Cfg | null = id === "nouveau" ? { id: "", nom: "", actif: true, priorite: "normale", mots_cles: [], precision: [], exclure: [], sources_rss: [] } : themes.find((x) => x.id === id) ?? null;
   const base = `/admin/${slug}/themes`;
   return (
@@ -44,6 +45,8 @@ export default async function Themes({ params, searchParams }: { params: Promise
             <div><label htmlFor="priorite">Priorité</label><select id="priorite" name="priorite" defaultValue={edit.priorite}><option value="haute">Haute</option><option value="normale">Normale</option></select><div className="hint">Haute : traité en premier dans le mail et dans le budget de recherche web.</div></div>
           </div>
           <label className="check"><input type="checkbox" name="actif" defaultChecked={edit.actif !== false} /> Thème actif</label>
+          <div><label htmlFor="auto">Compléter automatiquement avec</label><select id="auto" name="auto" defaultValue={edit.auto ?? ""}><option value="">Rien : mots-clés saisis ci-dessous seulement</option>{Object.entries(AUTO).map(([k, lib]) => <option key={k} value={k}>{lib} du dossier d&apos;entreprise</option>)}</select>
+            <div className="hint">{edit.auto && motsAuto(edit, v?.data ?? {}).length ? <>Ajoutés automatiquement ({motsAuto(edit, v?.data ?? {}).length}) : {motsAuto(edit, v?.data ?? {}).join(", ")}. Pour les changer, modifiez le <Link href={`/admin/${slug}/entreprise`}>dossier d&apos;entreprise</Link>.</> : <>La liste se saisit une seule fois, dans le dossier d&apos;entreprise ; le thème la suit sans rien retaper.</>}</div></div>
           <div><label htmlFor="mots_cles">Mots-clés (séparés par des virgules)</label><textarea id="mots_cles" name="mots_cles" defaultValue={(edit.mots_cles ?? []).join(", ")} style={{ minHeight: 70 }} /><div className="hint">Ce qu&apos;Echo cherche sur le web quand il n&apos;y a pas de flux : 3 à 8 mots ou expressions. Exemple : « nom du produit, nom du métier, nom de la réglementation ».</div></div>
           <div><label htmlFor="precision">Précisions (facultatif)</label><textarea id="precision" name="precision" defaultValue={(edit.precision ?? []).join(", ")} style={{ minHeight: 60 }} /><div className="hint">Au moins une doit apparaître dans l&apos;article : resserre le thème. Exemple : « remboursement, 100 % Santé, décret ».</div></div>
           <div><label htmlFor="exclure">Mots à exclure</label><textarea id="exclure" name="exclure" defaultValue={(edit.exclure ?? []).join(", ")} style={{ minHeight: 60 }} /><div className="hint">Un article qui contient l&apos;un de ces mots est écarté. Utile contre les homonymes (« audition » au théâtre) et la publicité.</div></div>
@@ -61,11 +64,11 @@ export default async function Themes({ params, searchParams }: { params: Promise
           <tr key={x.id}>
             <td data-label="Actif" data-switch=""><form action={toggleTheme}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={x.id} /><button className={`switch${x.actif ? " on" : ""}`} type="submit" role="switch" aria-checked={x.actif} aria-label={`${x.nom} : ${x.actif ? "actif, toucher pour désactiver" : "désactivé, toucher pour activer"}`}><span className="knob" /></button></form></td>
             <td data-label="Thème" data-titre=""><strong>{x.nom}</strong></td>
-            <td data-label="Collecte" data-wide="" className="muted">{x.sources_rss?.length ? <>{x.sources_rss.length} flux RSS{(x.sources_rss as string[]).some((u) => st.illisibles.has(u)) && <span className="tag ko" style={{ marginLeft: 6 }}>flux illisible</span>}</> : x.mots_cles?.length ? "Recherche web" : <span className="tag ko">aucune source</span>}</td>
+            <td data-label="Collecte" data-wide="" className="muted">{x.sources_rss?.length ? <>{x.sources_rss.length} flux RSS{(x.sources_rss as string[]).some((u) => st.illisibles.has(u)) && <span className="tag ko" style={{ marginLeft: 6 }}>flux illisible</span>}</> : (x.mots_cles?.length || x.auto) ? "Recherche web" : <span className="tag ko">aucune source</span>}</td>
             <td data-label="Priorité" data-badge=""><span className={`tag ${x.priorite === "haute" ? "warn" : ""}`}>{x.priorite === "haute" ? "Haute" : "Normale"}</span></td>
             <td data-label="30 j">{(() => { const e = st.envoyes.get(x.nom); return e ? <><strong>{e.n}</strong> <span className="muted" style={{ fontSize: 12 }}>dernier {fmtJ(e.dernier)}</span></> : <span className="muted">0</span>; })()}</td>
             <td data-label="Retours">{(() => { const a = st.avis.get(x.nom); if (!a || !(a.u + a.h)) return <span className="muted">—</span>; const tx = Math.round((100 * a.u) / (a.u + a.h)); return <span className={`tag ${tx >= 70 ? "ok" : tx >= 40 ? "warn" : "ko"}`} title={`${a.u} utile(s), ${a.h} hors sujet`}>{tx} % utile</span>; })()}</td>
-            <td data-label="Mots-clés" data-wide="" className="chips">{(x.mots_cles ?? []).slice(0, 6).map((m: string) => <span key={m}>{m}</span>)}{(x.mots_cles ?? []).length > 6 && <span>+{x.mots_cles.length - 6}</span>}</td>
+            <td data-label="Mots-clés" data-wide="" className="chips">{x.auto && <span className="auto">+ {AUTO[x.auto] ?? x.auto} ({motsAuto(x, v?.data ?? {}).length})</span>}{(x.mots_cles ?? []).slice(0, 6).map((m: string) => <span key={m}>{m}</span>)}{(x.mots_cles ?? []).length > 6 && <span>+{x.mots_cles.length - 6}</span>}</td>
             <td data-label="" data-actions=""><Link className="btn s" href={`${base}?id=${x.id}`}>Modifier</Link></td>
           </tr>
         ))}</tbody>
