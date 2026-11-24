@@ -44,6 +44,7 @@ export type DonneesMail = {
   contact?: string | null;
   decisions?: { titre: string; responsable?: string; echeance?: string; enjeu?: string }[];
   dossiers?: { nom: string; etat: string; echeance?: string }[];
+  tendances?: { nom: string; type: string; constat: string; analyse?: string | null; villes?: string | null; articles: { titre: string; url?: string; source?: string }[] }[];
 };
 
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -164,6 +165,17 @@ ${d.essentiel.map((p) => `<div style="${fX}font-size:15px;line-height:22px;color
     ? `<tr><td style="padding:0 0 18px 0;">${tab(`<tr>${cell(B, `border-radius:10px;padding:16px 18px;${fX}font-size:15px;line-height:22px;color:#FFFFFF;`,
         `<div style="${fT}font-size:17px;line-height:22px;font-weight:800;color:${A};padding-bottom:8px;">Décisions à prendre</div>
 ${d.decisions.map((x, i) => `<div style="padding:8px 0;${i ? "border-top:1px solid rgba(255,255,255,.14);" : ""}"><div style="font-weight:700;">${i + 1}. ${esc(x.titre)}</div><div style="font-size:13px;color:#D3D8E2;">${[x.responsable ? `Qui : ${esc(x.responsable)}` : "", x.echeance ? `Quand : ${esc(x.echeance)}` : "", x.enjeu ? `Enjeu : ${esc(x.enjeu)}` : ""].filter(Boolean).join(" · ")}</div></div>`).join("")}`)}</tr>`)}</td></tr>` : "";
+  const tendancesBloc = d.tendances?.length
+    ? `<tr><td style="padding:0 0 18px 0;">${tab(`<tr>${cell("#FFF7EF", `border-radius:10px;border:1px solid #F3D3B8;padding:14px 16px;`,
+        `<div style="${fT}font-size:17px;line-height:22px;font-weight:800;color:${B};padding-bottom:2px;">Tendances émergentes</div>
+<div style="${fX}font-size:12px;line-height:17px;color:#6B7486;padding-bottom:6px;">Ce que plusieurs articles disent ensemble, y compris ceux qui ne vous ont pas été envoyés.</div>
+${d.tendances.map((x, i) => `<div style="padding:10px 0 4px 0;${i ? "border-top:1px solid #F3D3B8;" : ""}">
+<div style="${fX}font-size:15px;line-height:21px;color:${T};"><strong style="color:${B};">${esc(x.nom)}</strong> <span style="font-size:12px;color:${Al};font-weight:700;">· ${esc(x.type)}</span></div>
+<div style="${fX}font-size:13px;line-height:19px;color:#6B7486;">${esc(x.constat)}</div>
+${x.analyse ? `<div style="${fX}font-size:15px;line-height:22px;color:${T};padding-top:4px;">${esc(x.analyse)}</div>` : ""}
+${x.villes ? `<div style="${fX}font-size:13px;line-height:19px;color:${T};padding-top:4px;">Villes où vous êtes présent citées&nbsp;: <strong>${esc(x.villes)}</strong></div>` : ""}
+${x.articles.map((a) => `<div style="${fX}font-size:13px;line-height:19px;padding-top:4px;"><a href="${urlSure(a.url)}" style="color:${B};text-decoration:underline;">${esc(a.titre)}</a>${a.source ? ` <span style="color:#8A93A5;">· ${esc(a.source)}</span>` : ""}</div>`).join("")}</div>`).join("")}`)}</tr>`)}</td></tr>` : "";
+
   const dossiersBloc = d.dossiers?.length
     ? `<tr><td style="padding:0 0 18px 0;">${tab(`<tr>${cell("#F3F4F7", "border-radius:10px;padding:14px 16px;",
         `<div style="${fT}font-size:15px;line-height:20px;font-weight:800;color:${B};padding-bottom:6px;">Dossiers suivis</div>
@@ -212,7 +224,7 @@ ${d.mode === "test" ? `<tr>${cell("#FFF4D6", `color:#7A5300;${fX}font-size:12px;
 <tr><td colspan="2" bgcolor="${B}" style="background-color:${B};padding-top:6px;${fX}font-size:13px;line-height:18px;color:#D3D8E2;">${esc(I.sous_titre || "Veille")} · <strong style="color:#FFFFFF;">${esc(dateCap)}</strong></td></tr>`), "head")}</tr>
 <tr>${cell("#FFFFFF", "padding:18px 22px 6px 22px;", tab(`
 <tr><td style="${fX}font-size:16px;line-height:22px;color:${T};padding:0 0 12px 0;">Bonjour${d.prenom ? " " + esc(d.prenom) : ""},</td></tr>
-${vueEnsemble}${essentiel}${decisions}${sommaire}${corps}${dossiersBloc}${recap}
+${vueEnsemble}${essentiel}${decisions}${tendancesBloc}${sommaire}${corps}${dossiersBloc}${recap}
 ${d.chiffres_test ? `<tr><td style="padding:0 0 16px 0;">${tab(`<tr>${cell("#F7F8FA", `border-radius:8px;padding:10px 14px;${fX}font-size:12px;line-height:18px;color:#6B7486;`, `<strong>Chiffres du test&nbsp;:</strong> ${esc(d.chiffres_test)}`)}</tr>`)}</td></tr>` : ""}`), "pad")}</tr>
 <tr>${cell(B, `padding:16px 22px;${fX}font-size:12px;line-height:18px;color:#C9CED9;`,
 `<strong style="color:#FFFFFF;">${esc(agent)}</strong> · veille automatisée pour ${esc(d.entreprise)}, analyse produite par Claude à partir de sources publiques. Vérifiez l'article avant toute décision.${articles.some((a) => a.lien_utile) ? `<br>Vos clics « Utile » et « Hors sujet » affinent les prochaines éditions.` : ""}${d.contact ? `<br>Une remarque&nbsp;? <a href="mailto:${esc(d.contact)}" style="color:${A};">${esc(d.contact)}</a>` : ""}`, "pad")}</tr>
@@ -222,6 +234,7 @@ ${d.chiffres_test ? `<tr><td style="padding:0 0 16px 0;">${tab(`<tr>${cell("#F7F
   const L: string[] = [`${agent} · ${I.sous_titre || "Veille"} — ${d.entreprise}`, d.dateLongue, "", `Bonjour${d.prenom ? " " + d.prenom : ""},`, ""];
   if (d.essentiel.length) { L.push("L'ESSENTIEL DU JOUR"); d.essentiel.forEach((p, i) => L.push(`${i + 1}. ${p.sujet ? p.sujet + " : " : ""}${p.texte}`)); L.push(""); }
   if (d.decisions?.length) { L.push("DÉCISIONS À PRENDRE"); d.decisions.forEach((x, i) => L.push(`${i + 1}. ${x.titre}${x.responsable ? ` — ${x.responsable}` : ""}${x.echeance ? ` — ${x.echeance}` : ""}`)); L.push(""); }
+  if (d.tendances?.length) { L.push("TENDANCES ÉMERGENTES"); d.tendances.forEach((x) => { L.push(`- ${x.nom} (${x.type}) : ${x.constat}.${x.analyse ? " " + x.analyse : ""}${x.villes ? ` Villes où vous êtes présent citées : ${x.villes}.` : ""}`); x.articles.forEach((a) => L.push(`  ${a.titre}${a.url ? " — " + a.url : ""}`)); }); L.push(""); }
   for (const th of themes) {
     L.push(th.toUpperCase(), "");
     for (const a of articles.filter((x) => x.theme === th)) {

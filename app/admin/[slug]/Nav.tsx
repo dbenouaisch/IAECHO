@@ -11,6 +11,7 @@ const ITEMS = [
   ["/themes", "Thèmes et sources"],
   ["/destinataires", "Destinataires"],
   ["/consignes", "Consignes à Claude"],
+  ["/tendances", "Tendances émergentes"],
   ["/dossiers", "Dossiers suivis"],
   ["/actions", "Actions"],
   ["/retours", "Retours des lecteurs"],

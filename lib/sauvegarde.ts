@@ -15,11 +15,12 @@ export type Sauvegarde = {
   historique: Record<string, unknown>[]; executions: Record<string, unknown>[];
   dossiers: Record<string, unknown>[]; actions: Record<string, unknown>[];
   avis: Record<string, unknown>[];
+  collecte?: Record<string, unknown>[]; tendances?: Record<string, unknown>[];
 };
 
 export async function exporter(t: { id: number; slug: string; nom: string }): Promise<Sauvegarde> {
   const q = sql();
-  const [pub, br, versions, historique, executions, dossiers, etapes, actions, avis] = await Promise.all([
+  const [pub, br, versions, historique, executions, dossiers, etapes, actions, avis, collecte, tendances] = await Promise.all([
     published(t.id), draft(t.id),
     q`SELECT version, statut, note, created_at, data FROM configs WHERE tenant_id = ${t.id} ORDER BY version`,
     q`SELECT date_envoi, theme, titre, url, source, score, impact_type, impact_niveau, resume, destinataires, sources, confirmations, proximite
@@ -32,6 +33,8 @@ export async function exporter(t: { id: number; slug: string; nom: string }): Pr
         FROM actions a LEFT JOIN dossiers d ON d.id = a.dossier_id WHERE a.tenant_id = ${t.id} ORDER BY a.created_at`,
     q`SELECT l.id, l.email, l.titre, l.url, l.theme, l.mode, l.created_at, a.valeur, a.updated_at
         FROM avis a JOIN avis_liens l ON l.id = a.lien_id WHERE a.tenant_id = ${t.id} ORDER BY a.updated_at`,
+    q`SELECT cle, date, titre, url, source, extrait, origine, sujets, created_at FROM collecte WHERE tenant_id = ${t.id} ORDER BY date`,
+    q`SELECT type, nom, recents, habituel::float AS habituel, sources, villes, articles, commentaire AS analyse, detecte_le, emis_le FROM tendances WHERE tenant_id = ${t.id} ORDER BY detecte_le`,
   ]) as [Awaited<ReturnType<typeof published>>, Awaited<ReturnType<typeof draft>>, ...Record<string, unknown>[][]];
   const parDossier = new Map<string, Record<string, unknown>[]>();
   for (const e of etapes) { const k = String(e.dossier_id); parDossier.set(k, [...(parDossier.get(k) ?? []), { date: e.date, texte: e.texte, url: e.url }]); }
@@ -45,7 +48,7 @@ export async function exporter(t: { id: number; slug: string; nom: string }): Pr
     },
     historique, executions,
     dossiers: dossiers.map(({ id, ...d }) => ({ ...d, etapes: parDossier.get(String(id)) ?? [] })),
-    actions, avis,
+    actions, avis, collecte, tendances,
   };
 }
 
@@ -61,7 +64,7 @@ const date = (v: unknown) => { const d = new Date(String(v ?? "")); return Numbe
 export async function restaurer(tid: number, s: Sauvegarde) {
   if (s?.format !== FORMAT) throw new Error("Ce fichier n'est pas une sauvegarde Echo.");
   const q = sql();
-  const bilan = { configuration: false, historique: 0, executions: 0, dossiers: 0, actions: 0, avis: 0 };
+  const bilan = { configuration: false, historique: 0, executions: 0, dossiers: 0, actions: 0, avis: 0, collecte: 0 };
   const cfg = s.configuration?.brouillon?.data ?? s.configuration?.publiee?.data;
   if (cfg && typeof cfg === "object") {
     await saveWorking(tid, cfg, `Restauration de la sauvegarde du ${String(s.exporte_le).slice(0, 10)}`);
@@ -124,6 +127,22 @@ export async function restaurer(tid: number, s: Sauvegarde) {
       WHERE EXISTS (SELECT 1 FROM avis_liens WHERE id = ${id} AND tenant_id = ${tid})
       ON CONFLICT (lien_id) DO NOTHING RETURNING lien_id`) as unknown[];
     bilan.avis += r.length;
+  }
+  for (const c of Array.isArray(s.collecte) ? s.collecte : []) {
+    if (!txt(c.cle) || !txt(c.titre) || !date(c.date)) continue;
+    const r = (await q`INSERT INTO collecte (tenant_id, cle, date, titre, url, source, extrait, origine, sujets, created_at)
+      VALUES (${tid}, ${txt(c.cle)}, ${date(c.date)}::timestamptz, ${txt(c.titre)}, ${txt(c.url)}, ${txt(c.source)}, ${txt(c.extrait)}, ${txt(c.origine) ?? "flux"},
+              ${Array.isArray(c.sujets) ? c.sujets.map(String) : []}::text[], ${date(c.created_at) ?? date(c.date)}::timestamptz)
+      ON CONFLICT (tenant_id, cle) DO NOTHING RETURNING id`) as unknown[];
+    bilan.collecte += r.length;
+  }
+  for (const x of Array.isArray(s.tendances) ? s.tendances : []) {
+    const d = date(x.detecte_le);
+    if (!txt(x.nom) || !txt(x.type) || !d) continue;
+    await q`INSERT INTO tendances (tenant_id, type, nom, recents, habituel, sources, villes, articles, commentaire, detecte_le, emis_le)
+      SELECT ${tid}, ${txt(x.type)}, ${txt(x.nom)}, ${ent(x.recents) ?? 0}, ${Number(x.habituel) || 0}, ${ent(x.sources) ?? 0}, ${JSON.stringify(x.villes ?? [])}::jsonb, ${JSON.stringify(x.articles ?? [])}::jsonb,
+             ${txt(x.analyse)}, ${d}::timestamptz, ${date(x.emis_le)}::timestamptz
+      WHERE NOT EXISTS (SELECT 1 FROM tendances WHERE tenant_id = ${tid} AND type = ${txt(x.type)} AND nom = ${txt(x.nom)} AND detecte_le = ${d}::timestamptz)`;
   }
   return bilan;
 }

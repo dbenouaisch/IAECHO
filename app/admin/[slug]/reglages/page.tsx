@@ -27,7 +27,7 @@ export default async function Reglages({ params, searchParams }: { params: Promi
       </section>
       <section className="card" id="sauvegarde">
         <h2>Sauvegarde et restauration</h2>
-        <p className="muted">Le fichier de sauvegarde contient tout ce qui fait ce client : configuration en service et brouillon, toutes les versions, historique des envois, journal, dossiers suivis, actions et retours des lecteurs. Il ne contient aucun mot de passe ni jeton. À télécharger après chaque changement important et à ranger hors de cet ordinateur.</p>
+        <p className="muted">Le fichier de sauvegarde contient tout ce qui fait ce client : configuration en service et brouillon, toutes les versions, historique des envois, journal, dossiers suivis, actions, retours des lecteurs et mémoire de collecte. Il ne contient aucun mot de passe ni jeton. À télécharger après chaque changement important et à ranger hors de cet ordinateur.</p>
         {bilan && <p className="banner ok">Sauvegarde restaurée : la configuration est dans un brouillon à relire puis publier. Ajoutés : {bilan[0]} articles d&apos;historique, {bilan[1]} exécutions, {bilan[2]} dossiers, {bilan[3]} actions, {bilan[4]} retours (les données déjà présentes ne sont jamais écrasées).</p>}
         {sauvegarde === "ko" && <p className="banner ko">Ce fichier n&apos;est pas une sauvegarde Echo lisible. Rien n&apos;a été modifié.</p>}
         <div className="row"><a className="btn p" href={`/api/export?client=${slug}`}>Télécharger la sauvegarde</a></div>

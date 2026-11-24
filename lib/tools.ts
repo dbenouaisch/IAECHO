@@ -9,6 +9,7 @@ import { convertir, vue } from "./themes";
 import { lireFlux, lirePages } from "./flux";
 import { rendreMail } from "./mail";
 import { cibleEnCours, effacerCible, fichesEnCours } from "./routine";
+import { aSignaler, etat as etatMemoire, marquerEmises, memoriser, noterAnalyses, phrase, LIBELLE } from "./emergence";
 import { ajouterActions, listeActions, listeDossiers, majDossier, etapes as etapesDossier, prochainesEcheances } from "./decision";
 
 type McpServer = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
@@ -62,6 +63,8 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         recuAujourdhui = Object.fromEntries(cible.map((e) => [e, rows2.find((r) => r.email.toLowerCase() === e)?.n ?? 0]));
       }
       const donnees = resoudre(rows[0].data as Record<string, unknown>) as Record<string, unknown>;
+      const [tendances, mem] = await Promise.all([aSignaler(tenant.id, rows[0].data as Record<string, any>), etatMemoire(tenant.id).catch(() => null)]);
+      const sujetsConnus = ((await sql()`SELECT max(s) AS s, count(*)::int AS n FROM collecte, unnest(sujets) AS s WHERE tenant_id = ${tenant.id} AND date > now() - interval '90 days' GROUP BY lower(s) ORDER BY n DESC LIMIT 40`.catch(() => [])) as { s: string }[]).map((x) => x.s);
       const sansRien = recuAujourdhui ? Object.entries(recuAujourdhui).filter(([, n]) => !n).map(([e]) => e) : [];
       return text({
         client: tenant.nom, slug: tenant.slug, version: rows[0].version, publiee_le: rows[0].created_at, maintenant_paris: maintenant,
@@ -73,6 +76,13 @@ export function registerTools(server: McpServer, tenant: Tenant) {
           consigne: "Envoi immédiat demandé depuis la console : n'envoyer qu'à ces destinataires (la liste des destinataires ci-dessous est déjà limitée à eux). La déduplication se fait PAR DESTINATAIRE : un article déjà envoyé aujourd'hui à d'autres lecteurs mais pas à l'un d'eux est nouveau pour lui."
             + (sansRien.length ? ` ${sansRien.join(", ")} n'a encore rien reçu aujourd'hui : lui envoyer l'édition du jour complète (articles du jour déjà parus dans l'historique, destinés à d'autres, plus les nouveautés), jamais « rien à envoyer » pour ce motif.` : ""),
         } } : {}),
+        tendances_emergentes: {
+          principe: "Echo retient tout ce qui est lu (flux et pages automatiquement). Après les recherches web, appeler echo_memoriser_collecte avec TOUS les résultats lus, même écartés, et pour chacun 1 ou 2 `sujets` (étiquette courte et stable du fait de fond : reprendre une étiquette de `sujets_connus` quand elle convient).",
+          memoire: mem ? (mem.pret ? `${mem.articles} articles en mémoire` : `apprentissage en cours, premières tendances dans ${mem.reste} jour(s)`) : "indisponible",
+          sujets_connus: sujetsConnus,
+          a_signaler: tendances.map((t) => ({ nom: t.nom, type: t.type, constat: phrase(t), villes_du_client_citees: t.villes, articles: t.articles })),
+          consigne: tendances.length ? "Le bloc « Tendances émergentes » est ajouté au mail par le serveur. Pour chaque tendance, relire les articles et passer à echo_composer_mail `tendances_analyses` = [{ nom, analyse }] : une phrase qui dit ce que ces articles montrent ensemble et ce que cela change pour l'entreprise. Ne rien affirmer que les articles ne disent pas ; si l'addition ne montre rien de réel (homonymie, même dépêche reprise), écrire une analyse qui le dit en une phrase." : "Aucune tendance à signaler aujourd'hui.",
+        },
         references: "Les consignes et les thèmes sont déjà complétés à partir du dossier d'entreprise (concurrents, fournisseurs, partenaires, implantations) : utiliser les mots-clés et les textes tels quels.",
         configuration: fiches ? { ...donnees, destinataires: fiches.map((f) => {
           const pub = ((donnees.destinataires as Record<string, unknown>[]) ?? []).find((d) => String(d.email || "").trim().toLowerCase() === f.email);
@@ -124,6 +134,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
                   ${a.impact_type ?? null}, ${a.impact_niveau ?? null}, ${a.resume ?? null}, ${destinataires},
                   ${a.sources ? JSON.stringify(a.sources) : null}::jsonb, ${a.confirmations ?? (a.sources?.length || null)}, ${dossierId}, ${a.proximite ?? null})`;
       }
+      await marquerEmises(tenant.id);
       return text({ archive: true, articles: articles.length });
     },
   );
@@ -316,6 +327,8 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       const sources = vue(rows[0].data).sources.filter((x) => x.actif);
       const depuis = new Date(Date.now() - heures * 36e5);
       const res = new Map((await lireFlux(sources.map((x) => x.url), depuis)).map((r) => [r.url, r]));
+      // Mémoire de collecte : tout ce qui est lu est retenu, même ce qui ne sera pas envoyé.
+      await memoriser(tenant.id, "flux", sources.flatMap((x) => (res.get(x.url)?.articles ?? []).map((a) => ({ titre: a.titre, url: a.url, date: a.date, extrait: a.extrait, source: x.nom || undefined }))));
       return text({
         fenetre_heures: heures,
         depuis: depuis.toISOString(),
@@ -334,7 +347,31 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         "Ouvre côté serveur Echo jusqu'à 15 pages web (par exemple des résultats de recherche web) et renvoie pour chacune : titre, date de publication détectée, source, description et début du texte. Sert à dater et résumer un article sans WebFetch. Respecte robots.txt.",
       inputSchema: z.object({ urls: z.array(z.string().url()).min(1).max(15) }),
     },
-    async ({ urls }) => text(await lirePages([...new Set(urls)])),
+    async ({ urls }) => {
+      const pages = await lirePages([...new Set(urls)]);
+      await memoriser(tenant.id, "page", pages.filter((p) => p.statut === "ok" && p.titre).map((p) => ({ titre: p.titre!, url: p.url, date: p.date, source: p.source, extrait: p.description })));
+      return text(pages);
+    },
+  );
+
+  server.registerTool(
+    "echo_memoriser_collecte",
+    {
+      title: "Mémoriser les résultats de recherche",
+      description:
+        "Enregistre dans la mémoire de collecte les articles trouvés par recherche web, y compris ceux qui ne seront PAS envoyés (note trop basse, hors fenêtre de quelques jours, doublon de sujet). Les flux et les pages lus par le serveur sont déjà mémorisés. Cette mémoire sert à repérer les tendances émergentes : un concurrent, un fournisseur, un partenaire ou un sujet cité de plus en plus souvent. À appeler une fois par édition, après la collecte.",
+      inputSchema: z.object({
+        articles: z.array(z.object({
+          titre: z.string(),
+          url: z.string().optional(),
+          source: z.string().optional(),
+          date: z.string().optional().describe("Date de publication ISO si connue"),
+          extrait: z.string().optional().describe("Une ou deux phrases : les noms propres et les lieux cités comptent"),
+          sujets: z.array(z.string()).max(2).optional().describe("Étiquette courte et stable du fait de fond, ex. « Reste à charge zéro », « Déserts médicaux »"),
+        })).max(200),
+      }),
+    },
+    async ({ articles }) => text({ recus: articles.length, nouveaux: await memoriser(tenant.id, "recherche", articles) }),
   );
 
   server.registerTool(
@@ -367,6 +404,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         decisions: z.array(z.object({ titre: z.string(), responsable: z.string().optional(), echeance: z.string().optional().describe("Date lisible ou AAAA-MM-JJ"), enjeu: z.string().optional() })).max(6).optional().describe("Décisions à prendre, affichées en bloc après l'essentiel"),
         dossiers: z.array(z.object({ nom: z.string(), etat: z.string(), echeance: z.string().optional() })).max(8).optional().describe("Jour du récap : état des dossiers suivis"),
         recap: z.object({ tendances: z.array(z.string()).optional(), echeances: z.array(z.string()).optional() }).optional(),
+        tendances_analyses: z.array(z.object({ nom: z.string(), analyse: z.string() })).max(5).optional().describe("Une phrase d'analyse par tendance émergente signalée dans echo_lire_configuration (tendances_emergentes.a_signaler)"),
         rien_de_nouveau: z.string().optional().describe("Texte affiché si aucun article (mail « rien de nouveau »)"),
         chiffres_test: z.string().optional().describe("Mode test : collectés, retenus, écartés par raison"),
       }),
@@ -390,6 +428,10 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         .map((t: any, i: number) => ({ nom: String(t.nom), r: (prio[String(t.priorite)] ?? 1) * 1000 + i }))
         .sort((a, b) => a.r - b.r).map((t) => t.nom);
       const liens = inp.articles.length ? await creerLiens(tenant.id, inp.mode, email, inp.articles.map((a) => ({ titre: a.titre, url: a.url, theme: a.theme }))) : [];
+      if (inp.tendances_analyses?.length) await noterAnalyses(tenant.id, inp.tendances_analyses);
+      const tendances = (await aSignaler(tenant.id, cfg)).map((t) => ({ nom: t.nom, type: LIBELLE[t.type], constat: phrase(t), analyse: t.analyse ?? null,
+        villes: t.villes.length ? `${t.villes.map((v) => v.ville).join(", ")} (${t.villes.reduce((n, v) => n + v.sites, 0)} de vos sites)` : null,
+        articles: t.articles.slice(0, 3).map((a) => ({ titre: a.titre, url: a.url ?? undefined, source: a.source ?? undefined })) }));
       const now = new Date();
       const dateLongue = now.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", year: "numeric" });
       const dateObjet = now.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" });
@@ -405,6 +447,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         recap: inp.recap ?? null,
         decisions: inp.decisions ?? [],
         dossiers: inp.dossiers ?? [],
+        tendances,
         articles: inp.articles.map((a, i) => ({ ...a, lien_utile: liens[i]?.utile, lien_hors_sujet: liens[i]?.hors_sujet })),
         rien_de_nouveau: inp.rien_de_nouveau ?? null,
         chiffres_test: inp.mode === "test" ? inp.chiffres_test ?? null : null,

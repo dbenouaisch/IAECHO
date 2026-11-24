@@ -196,6 +196,38 @@ async function migrate(): Promise<void> {
   )`;
   await q`CREATE INDEX IF NOT EXISTS actions_tenant_statut ON actions (tenant_id, statut, created_at DESC)`;
 
+  // Mémoire de collecte (tout ce qui est lu, même non envoyé) et tendances émergentes.
+  await q`CREATE TABLE IF NOT EXISTS collecte (
+    id bigserial PRIMARY KEY,
+    tenant_id int NOT NULL REFERENCES tenants(id),
+    cle text NOT NULL,
+    date timestamptz NOT NULL,
+    titre text NOT NULL,
+    url text,
+    source text,
+    extrait text,
+    origine text NOT NULL DEFAULT 'flux',
+    sujets text[] NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (tenant_id, cle)
+  )`;
+  await q`CREATE INDEX IF NOT EXISTS collecte_tenant_date ON collecte (tenant_id, date DESC)`;
+  await q`CREATE TABLE IF NOT EXISTS tendances (
+    id bigserial PRIMARY KEY,
+    tenant_id int NOT NULL REFERENCES tenants(id),
+    type text NOT NULL,
+    nom text NOT NULL,
+    recents int NOT NULL,
+    habituel numeric NOT NULL DEFAULT 0,
+    sources int NOT NULL DEFAULT 0,
+    villes jsonb NOT NULL DEFAULT '[]'::jsonb,
+    articles jsonb NOT NULL DEFAULT '[]'::jsonb,
+    commentaire text,
+    detecte_le timestamptz NOT NULL DEFAULT now(),
+    emis_le timestamptz
+  )`;
+  await q`CREATE INDEX IF NOT EXISTS tendances_tenant_date ON tendances (tenant_id, detecte_le DESC)`;
+
   for (const s of SEEDS) {
     const rows = (await q`INSERT INTO tenants (slug, nom) VALUES (${s.slug}, ${s.nom})
       ON CONFLICT (slug) DO NOTHING RETURNING id`) as { id: number }[];

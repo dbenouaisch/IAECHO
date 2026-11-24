@@ -245,6 +245,12 @@ export async function restaurerSauvegarde(f: FormData) {
   redirect(`/admin/${slug}/reglages?sauvegarde=${msg}`);
 }
 
+export async function saveTendances(f: FormData) {
+  await mutate(f, "Sensibilité des tendances émergentes modifiée", (c) => {
+    c.analyse = { ...(c.analyse ?? {}), tendances: { actif: bool(f, "actif"), minimum: Math.min(10, Math.max(2, Math.round(num(f, "minimum", 3)))), sources_min: Math.min(5, Math.max(1, Math.round(num(f, "sources_min", 2)))), facteur: Math.min(5, Math.max(1.2, num(f, "facteur", 2))) } };
+  }, `/admin/${str(f, "slug")}/tendances`);
+}
+
 export async function setPriorite(f: FormData) {
   await mutate(f, "Priorité d'un thème modifiée", (c) => {
     convertir(c);
