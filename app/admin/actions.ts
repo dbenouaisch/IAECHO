@@ -11,6 +11,7 @@ import { chiffrer, hashPassword, randomPassword, randomToken, sha256 } from "@/l
 import { envoyerMaintenant, URL_ROUTINE } from "@/lib/routine";
 import { ajouterActions, changerStatutAction, majDossier } from "@/lib/decision";
 import { ensureSchema, sql } from "@/lib/db";
+import { restaurer } from "@/lib/sauvegarde";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 /** Adresse de retour limitée à la console (pas de redirection vers un autre site). */
@@ -224,6 +225,24 @@ export async function restore(f: FormData) {
   const t = await tenantFrom(f);
   await restoreVersion(t.id, num(f, "version", 0));
   revalidatePath(`/admin/${t.slug}`, "layout");
+}
+
+/** Restauration d'une sauvegarde téléchargée depuis Réglages (configuration en brouillon, données reprises si le client est vide). */
+export async function restaurerSauvegarde(f: FormData) {
+  const slug = str(f, "slug");
+  await requireTenantAccess(slug);
+  const t = await tenantBySlug(slug);
+  if (!t) throw new Error("Client inconnu");
+  const fichier = f.get("fichier");
+  let msg = "ko";
+  if (fichier instanceof File && fichier.size > 0 && fichier.size < 20e6) {
+    try {
+      const b = await restaurer(t.id, JSON.parse(await fichier.text()));
+      msg = `ok.${b.historique}.${b.executions}.${b.dossiers}.${b.actions}.${b.avis}`;
+    } catch { msg = "ko"; }
+  }
+  revalidatePath(`/admin/${slug}`, "layout");
+  redirect(`/admin/${slug}/reglages?sauvegarde=${msg}`);
 }
 
 export async function setPriorite(f: FormData) {
