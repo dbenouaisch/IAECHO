@@ -22,7 +22,7 @@ export function reglages(cfg: Cfg): Reglages {
   return { actif: t.actif !== false, minimum: n(t.minimum, 3, 2, 10), sources_min: n(t.sources_min, 2, 1, 5), facteur: n(t.facteur, 2, 1.2, 5) };
 }
 
-export type Collecte = { titre: string; url?: string | null; source?: string | null; date?: string | null; extrait?: string | null; sujets?: string[] };
+export type Collecte = { titre: string; url?: string | null; source?: string | null; date?: string | null; extrait?: string | null; sujets?: string[]; recherche?: string | null };
 type Ligne = { cle: string; titre: string; url: string | null; source: string | null; date: string; extrait: string | null; sujets: string[] };
 export type Tendance = {
   type: "concurrent" | "fournisseur" | "partenaire" | "sujet"; nom: string;
@@ -47,10 +47,11 @@ export async function memoriser(tenantId: number, origine: "flux" | "page" | "re
       const date = Number.isNaN(d.getTime()) || d.getTime() > Date.now() + 864e5 ? new Date() : d;
       if (Date.now() - date.getTime() > CONSERVATION * 864e5) continue;
       const sujets = [...new Set((c.sujets ?? []).map((s) => String(s).trim().slice(0, 60)).filter(Boolean))].slice(0, 4);
-      const r = (await q`INSERT INTO collecte (tenant_id, cle, date, titre, url, source, extrait, origine, sujets)
+      const r = (await q`INSERT INTO collecte (tenant_id, cle, date, titre, url, source, extrait, origine, sujets, recherche)
         VALUES (${tenantId}, ${cleDe(c)}, ${date.toISOString()}::timestamptz, ${titre}, ${c.url ?? null}, ${String(c.source ?? "").trim().slice(0, 120) || hote(c.url) || null},
-                ${String(c.extrait ?? "").replace(/\s+/g, " ").trim().slice(0, 500) || null}, ${origine}, ${sujets}::text[])
-        ON CONFLICT (tenant_id, cle) DO UPDATE SET sujets = CASE WHEN cardinality(EXCLUDED.sujets) > 0 THEN EXCLUDED.sujets ELSE collecte.sujets END
+                ${String(c.extrait ?? "").replace(/\s+/g, " ").trim().slice(0, 500) || null}, ${origine}, ${sujets}::text[], ${String(c.recherche ?? "").trim().slice(0, 120) || null})
+        ON CONFLICT (tenant_id, cle) DO UPDATE SET sujets = CASE WHEN cardinality(EXCLUDED.sujets) > 0 THEN EXCLUDED.sujets ELSE collecte.sujets END,
+          recherche = COALESCE(EXCLUDED.recherche, collecte.recherche)
         RETURNING (xmax = 0) AS neuf`) as { neuf: boolean }[];
       if (r[0]?.neuf) n++;
     }

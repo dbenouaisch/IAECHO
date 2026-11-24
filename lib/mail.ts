@@ -18,6 +18,7 @@ export type ArticleMail = {
   action?: string;
   lien_utile?: string;
   lien_hors_sujet?: string;
+  lien_lire?: string;
   confirmations?: number;
   proximite?: string;
   dossier?: string;
@@ -142,11 +143,11 @@ export function rendreMail(d: DonneesMail): { html: string; texte: string; objet
 <a href="${urlSure(a.lien_utile)}" style="display:inline-block;margin:6px 4px 0 6px;padding:5px 12px;border:1px solid #CFE7D8;border-radius:999px;background-color:#F2FAF5;color:#1A6B43;text-decoration:none;font-weight:700;white-space:nowrap;">👍&nbsp;Utile</a><a href="${urlSure(a.lien_hors_sujet)}" style="display:inline-block;margin:6px 0 0 0;padding:5px 12px;border:1px solid #E3E6EB;border-radius:999px;background-color:#FFFFFF;color:#6B7486;text-decoration:none;font-weight:700;white-space:nowrap;">Hors&nbsp;sujet</a></td></tr>` : "";
     return `<tr><td style="padding:0 0 14px 0;">${tab(`<tr>${cell("#FFFFFF", "border:1px solid #E3E6EB;border-radius:10px;padding:16px 18px;", tab(`
 <tr><td style="line-height:17px;">${badge(a)}${note(a.score)}${a.confirmations && a.confirmations >= 2 ? `<span style="display:inline-block;margin-left:6px;padding:3px 9px;border-radius:999px;background-color:#EEF0F4;color:${B};${fX}font-size:11px;line-height:17px;font-weight:700;white-space:nowrap;">✓ ${a.confirmations} sources</span>` : ""}${a.proximite ? `<span style="display:inline-block;margin-left:6px;padding:3px 9px;border-radius:999px;background-color:${teinte(A, 0.85)};color:${Al};${fX}font-size:11px;line-height:17px;font-weight:700;white-space:nowrap;">📍 ${esc(a.proximite)}</span>` : ""}</td></tr>
-<tr><td style="padding:10px 0 4px 0;${fT}font-size:18px;line-height:24px;font-weight:700;color:${H};"><a id="a${i}" href="${urlSure(a.url)}" style="color:${H};text-decoration:none;">${esc(a.titre)}</a></td></tr>
+<tr><td style="padding:10px 0 4px 0;${fT}font-size:18px;line-height:24px;font-weight:700;color:${H};"><a id="a${i}" href="${urlSure(a.lien_lire ?? a.url)}" style="color:${H};text-decoration:none;">${esc(a.titre)}</a></td></tr>
 ${meta ? `<tr><td style="padding:0 0 10px 0;${fX}font-size:13px;line-height:18px;color:#8A93A5;">${meta}</td></tr>` : ""}
 ${a.resume ? `<tr><td style="padding:0 0 12px 0;${fX}font-size:15px;line-height:23px;color:${T};">${esc(a.resume)}</td></tr>` : ""}
 ${enjeu}
-${a.url ? `<tr><td style="padding:0 0 2px 0;"><a href="${urlSure(a.url)}" style="display:inline-block;background-color:${A};color:#FFFFFF;${fX}font-size:14px;line-height:20px;font-weight:700;text-decoration:none;padding:9px 18px;border-radius:7px;">Lire l'article</a></td></tr>` : ""}
+${a.url ? `<tr><td style="padding:0 0 2px 0;"><a href="${urlSure(a.lien_lire ?? a.url)}" style="display:inline-block;background-color:${A};color:#FFFFFF;${fX}font-size:14px;line-height:20px;font-weight:700;text-decoration:none;padding:9px 18px;border-radius:7px;">Lire l'article</a></td></tr>` : ""}
 ${avis}`), "card")}</tr>`)}</td></tr>`;
   };
 
@@ -227,7 +228,7 @@ ${d.mode === "test" ? `<tr>${cell("#FFF4D6", `color:#7A5300;${fX}font-size:12px;
 ${vueEnsemble}${essentiel}${decisions}${tendancesBloc}${sommaire}${corps}${dossiersBloc}${recap}
 ${d.chiffres_test ? `<tr><td style="padding:0 0 16px 0;">${tab(`<tr>${cell("#F7F8FA", `border-radius:8px;padding:10px 14px;${fX}font-size:12px;line-height:18px;color:#6B7486;`, `<strong>Chiffres du test&nbsp;:</strong> ${esc(d.chiffres_test)}`)}</tr>`)}</td></tr>` : ""}`), "pad")}</tr>
 <tr>${cell(B, `padding:16px 22px;${fX}font-size:12px;line-height:18px;color:#C9CED9;`,
-`<strong style="color:#FFFFFF;">${esc(agent)}</strong> · veille automatisée pour ${esc(d.entreprise)}, analyse produite par Claude à partir de sources publiques. Vérifiez l'article avant toute décision.${articles.some((a) => a.lien_utile) ? `<br>Vos clics « Utile » et « Hors sujet » affinent les prochaines éditions.` : ""}${d.contact ? `<br>Une remarque&nbsp;? <a href="mailto:${esc(d.contact)}" style="color:${A};">${esc(d.contact)}</a>` : ""}`, "pad")}</tr>
+`<strong style="color:#FFFFFF;">${esc(agent)}</strong> · veille automatisée pour ${esc(d.entreprise)}, analyse produite par Claude à partir de sources publiques. Vérifiez l'article avant toute décision.${articles.some((a) => a.lien_utile) ? `<br>Vos clics « Utile » et « Hors sujet » affinent les prochaines éditions.` : ""}${articles.some((a) => a.lien_lire) ? `<br>Pour adapter ce bulletin à vos centres d'intérêt, ${esc(agent)} note les articles que vous ouvrez&nbsp;; ces données ne servent qu'à votre veille.` : ""}${d.contact ? `<br>Une remarque&nbsp;? <a href="mailto:${esc(d.contact)}" style="color:${A};">${esc(d.contact)}</a>` : ""}`, "pad")}</tr>
 </table></td></tr></table></body></html>`.replace(/\n\s*/g, "\n");
 
   // Version texte
@@ -240,7 +241,7 @@ ${d.chiffres_test ? `<tr><td style="padding:0 0 16px 0;">${tab(`<tr>${cell("#F7F
     for (const a of articles.filter((x) => x.theme === th)) {
       L.push(`[${impactDe(a.impact_type)[2]}${a.impact_niveau ? " · " + a.impact_niveau : ""}] ${a.titre}`);
       if (a.source || a.date) L.push([a.source, a.date].filter(Boolean).join(" · "));
-      if (a.url) L.push(a.url);
+      if (a.url) L.push(a.lien_lire ?? a.url);
       if (a.resume) L.push(a.resume);
       if (a.pour_entreprise) L.push(`Enjeu pour ${d.entreprise} : ${a.pour_entreprise}`);
       if (a.action) L.push(`À faire : ${a.action}`);
@@ -252,6 +253,7 @@ ${d.chiffres_test ? `<tr><td style="padding:0 0 16px 0;">${tab(`<tr>${cell("#F7F
   if (rc?.tendances?.length) { L.push("LA SEMAINE EN BREF — Tendances"); rc.tendances.forEach((t) => L.push("- " + t)); L.push(""); }
   if (rc?.echeances?.length) { L.push("Échéances à venir"); rc.echeances.forEach((t) => L.push("- " + t)); L.push(""); }
   if (d.chiffres_test) L.push("Chiffres du test : " + d.chiffres_test, "");
+  if (articles.some((a) => a.lien_lire)) L.push(`Pour adapter ce bulletin à vos centres d'intérêt, ${agent} note les articles que vous ouvrez ; ces données ne servent qu'à votre veille.`);
   L.push(`${agent} · analyse produite par Claude${d.contact ? " — remarques : " + d.contact : ""}`);
 
   return { html, texte: L.join("\n"), objet };

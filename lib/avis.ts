@@ -16,16 +16,18 @@ export async function creerLiens(
   tenantId: number,
   mode: string,
   email: string,
-  articles: { titre: string; url?: string; theme?: string }[],
+  articles: { titre: string; url?: string; theme?: string; source?: string; score?: number }[],
+  origine: "article" | "tendance" = "article",
 ) {
   const q = sql();
   const base = publicBase();
   const out = [];
   for (const a of articles) {
     const id = randomToken(12);
-    await q`INSERT INTO avis_liens (id, tenant_id, email, titre, url, theme, mode)
-      VALUES (${id}, ${tenantId}, ${email.toLowerCase()}, ${a.titre.slice(0, 400)}, ${a.url ?? null}, ${a.theme ?? null}, ${mode})`;
-    out.push({ titre: a.titre, utile: `${base}/a/${id}/utile`, hors_sujet: `${base}/a/${id}/hors-sujet` });
+    await q`INSERT INTO avis_liens (id, tenant_id, email, titre, url, theme, mode, source, score, origine)
+      VALUES (${id}, ${tenantId}, ${email.toLowerCase()}, ${a.titre.slice(0, 400)}, ${a.url ?? null}, ${a.theme ?? null}, ${mode},
+              ${a.source?.slice(0, 120) ?? null}, ${a.score ?? null}, ${origine})`;
+    out.push({ titre: a.titre, utile: `${base}/a/${id}/utile`, hors_sujet: `${base}/a/${id}/hors-sujet`, lire: a.url && /^https?:\/\//i.test(a.url) ? `${base}/l/${id}` : undefined });
   }
   return out;
 }

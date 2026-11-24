@@ -193,3 +193,37 @@ export async function lirePages(urls: string[]): Promise<Page[]> {
     }
   }));
 }
+
+/**
+ * Cherche le flux RSS/Atom d'un site (balise <link rel="alternate"> de la page d'accueil, puis adresses usuelles),
+ * en respectant robots.txt. Renvoie l'adresse d'un flux lisible avec au moins un article des 30 derniers jours.
+ */
+export async function decouvrirFlux(domaine: string): Promise<{ url: string | null; raison: string }> {
+  const base = adresseAutorisee(`https://${domaine}/`);
+  if (!base) return { url: null, raison: "adresse non autorisée" };
+  const robots = new Map<string, string[] | null>();
+  if (!(await robotsAutorise(base, robots))) return { url: null, raison: "robots.txt interdit la lecture" };
+  const candidats: string[] = [];
+  try {
+    const r = await lire(base, "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5");
+    if (r.ok) {
+      for (const m of r.texte.matchAll(/<link[^>]+>/gi)) {
+        const tag = m[0];
+        if (!/rel=["']?alternate/i.test(tag) || !/(rss|atom)\+xml/i.test(tag)) continue;
+        const href = /href=["']([^"']+)["']/i.exec(tag)?.[1];
+        if (href) try { candidats.push(new URL(decoder(href), base).toString()); } catch { /* adresse invalide */ }
+      }
+    }
+  } catch { /* page d'accueil illisible : on tente les adresses usuelles */ }
+  for (const c of ["/feed/", "/rss.xml", "/feed", "/rss", "/actualites/feed/"]) candidats.push(new URL(c, base).toString());
+  const vus = new Set<string>();
+  const depuis = new Date(Date.now() - 30 * 864e5);
+  for (const c of candidats) {
+    if (vus.has(c) || vus.size >= 4) continue;
+    vus.add(c);
+    const [res] = await lireFlux([c], depuis);
+    if (res.statut === "robots") return { url: null, raison: "robots.txt interdit la lecture du flux" };
+    if (res.statut === "ok" && res.articles.length) return { url: c, raison: `${res.articles.length} articles récents` };
+  }
+  return { url: null, raison: "aucun flux lisible trouvé" };
+}

@@ -228,6 +228,44 @@ async function migrate(): Promise<void> {
   )`;
   await q`CREATE INDEX IF NOT EXISTS tendances_tenant_date ON tendances (tenant_id, detecte_le DESC)`;
 
+  // Apprentissage automatique : lectures (clics), recherche d'origine d'un résultat, sources apprises, état des flux.
+  await q`ALTER TABLE avis_liens ADD COLUMN IF NOT EXISTS source text`;
+  await q`ALTER TABLE avis_liens ADD COLUMN IF NOT EXISTS score int`;
+  await q`ALTER TABLE avis_liens ADD COLUMN IF NOT EXISTS origine text NOT NULL DEFAULT 'article'`;
+  await q`CREATE TABLE IF NOT EXISTS lectures (
+    id bigserial PRIMARY KEY,
+    lien_id text NOT NULL REFERENCES avis_liens(id) ON DELETE CASCADE,
+    tenant_id int NOT NULL REFERENCES tenants(id),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    suspect boolean NOT NULL DEFAULT false
+  )`;
+  await q`CREATE INDEX IF NOT EXISTS lectures_tenant_date ON lectures (tenant_id, created_at DESC)`;
+  await q`CREATE INDEX IF NOT EXISTS lectures_lien ON lectures (lien_id)`;
+  await q`CREATE INDEX IF NOT EXISTS avis_liens_tenant_date ON avis_liens (tenant_id, created_at DESC)`;
+  await q`ALTER TABLE collecte ADD COLUMN IF NOT EXISTS recherche text`;
+  await q`CREATE TABLE IF NOT EXISTS sources_apprises (
+    id bigserial PRIMARY KEY,
+    tenant_id int NOT NULL REFERENCES tenants(id),
+    domaine text NOT NULL,
+    url text,
+    statut text NOT NULL DEFAULT 'active',
+    articles int NOT NULL DEFAULT 0,
+    raison text,
+    decouverte_le timestamptz NOT NULL DEFAULT now(),
+    verifie_le timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (tenant_id, domaine)
+  )`;
+  await q`CREATE TABLE IF NOT EXISTS etat_flux (
+    tenant_id int NOT NULL REFERENCES tenants(id),
+    url text NOT NULL,
+    echecs int NOT NULL DEFAULT 0,
+    derniere_erreur text,
+    dernier_ok timestamptz,
+    derniere_lecture timestamptz NOT NULL DEFAULT now(),
+    pause_jusqu timestamptz,
+    PRIMARY KEY (tenant_id, url)
+  )`;
+
   for (const s of SEEDS) {
     const rows = (await q`INSERT INTO tenants (slug, nom) VALUES (${s.slug}, ${s.nom})
       ON CONFLICT (slug) DO NOTHING RETURNING id`) as { id: number }[];

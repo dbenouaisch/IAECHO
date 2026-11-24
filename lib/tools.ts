@@ -9,6 +9,8 @@ import { convertir, vue } from "./themes";
 import { lireFlux, lirePages } from "./flux";
 import { rendreMail } from "./mail";
 import { cibleEnCours, effacerCible, fichesEnCours } from "./routine";
+import { profils as profilsLecture, seuils as seuilsAppris } from "./lectures";
+import { decouvrir, fluxALire, noterLecture, qualites, domaine, recherches as bilanRecherches } from "./apprentissage";
 import { aSignaler, etat as etatMemoire, marquerEmises, memoriser, noterAnalyses, phrase, LIBELLE } from "./emergence";
 import { ajouterActions, recommandationsRecentes, RAPPEL, listeActions, listeDossiers, majDossier, etapes as etapesDossier, prochainesEcheances } from "./decision";
 
@@ -83,6 +85,16 @@ export function registerTools(server: McpServer, tenant: Tenant) {
           a_signaler: tendances.map((t) => ({ nom: t.nom, type: t.type, constat: phrase(t), villes_du_client_citees: t.villes, articles: t.articles })),
           consigne: tendances.length ? "Le bloc « Tendances émergentes » est ajouté au mail par le serveur. Pour chaque tendance, relire les articles et passer à echo_composer_mail `tendances_analyses` = [{ nom, analyse }] : une phrase qui dit ce que ces articles montrent ensemble et ce que cela change pour l'entreprise. Ne rien affirmer que les articles ne disent pas ; si l'addition ne montre rien de réel (homonymie, même dépêche reprise), écrire une analyse qui le dit en une phrase." : "Aucune tendance à signaler aujourd'hui.",
         },
+        apprentissage: await (async () => {
+          const [rch, sl] = await Promise.all([bilanRecherches(tenant.id, rows[0].data as Record<string, any>).catch(() => []), seuilsAppris(tenant.id, rows[0].data as Record<string, any>).catch(() => [])]);
+          return {
+            principe: "Réglages appris automatiquement à partir des éditions passées et des lectures. Ils complètent la configuration sans la modifier.",
+            seuils_par_theme: Object.fromEntries(sl.filter((x) => x.seuil !== x.base).map((x) => [x.theme, { seuil: x.seuil, raison: x.raison }])),
+            consigne_seuils: "Pour un thème présent dans `seuils_par_theme`, utiliser ce seuil à la place de `analyse.score_min`. Les autres thèmes gardent `analyse.score_min`.",
+            recherches: rch.filter((r) => r.statut !== "apprentissage" || r.requete_efficace || r.exclusions_probables.length).map((r) => ({ recherche: r.nom, theme: r.theme, statut: r.statut, editions: r.editions, retenus: r.retenus, requete_efficace: r.requete_efficace, exclusions_probables: r.exclusions_probables, conseil: r.conseil })),
+            consigne_recherches: "Pour chaque recherche listée : suivre son `conseil` ; partir de `requete_efficace` quand elle existe ; `peu_productive` = ne la lancer que les jours pairs du mois ; `a_reformuler` = changer de formulation ; `exclusions_probables` = mots qui n'ont amené que des résultats écartés : écarter un résultat qui les contient sauf s'il est clairement pertinent. Le budget libéré va aux recherches `productive` de priorité haute.",
+          };
+        })(),
         references: "Les consignes et les thèmes sont déjà complétés à partir du dossier d'entreprise (concurrents, fournisseurs, partenaires, implantations) : utiliser les mots-clés et les textes tels quels.",
         configuration: fiches ? { ...donnees, destinataires: fiches.map((f) => {
           const pub = ((donnees.destinataires as Record<string, unknown>[]) ?? []).find((d) => String(d.email || "").trim().toLowerCase() === f.email);
@@ -135,7 +147,10 @@ export function registerTools(server: McpServer, tenant: Tenant) {
                   ${a.sources ? JSON.stringify(a.sources) : null}::jsonb, ${a.confirmations ?? (a.sources?.length || null)}, ${dossierId}, ${a.proximite ?? null})`;
       }
       await marquerEmises(tenant.id);
-      return text({ archive: true, articles: articles.length });
+      // Apprentissage des sources : un site qui fournit régulièrement des articles envoyés devient une source lue directement.
+      const conf = (await q`SELECT data FROM configs WHERE tenant_id = ${tenant.id} AND statut = 'publie' ORDER BY version DESC LIMIT 1`) as { data: Record<string, any> }[];
+      const decouvertes = conf.length ? await Promise.race([decouvrir(tenant.id, conf[0].data), new Promise<[]>((r) => setTimeout(() => r([]), 12000))]).catch(() => []) : [];
+      return text({ archive: true, articles: articles.length, ...(decouvertes.length ? { sources_testees: decouvertes } : {}) });
     },
   );
 
@@ -233,7 +248,13 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         "Renvoie les retours « Utile / Hors sujet » sur N jours, organisés pour une notation PAR DESTINATAIRE : par_lecteur (les avis de chacun, qui ne jouent que sur son propre mail), collectif (avis de l'administrateur dans la console et convergences d'au moins 2 lecteurs, qui jouent pour tous), plus le bilan par thème. À lire au début de chaque édition ; la règle d'application est dans le champ regle.",
       inputSchema: z.object({ jours: z.number().int().min(1).max(90).default(30) }),
     },
-    async ({ jours }) => text({ ...(await preferences(tenant.id, jours)), par_theme: await statsParTheme(tenant.id, jours) }),
+    async ({ jours }) => text({
+      ...(await preferences(tenant.id, jours)), par_theme: await statsParTheme(tenant.id, jours),
+      lectures: {
+        regle: "Ouvertures d'articles (clics, robots exclus), PAR LECTEUR. Pour chaque destinataire, appliquer l'`ajustement` (-1, 0, +1) du thème et de la source de l'article dans `par_lecteur[son e-mail]` : il ne joue que sur son mail à lui et se cumule avec ses avis Utile / Hors sujet, le tout borné à ±1. Un lecteur `exploitable: false` n'ouvre pas assez d'articles pour qu'on en déduise quoi que ce soit (il lit peut-être dans le mail) : ne rien ajuster pour lui.",
+        par_lecteur: Object.fromEntries((await profilsLecture(tenant.id)).map((p) => [p.email, { recus: p.recus, ouverts: p.ouverts, taux: p.taux, exploitable: p.exploitable, themes: p.themes.filter((x) => x.ajustement), sources: p.sources.filter((x) => x.ajustement) }])),
+      },
+    }),
   );
 
   server.registerTool(
@@ -324,15 +345,19 @@ export function registerTools(server: McpServer, tenant: Tenant) {
     async ({ heures }) => {
       const rows = (await sql()`SELECT data FROM configs WHERE tenant_id = ${tenant.id} AND statut = 'publie' ORDER BY version DESC LIMIT 1`) as { data: Record<string, unknown> }[];
       if (!rows.length) return text({ erreur: "Aucune configuration publiée pour ce client." });
-      const sources = vue(rows[0].data).sources.filter((x) => x.actif);
+      const { lire: sources, en_pause } = await fluxALire(tenant.id, rows[0].data);
       const depuis = new Date(Date.now() - heures * 36e5);
-      const res = new Map((await lireFlux(sources.map((x) => x.url), depuis)).map((r) => [r.url, r]));
+      const lus = await lireFlux(sources.map((x) => x.url), depuis);
+      await noterLecture(tenant.id, lus).catch((e) => console.error("noterLecture", e));
+      const res = new Map(lus.map((r) => [r.url, r]));
+      const qual = await qualites(tenant.id).catch(() => new Map());
       // Mémoire de collecte : tout ce qui est lu est retenu, même ce qui ne sera pas envoyé.
       await memoriser(tenant.id, "flux", sources.flatMap((x) => (res.get(x.url)?.articles ?? []).map((a) => ({ titre: a.titre, url: a.url, date: a.date, extrait: a.extrait, source: x.nom || undefined }))));
       return text({
         fenetre_heures: heures,
         depuis: depuis.toISOString(),
-        sources: sources.map((x) => ({ nom: x.nom, filtre: x.filtre, exclure: x.exclure, ...(x.theme ? { theme_suggere: x.theme } : {}), ...res.get(x.url) })),
+        sources: sources.map((x) => ({ nom: x.nom, filtre: x.filtre, exclure: x.exclure, ...("theme" in x && x.theme ? { theme_suggere: x.theme } : {}), ...(x.apprise ? { apprise: true } : {}), qualite_30j: qual.get(domaine(x.url)) ?? null, ...res.get(x.url) })),
+        en_pause: en_pause.map((x) => ({ nom: x.nom, url: x.url, raison: "illisible plusieurs fois de suite : relu automatiquement dans 7 jours" })),
         illisibles: [...res.values()].filter((r) => r.statut !== "ok").map((r) => ({ url: r.url, statut: r.statut, erreur: r.erreur })),
         note: "Classer chaque article dans le thème (section du mail) qui lui correspond le mieux. Filtre « tout » : tous les articles sont candidats. Filtre « pertinent » : ne garder que les articles en rapport avec une recherche d'un thème. Écarter un article qui contient un mot de `exclure`. Dédoublonner par URL. Un article sans date (date null) est à vérifier avec echo_lire_pages.",
       });
@@ -368,6 +393,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
           date: z.string().optional().describe("Date de publication ISO si connue"),
           extrait: z.string().optional().describe("Une ou deux phrases : les noms propres et les lieux cités comptent"),
           sujets: z.array(z.string()).max(2).optional().describe("Étiquette courte et stable du fait de fond, ex. « Reste à charge zéro », « Déserts médicaux »"),
+          recherche: z.string().optional().describe("Nom de la recherche (themes[].recherches[].nom) qui a ramené ce résultat"),
         })).max(200),
       }),
     },
@@ -427,11 +453,16 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       const ordreThemes = [...(cfg.themes ?? [])]
         .map((t: any, i: number) => ({ nom: String(t.nom), r: (prio[String(t.priorite)] ?? 1) * 1000 + i }))
         .sort((a, b) => a.r - b.r).map((t) => t.nom);
-      const liens = inp.articles.length ? await creerLiens(tenant.id, inp.mode, email, inp.articles.map((a) => ({ titre: a.titre, url: a.url, theme: a.theme }))) : [];
+      const liens = inp.articles.length ? await creerLiens(tenant.id, inp.mode, email, inp.articles.map((a) => ({ titre: a.titre, url: a.url, theme: a.theme, source: a.source, score: a.score }))) : [];
       if (inp.tendances_analyses?.length) await noterAnalyses(tenant.id, inp.tendances_analyses);
       const tendances = (await aSignaler(tenant.id, cfg)).map((t) => ({ nom: t.nom, type: LIBELLE[t.type], constat: phrase(t), analyse: t.analyse ?? null,
         villes: t.villes.length ? `${t.villes.map((v) => v.ville).join(", ")} (${t.villes.reduce((n, v) => n + v.sites, 0)} de vos sites)` : null,
         articles: t.articles.slice(0, 3).map((a) => ({ titre: a.titre, url: a.url ?? undefined, source: a.source ?? undefined })) }));
+      // Les liens des tendances passent aussi par Echo, pour que leurs ouvertures comptent.
+      for (const t of tendances) {
+        const l = await creerLiens(tenant.id, inp.mode, email, t.articles.map((a) => ({ titre: a.titre, url: a.url, theme: "Tendances émergentes", source: a.source })), "tendance");
+        t.articles = t.articles.map((a, i) => ({ ...a, url: l[i]?.lire ?? a.url }));
+      }
       const now = new Date();
       const dateLongue = now.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", year: "numeric" });
       const dateObjet = now.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" });
@@ -448,7 +479,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         decisions: inp.decisions ?? [],
         dossiers: inp.dossiers ?? [],
         tendances,
-        articles: inp.articles.map((a, i) => ({ ...a, lien_utile: liens[i]?.utile, lien_hors_sujet: liens[i]?.hors_sujet })),
+        articles: inp.articles.map((a, i) => ({ ...a, lien_utile: liens[i]?.utile, lien_hors_sujet: liens[i]?.hors_sujet, lien_lire: liens[i]?.lire })),
         rien_de_nouveau: inp.rien_de_nouveau ?? null,
         chiffres_test: inp.mode === "test" ? inp.chiffres_test ?? null : null,
         contact: cfg.alertes?.email ?? null,

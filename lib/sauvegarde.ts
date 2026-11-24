@@ -16,11 +16,12 @@ export type Sauvegarde = {
   dossiers: Record<string, unknown>[]; actions: Record<string, unknown>[];
   avis: Record<string, unknown>[];
   collecte?: Record<string, unknown>[]; tendances?: Record<string, unknown>[];
+  lectures?: Record<string, unknown>[]; sources_apprises?: Record<string, unknown>[];
 };
 
 export async function exporter(t: { id: number; slug: string; nom: string }): Promise<Sauvegarde> {
   const q = sql();
-  const [pub, br, versions, historique, executions, dossiers, etapes, actions, avis, collecte, tendances] = await Promise.all([
+  const [pub, br, versions, historique, executions, dossiers, etapes, actions, avis, collecte, tendances, lectures, sources_apprises] = await Promise.all([
     published(t.id), draft(t.id),
     q`SELECT version, statut, note, created_at, data FROM configs WHERE tenant_id = ${t.id} ORDER BY version`,
     q`SELECT date_envoi, theme, titre, url, source, score, impact_type, impact_niveau, resume, destinataires, sources, confirmations, proximite
@@ -35,6 +36,10 @@ export async function exporter(t: { id: number; slug: string; nom: string }): Pr
         FROM avis a JOIN avis_liens l ON l.id = a.lien_id WHERE a.tenant_id = ${t.id} ORDER BY a.updated_at`,
     q`SELECT cle, date, titre, url, source, extrait, origine, sujets, created_at FROM collecte WHERE tenant_id = ${t.id} ORDER BY date`,
     q`SELECT type, nom, recents, habituel::float AS habituel, sources, villes, articles, commentaire AS analyse, detecte_le, emis_le FROM tendances WHERE tenant_id = ${t.id} ORDER BY detecte_le`,
+    q`SELECT l.id, l.email, l.titre, l.url, l.theme, l.source, l.score, l.origine, l.mode, l.created_at,
+        (SELECT json_agg(json_build_object('created_at', x.created_at, 'suspect', x.suspect)) FROM lectures x WHERE x.lien_id = l.id) AS clics
+      FROM avis_liens l WHERE l.tenant_id = ${t.id} AND EXISTS (SELECT 1 FROM lectures x WHERE x.lien_id = l.id) ORDER BY l.created_at`,
+    q`SELECT domaine, url, statut, articles, raison, decouverte_le, verifie_le FROM sources_apprises WHERE tenant_id = ${t.id}`,
   ]) as [Awaited<ReturnType<typeof published>>, Awaited<ReturnType<typeof draft>>, ...Record<string, unknown>[][]];
   const parDossier = new Map<string, Record<string, unknown>[]>();
   for (const e of etapes) { const k = String(e.dossier_id); parDossier.set(k, [...(parDossier.get(k) ?? []), { date: e.date, texte: e.texte, url: e.url }]); }
@@ -48,7 +53,7 @@ export async function exporter(t: { id: number; slug: string; nom: string }): Pr
     },
     historique, executions,
     dossiers: dossiers.map(({ id, ...d }) => ({ ...d, etapes: parDossier.get(String(id)) ?? [] })),
-    actions, avis, collecte, tendances,
+    actions, avis, collecte, tendances, lectures, sources_apprises,
   };
 }
 
@@ -143,6 +148,25 @@ export async function restaurer(tid: number, s: Sauvegarde) {
       SELECT ${tid}, ${txt(x.type)}, ${txt(x.nom)}, ${ent(x.recents) ?? 0}, ${Number(x.habituel) || 0}, ${ent(x.sources) ?? 0}, ${JSON.stringify(x.villes ?? [])}::jsonb, ${JSON.stringify(x.articles ?? [])}::jsonb,
              ${txt(x.analyse)}, ${d}::timestamptz, ${date(x.emis_le)}::timestamptz
       WHERE NOT EXISTS (SELECT 1 FROM tendances WHERE tenant_id = ${tid} AND type = ${txt(x.type)} AND nom = ${txt(x.nom)} AND detecte_le = ${d}::timestamptz)`;
+  }
+  for (const l of Array.isArray(s.lectures) ? s.lectures : []) {
+    const id = txt(l.id);
+    if (!id || !txt(l.titre)) continue;
+    await q`INSERT INTO avis_liens (id, tenant_id, email, titre, url, theme, mode, source, score, origine, created_at)
+      VALUES (${id}, ${tid}, ${txt(l.email)}, ${txt(l.titre)}, ${txt(l.url)}, ${txt(l.theme)}, ${txt(l.mode) ?? "reel"}, ${txt(l.source)}, ${ent(l.score)}, ${txt(l.origine) ?? "article"}, ${date(l.created_at) ?? new Date().toISOString()}::timestamptz)
+      ON CONFLICT (id) DO NOTHING`;
+    const deja = (await q`SELECT count(*)::int AS n FROM lectures WHERE lien_id = ${id}`) as { n: number }[];
+    if (deja[0].n) continue;
+    for (const c of (Array.isArray(l.clics) ? l.clics : []) as Record<string, unknown>[]) {
+      const d = date(c.created_at); if (!d) continue;
+      await q`INSERT INTO lectures (lien_id, tenant_id, created_at, suspect) SELECT ${id}, ${tid}, ${d}::timestamptz, ${c.suspect === true} WHERE EXISTS (SELECT 1 FROM avis_liens WHERE id = ${id} AND tenant_id = ${tid})`;
+    }
+  }
+  for (const a of Array.isArray(s.sources_apprises) ? s.sources_apprises : []) {
+    if (!txt(a.domaine)) continue;
+    await q`INSERT INTO sources_apprises (tenant_id, domaine, url, statut, articles, raison, decouverte_le, verifie_le)
+      VALUES (${tid}, ${txt(a.domaine)}, ${txt(a.url)}, ${txt(a.statut) ?? "active"}, ${ent(a.articles) ?? 0}, ${txt(a.raison)}, ${date(a.decouverte_le) ?? new Date().toISOString()}::timestamptz, ${date(a.verifie_le) ?? new Date().toISOString()}::timestamptz)
+      ON CONFLICT (tenant_id, domaine) DO NOTHING`;
   }
   return bilan;
 }
