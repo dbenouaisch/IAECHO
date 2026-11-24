@@ -91,7 +91,7 @@ export async function executions(tid: number, n = 30) {
 export function configParDefaut(nom: string, site = ""): Cfg {
   return {
     schema_version: 1,
-    entreprise: { nom, site, secteur: "", langue: "fr", pays: "FR", implantations: [], concurrents: [], chiffres_cles: "", projets: "", fournisseurs: "", calendrier: [] },
+    entreprise: { nom, site, secteur: "", langue: "fr", pays: "FR", implantations: [], concurrents: [], partenaires: [], chiffres_cles: "", projets: "", fournisseurs: "", calendrier: [] },
     identite: { nom_agent: "Echo", sous_titre: "Veille marché", objet: "{nom_agent} | Veille {entreprise} du {date}",
       couleur_accent: "#C24E00", couleur_bandeau: "#30395C", couleur_texte: "#3B495B", couleur_titre: "#212121",
       police_titres: "Arial", police_texte: "Arial", url_logo: "" },
@@ -99,11 +99,17 @@ export function configParDefaut(nom: string, site = ""): Cfg {
     collecte: { fraicheur_heures: 30, fraicheur_lundi_heures: 78, articles_par_theme: 10, recherche_web: true, recherches_web_max: 30 },
     analyse: { score_min: 3, max_articles: 15, essentiel_du_jour: true, anti_repetition_jours: 3, anti_repetition_recap_jours: 7 },
     alertes: { email: "" },
-    themes: [],
+    // Trois thèmes reliés au dossier d'entreprise : ils se remplissent dès que les listes sont saisies, sans rien retaper.
+    themes: [
+      { id: "t_concurrents", nom: "Concurrents", actif: true, priorite: "haute", auto: "concurrents", mots_cles: [], precision: [], exclure: [], sources_rss: [] },
+      { id: "t_fournisseurs", nom: "Fournisseurs et marques", actif: true, priorite: "normale", auto: "fournisseurs", mots_cles: [], precision: [], exclure: [], sources_rss: [] },
+      { id: "t_partenaires", nom: "Partenaires", actif: true, priorite: "normale", auto: "partenaires", mots_cles: [], precision: [], exclure: [], sources_rss: [] },
+    ],
     destinataires: [],
     consignes: {
-      contexte_entreprise: `${nom} : [décrire l'activité, les clients, l'offre et qui lit la veille].`,
-      criteres_pertinence: "Garder ce qui peut changer une décision des dirigeants. Écarter les communiqués sans information nouvelle et les doublons.",
+      contexte_entreprise: `${nom} : [décrire l'activité, les clients, l'offre et qui lit la veille]. Implantations : {implantations}. Fournisseurs et marques : {fournisseurs}. Partenaires : {partenaires}. Concurrents suivis : {concurrents}.`,
+      criteres_pertinence: "Garder ce qui peut changer une décision des dirigeants, en particulier tout mouvement d'un concurrent, d'un fournisseur ou d'un partenaire du dossier d'entreprise. Écarter les communiqués sans information nouvelle et les doublons.",
+      recherche_web: "Recherche les actualités publiées sur la période {periode} utiles aux dirigeants. Fais des recherches courtes et précises, une par sujet. Priorités : 1) concurrents : {concurrents} ; 2) fournisseurs et marques : {fournisseurs} ; 3) partenaires : {partenaires}. Ne garde que des articles datés de la période. Thèmes suivis : {thème}.",
       essentiel_du_jour: "3 à 5 points, 25 mots au plus par point, du plus important au moins important.",
       recap_semaine: "Le vendredi : 2 à 4 tendances de la semaine et les échéances datées à venir.",
     },

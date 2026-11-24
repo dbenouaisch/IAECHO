@@ -90,10 +90,10 @@ export function controles(cfg: Cfg): Controle[] {
     }
     const inconnus = [...texte.matchAll(/\{([a-zA-Zéèêàç_]{3,30})\}/g)].map((m) => m[1]).filter((k) => !(k in RENVOIS) && !AUTRES.has(k.toLowerCase()));
     if (inconnus.length) out.push({ libelle: `Renvoi inconnu dans la consigne « ${cle.replace(/_/g, " ")} »`, detail: `{${[...new Set(inconnus)].join("}, {")}} n'existe pas. Renvois possibles : {${Object.keys(RENVOIS).join("}, {")}}.`, lien: "consignes" });
-    for (const k of ["concurrents", "fournisseurs", "marques", "partenaires", "implantations"]) {
-      if (texte.includes(`{${k}}`) && !valeurs(cfg)[k]) out.push({ libelle: `La consigne « ${cle.replace(/_/g, " ")} » renvoie à une liste vide`, detail: `{${k}} n'est pas renseigné dans le dossier d'entreprise.`, lien: "entreprise" });
-    }
   }
-  for (const t of themes) if (t.auto && !motsAuto(t, cfg).length) out.push({ libelle: `Le thème « ${t.nom} » est relié à une liste vide`, detail: `Renseignez ${AUTO[t.auto] ?? t.auto} dans le dossier d'entreprise.`, lien: "entreprise" });
+  const renvoisVides = [...new Set(Object.values(consignes).filter((x) => typeof x === "string").flatMap((texte) => ["concurrents", "fournisseurs", "marques", "partenaires", "implantations"].filter((k) => texte.includes(`{${k}}`) && !valeurs(cfg)[k])))];
+  if (renvoisVides.length) out.push({ libelle: "Dossier d'entreprise à compléter", detail: `Les consignes y renvoient pour : ${renvoisVides.join(", ")}. Tant que ces listes sont vides, Echo travaille sans elles.`, lien: "entreprise" });
+  const vides = themes.filter((t) => t.auto && !motsAuto(t, cfg).length);
+  if (vides.length) out.push({ libelle: `${vides.length} thème${vides.length > 1 ? "s" : ""} en attente du dossier d'entreprise`, detail: `${vides.map((t) => `« ${t.nom} »`).join(", ")} : renseignez ${[...new Set(vides.map((t) => AUTO[t.auto] ?? t.auto))].join(", ")} dans le dossier d'entreprise, ils se rempliront seuls.`, lien: "entreprise" });
   return out;
 }
