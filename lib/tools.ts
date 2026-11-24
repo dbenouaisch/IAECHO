@@ -3,6 +3,7 @@ import type { createMcpHandler } from "mcp-handler";
 import { sql } from "./db";
 import type { Tenant } from "./tenants";
 import { creerLiens, recents, statsParTheme, preferences } from "./avis";
+import { saveWorking, working } from "./config";
 import { lireFlux, lirePages } from "./flux";
 import { rendreMail } from "./mail";
 import { cibleEnCours, effacerCible, fichesEnCours } from "./routine";
@@ -165,6 +166,45 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       }),
     },
     async ({ mode, destinataire_email, articles }) => text({ liens: await creerLiens(tenant.id, mode, destinataire_email, articles) }),
+  );
+
+  server.registerTool(
+    "echo_modifier_theme",
+    {
+      title: "Compléter un thème dans le brouillon",
+      description:
+        "Ajoute des mots-clés, précisions, exclusions ou flux RSS à UN thème, et peut changer sa priorité. La modification va dans le brouillon en cours (créé à partir de la version publiée s'il n'y en a pas) sans toucher au reste : rien n'est publié, l'utilisateur publie depuis la console. Ne l'appeler que sur demande explicite de l'utilisateur.",
+      inputSchema: z.object({
+        theme: z.string().describe("Identifiant (t30) ou nom exact du thème"),
+        ajouter_mots_cles: z.array(z.string()).max(40).optional(),
+        ajouter_precision: z.array(z.string()).max(40).optional(),
+        ajouter_exclure: z.array(z.string()).max(40).optional(),
+        ajouter_sources_rss: z.array(z.string().url()).max(20).optional(),
+        priorite: z.enum(["haute", "normale"]).optional(),
+      }),
+    },
+    async ({ theme, ajouter_mots_cles, ajouter_precision, ajouter_exclure, ajouter_sources_rss, priorite }) => {
+      const { v, isDraft } = await working(tenant.id);
+      if (!v) return text({ erreur: "Aucune configuration pour ce client." });
+      const data = structuredClone(v.data) as Record<string, any>;
+      const t = (data.themes ?? []).find((x: any) => x.id === theme || String(x.nom).toLowerCase() === theme.trim().toLowerCase());
+      if (!t) return text({ erreur: `Thème introuvable : ${theme}`, themes: (data.themes ?? []).map((x: any) => `${x.id} · ${x.nom}`) });
+      const fusion = (cle: string, ajout?: string[]) => {
+        const actuel: string[] = t[cle] ?? [];
+        const bas = new Set(actuel.map((x) => x.toLowerCase()));
+        const neufs = (ajout ?? []).map((x) => x.trim()).filter((x) => x && !bas.has(x.toLowerCase()));
+        t[cle] = [...actuel, ...neufs];
+        return neufs;
+      };
+      const ajoute = {
+        mots_cles: fusion("mots_cles", ajouter_mots_cles), precision: fusion("precision", ajouter_precision),
+        exclure: fusion("exclure", ajouter_exclure), sources_rss: fusion("sources_rss", ajouter_sources_rss),
+      };
+      const avant = t.priorite;
+      if (priorite) t.priorite = priorite;
+      await saveWorking(tenant.id, data, `Thème « ${t.nom} » complété par Claude`);
+      return text({ theme: `${t.id} · ${t.nom}`, brouillon: isDraft ? "brouillon existant complété" : `nouveau brouillon créé depuis la v${v.version} publiée`, ajoute, priorite: { avant, apres: t.priorite }, a_faire: "Publier depuis la console pour appliquer." });
+    },
   );
 
   server.registerTool(
