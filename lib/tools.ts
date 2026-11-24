@@ -64,7 +64,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       }
       const donnees = resoudre(rows[0].data as Record<string, unknown>) as Record<string, unknown>;
       const [tendances, mem] = await Promise.all([aSignaler(tenant.id, rows[0].data as Record<string, any>), etatMemoire(tenant.id).catch(() => null)]);
-      const sujetsConnus = ((await sql()`SELECT max(s) AS s, count(*)::int AS n FROM collecte, unnest(sujets) AS s WHERE tenant_id = ${tenant.id} AND date > now() - interval '90 days' GROUP BY lower(s) ORDER BY n DESC LIMIT 40`.catch(() => [])) as { s: string }[]).map((x) => x.s);
+      const sujetsConnus = ((await sql()`SELECT min(s) AS s, count(*)::int AS n FROM collecte, unnest(sujets) AS s WHERE tenant_id = ${tenant.id} AND date > now() - interval '90 days' GROUP BY lower(s) ORDER BY n DESC LIMIT 40`.catch(() => [])) as { s: string }[]).map((x) => x.s);
       const sansRien = recuAujourdhui ? Object.entries(recuAujourdhui).filter(([, n]) => !n).map(([e]) => e) : [];
       return text({
         client: tenant.nom, slug: tenant.slug, version: rows[0].version, publiee_le: rows[0].created_at, maintenant_paris: maintenant,
