@@ -21,7 +21,7 @@ Noter l'heure de début pour la durée.
 2. Déterminer le jour (lun… dim) à Paris. C'est le **jour du récap** si égal à `planning.jour_recap`.
 3. Appeler `echo_lire_historique` avec `jours = analyse.anti_repetition_recap_jours` le jour du récap, sinon `analyse.anti_repetition_jours` (7 si absent).
 4. Appeler `echo_lire_avis` (30 jours) : retours « Utile / Hors sujet » des lecteurs, utilisés à l'étape 4.
-5. Appeler `echo_lire_dossiers` (dossiers suivis, échéances) et `echo_lire_actions` (actions encore ouvertes) : la mémoire décisionnelle, utilisée aux étapes 4, 5 et 7.
+5. Appeler `echo_lire_dossiers` (dossiers suivis, échéances) et `echo_lire_actions` (actions déjà recommandées depuis 14 jours, à ne pas répéter) : la mémoire décisionnelle, utilisée aux étapes 4, 5 et 7.
 6. Si la réponse contient `envoi_immediat` (bouton « Envoyer maintenant » de la console) : n'envoyer qu'à `envoi_immediat.destinataires`. Regarder `deja_recu_aujourdhui` : un destinataire à 0 n'a encore rien reçu aujourd'hui, il reçoit **l'édition du jour complète** (les articles du jour présents dans l'historique, même déjà envoyés à d'autres, plus les nouveautés), avec son essentiel du jour. Un destinataire qui a déjà reçu l'édition ne reçoit que les nouveautés ; s'il n'y en a pas, rien pour lui. « Rien à envoyer » n'est possible que si **chaque** destinataire visé a déjà tout reçu.
 7. En mode `reel` : si `planning.actif` vaut `false` (agent en pause), ou si le jour n'est pas dans `planning.jours`, ne rien envoyer : journaliser `rien_a_envoyer` avec le résumé « agent en pause » ou « jour non prévu » et s'arrêter. (`planning.heure` est indicative : l'heure réelle est celle de la tâche planifiée.)
 
@@ -99,9 +99,9 @@ Un article entre dans le mail d'un destinataire si **sa note pour lui** ≥ `ana
 
 Si `analyse.essentiel_du_jour` : rédiger « L'essentiel du jour » selon `consignes.essentiel_du_jour`.
 
-**Décisions à prendre** : parmi les signaux retenus, dégager 0 à 3 décisions concrètes (pas « surveiller ») : titre à l'impératif, responsable sous forme de rôle (Direction, Réseau, Marketing, Finance, RH, Achats…), échéance si elle existe, enjeu chiffré ou qualifié. Ne pas reproposer une action déjà ouverte dans `echo_lire_actions`. Les jours calmes, aucune décision : ne rien inventer.
+**À faire cette semaine** : parmi les signaux retenus, dégager 0 à 3 actions concrètes à recommander (pas « surveiller ») : titre à l'impératif, responsable sous forme de rôle (Direction, Réseau, Marketing, Finance, RH, Achats…), échéance si elle existe, enjeu chiffré ou qualifié. Ne pas répéter une recommandation renvoyée par `echo_lire_actions`, sauf si un fait nouveau la relance : la reformuler alors et ajouter dans `enjeu` « déjà signalé le <date> ». Personne ne tient de registre : ne jamais écrire qu'une action est « faite », « ouverte » ou « en retard ». Les jours calmes, aucune action : ne rien inventer.
 Toute autre consigne de `consignes` (ton, style, sujets à suivre…) s'applique à l'analyse et à la rédaction.
-Le jour du récap (si `planning.jour_recap` n'est pas `non`) : préparer la **note de la semaine** selon `consignes.recap_semaine`, à partir de l'historique de la semaine, des dossiers suivis et des actions : 2 à 4 tendances, l'état de chaque dossier ouvert en une phrase (`dossiers[]` pour le mail), les échéances datées des 15 jours à venir, et le bilan des actions (faites, en retard).
+Le jour du récap (si `planning.jour_recap` n'est pas `non`) : préparer la **note de la semaine** selon `consignes.recap_semaine`, à partir de l'historique de la semaine et des dossiers suivis : 2 à 4 tendances, l'état de chaque dossier ouvert en une phrase (`dossiers[]` pour le mail) et les échéances datées des 15 jours à venir.
 
 Si aucun article n'est retenu :
 - en mode `reel` et `planning.envoyer_si_vide` faux : pas d'envoi, journaliser `rien_a_envoyer` ;
@@ -118,7 +118,7 @@ Un mail par destinataire `actif` (en mode test : un mail par adresse de test, co
 - `essentiel` : liste de points `{ sujet (2 à 5 mots), texte (une phrase : ce que ça change et l'action ou l'échéance) }`, 3 à 5 au plus, le plus important d'abord ;
 - `articles` : pour chacun `theme` (nom exact du thème), `titre`, `url`, `source`, `date` lisible (« 20 novembre »), `score`, `impact_type` (`opportunite` | `info` | `risque`), `impact_niveau`, `resume` (2 à 3 phrases), `pour_entreprise` (une phrase), `action` (action suggérée courte), `confirmations` (nombre de sources), `proximite` (implantation concernée), `dossier` ;
 - `tendances_analyses` : seulement si `tendances_emergentes.a_signaler` (réponse de `echo_lire_configuration`) n'est pas vide. Pour chaque tendance, relire ses articles et écrire `{ nom, analyse }` : **une phrase** qui dit ce que ces articles montrent ensemble et ce que cela change pour l'entreprise (citer les villes du client concernées s'il y en a). Ne rien affirmer que les articles ne disent pas. Si l'addition ne montre rien de réel (homonyme, même dépêche reprise par plusieurs sites), le dire en une phrase. Le bloc « Tendances émergentes » est mis en page par le serveur : ne pas le répéter dans `essentiel`, sauf si la tendance appelle une décision ;
-- `decisions` : les décisions à prendre de l'étape 4 (titre, responsable, echeance lisible, enjeu) ;
+- `decisions` : les actions recommandées de l'étape 4 (titre, responsable, echeance lisible, enjeu), affichées dans le bloc « À faire cette semaine » ;
 - le jour du récap : `dossiers` = `[{ nom, etat, echeance }]` ;
 - le jour du récap : `recap` = `{ tendances: [...], echeances: ["date : événement", ...] }` ;
 - si aucun article (mail « rien de nouveau » en mode test) : `rien_de_nouveau` ; en mode test : `chiffres_test`.
@@ -136,7 +136,7 @@ Envoyer chaque mail avec l'outil Gmail `send_message` : `to` = l'adresse, `subje
 1. Mode `reel` : `echo_archiver_envoi` avec les articles envoyés (y compris `sources`, `confirmations`, `dossier`, `proximite`) et les adresses qui les ont **réellement** reçus : un appel par groupe de destinataires ayant reçu les mêmes articles (un appel par destinataire si leurs mails diffèrent). Mode `test` : ne pas archiver.
    Puis, mode `reel` uniquement :
    - `echo_maj_dossier` pour chaque dossier touché par un signal du jour : une étape datée (le fait, l'URL), l'état mis à jour en une phrase, la liste complète des échéances à venir. Ouvrir ici les nouveaux dossiers repérés à l'étape 4 (avec `description`). Clore un dossier dont le sujet est terminé.
-   - `echo_proposer_actions` avec les décisions de l'étape 4 (titre, detail, responsable, echeance AAAA-MM-JJ, enjeu, source_titre, source_url, dossier).
+   - `echo_proposer_actions` avec les actions recommandées de l'étape 4, pour ne pas les répéter les jours suivants (titre, detail, responsable, echeance AAAA-MM-JJ, enjeu, source_titre, source_url, dossier).
 2. Toujours : `echo_journaliser_execution` avec mode, statut, articles_collectes, articles_retenus, mails_envoyes, duree_secondes, un résumé d'une ligne, et `details` = `{ "rejets": { "<raison>": <nombre> }, "exemples_rejets": [{ "titre", "raison" }] (10 au plus), "themes": { "<thème>": { "collectes", "retenus" } } }`.
 
 ## En cas d'échec

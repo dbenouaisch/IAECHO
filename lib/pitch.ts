@@ -76,7 +76,7 @@ export async function pitchClient(tenantId: number, cfg: Cfg): Promise<PointPitc
     {
       ico: "💡", chiffre: String(h.n ?? 0), unite: `article${h.n > 1 ? "s" : ""} envoyé${h.n > 1 ? "s" : ""} en 30 jours`,
       titre: "Ce que ça change, et quoi faire",
-      texte: `${h.opp ? `${pl(h.opp, "opportunité")}` : "0 opportunité"}, ${h.risques ? `${pl(h.risques, "risque")}` : "0 risque"}, chacun avec l'enjeu pour ${nom} et une action. ${ac.n ? `${pl(ac.n, "décision proposée", "décisions proposées")}, ${ac.faites} faite${ac.faites > 1 ? "s" : ""}.` : "L'essentiel du jour se lit en une minute."}`,
+      texte: `${h.opp ? `${pl(h.opp, "opportunité")}` : "0 opportunité"}, ${h.risques ? `${pl(h.risques, "risque")}` : "0 risque"}, chacun avec l'enjeu pour ${nom} et une action. L'essentiel du jour se lit en une minute.`,
     },
     {
       ico: "🧠", chiffre: tauxUtile !== null ? `${tauxUtile} %` : String(dests.length), unite: tauxUtile !== null ? `jugé utile (${nAvis} avis)` : `lecteur${dests.length > 1 ? "s" : ""}, ${formats} format${formats > 1 ? "s" : ""}`,

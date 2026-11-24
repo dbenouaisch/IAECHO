@@ -3,7 +3,7 @@ import { getSession } from "@/lib/auth";
 import { published, tenantBySlug } from "@/lib/config";
 import { sql } from "@/lib/db";
 import { pilotage } from "@/lib/stats";
-import { listeActions, prochainesEcheances, valeur } from "@/lib/decision";
+import { prochainesEcheances, valeur } from "@/lib/decision";
 import { envoyerEdition } from "../actions";
 import { Anneau, BarresJour, BarresTheme, COULEURS } from "../Graphiques";
 import Pitch from "../Pitch";
@@ -19,8 +19,8 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   const { slug } = await params;
   const sp = await searchParams;
   const t = (await tenantBySlug(slug))!;
-  const [p, st, session, val, actionsOuvertes, ech, rt] = await Promise.all([
-    published(t.id), pilotage(t.id, slug), getSession(), valeur(t.id), listeActions(t.id, "ouverte", 5), prochainesEcheances(t.id, 14),
+  const [p, st, session, val, ech, rt] = await Promise.all([
+    published(t.id), pilotage(t.id, slug), getSession(), valeur(t.id), prochainesEcheances(t.id, 14),
     sql()`SELECT routine_hint, envoi_manuel_le FROM tenants WHERE id = ${t.id}`.then((r) => (r as { routine_hint: string | null; envoi_manuel_le: string | null }[])[0]),
   ]);
   const c = p?.data ?? {};
@@ -97,19 +97,14 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
       <section className="card valeur">
         <div className="row between"><h2 style={{ margin: 0 }}>Ce que la veille a produit</h2><span className="muted">30 derniers jours</span></div>
         <div className="valeur-grid">
+          <div><span className="v">{val.articles_lus}</span><span className="muted">articles lus à votre place</span></div>
           <div><span className="v">{val.signaux_confirmes}</span><span className="muted">signaux confirmés par plusieurs sources</span></div>
           <div><span className="v">{val.signaux_proches}</span><span className="muted">signaux près de vos implantations</span></div>
-          <div><span className="v" style={{ color: val.actions.en_retard ? COULEURS.ko : undefined }}>{val.actions.ouvertes}</span><span className="muted">actions à prendre{val.actions.en_retard ? `, dont ${val.actions.en_retard} en retard` : ""}</span></div>
-          <div><span className="v" style={{ color: COULEURS.ok }}>{val.actions.faites}</span><span className="muted">actions faites</span></div>
-          <div><span className="v">{val.dossiers_ouverts}</span><span className="muted">dossiers suivis</span></div>
+          <div><span className="v">{val.recommandations}</span><span className="muted">actions recommandées dans les bulletins</span></div>
+          <div><span className="v">{val.tendances}</span><span className="muted">tendances émergentes détectées</span></div>
           <div><span className="v" style={{ color: val.echeances_15j ? COULEURS.warn : undefined }}>{val.echeances_15j}</span><span className="muted">échéances sous 15 jours</span></div>
         </div>
-        {(actionsOuvertes.length > 0 || ech.length > 0) && (
-          <div className="grid two" style={{ marginTop: 14 }}>
-            {actionsOuvertes.length > 0 && <div><div className="resume-t" style={{ marginBottom: 6 }}>Prochaines actions</div><ul className="mini">{actionsOuvertes.map((a) => <li key={a.id}><strong>{a.titre}</strong>{a.responsable ? ` · ${a.responsable}` : ""}{a.echeance ? ` · ${new Date(a.echeance + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}` : ""}</li>)}</ul><Link href={`/admin/${slug}/actions`} style={{ fontSize: 13 }}>Toutes les actions</Link></div>}
-            {ech.length > 0 && <div><div className="resume-t" style={{ marginBottom: 6 }}>Échéances sous 14 jours</div><ul className="mini">{ech.map((e, i) => <li key={i}><strong>{new Date(e.date + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</strong> · {e.libelle} <span className="muted">({e.dossier})</span></li>)}</ul><Link href={`/admin/${slug}/dossiers`} style={{ fontSize: 13 }}>Tous les dossiers</Link></div>}
-          </div>
-        )}
+        {ech.length > 0 && <div style={{ marginTop: 14 }}><div className="resume-t" style={{ marginBottom: 6 }}>Échéances sous 14 jours</div><ul className="mini">{ech.map((e, i) => <li key={i}><strong>{new Date(e.date + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</strong> · {e.libelle} <span className="muted">({e.dossier})</span></li>)}</ul><Link href={`/admin/${slug}/dossiers`} style={{ fontSize: 13 }}>Tous les dossiers</Link></div>}
       </section>
 
       {/* Bloc 3 : graphiques */}

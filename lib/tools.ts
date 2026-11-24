@@ -10,7 +10,7 @@ import { lireFlux, lirePages } from "./flux";
 import { rendreMail } from "./mail";
 import { cibleEnCours, effacerCible, fichesEnCours } from "./routine";
 import { aSignaler, etat as etatMemoire, marquerEmises, memoriser, noterAnalyses, phrase, LIBELLE } from "./emergence";
-import { ajouterActions, listeActions, listeDossiers, majDossier, etapes as etapesDossier, prochainesEcheances } from "./decision";
+import { ajouterActions, recommandationsRecentes, RAPPEL, listeActions, listeDossiers, majDossier, etapes as etapesDossier, prochainesEcheances } from "./decision";
 
 type McpServer = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
 
@@ -69,7 +69,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       return text({
         client: tenant.nom, slug: tenant.slug, version: rows[0].version, publiee_le: rows[0].created_at, maintenant_paris: maintenant,
         collecte_conseillee: "1) Sources : appeler une fois echo_lire_flux, qui lit tous les flux de `sources` (jamais WebFetch) ; classer chaque article dans le thème qui lui correspond le mieux ; pour une source au filtre « pertinent », ne garder que les articles en rapport avec une recherche d'un thème. 2) Recherches : pour chaque thème actif, chaque recherche active de `themes[].recherches` donne lieu à une recherche web avec ses mots-clés et ses précisions (priorité haute d'abord, dans la limite du budget) ; ses mots à exclure s'appliquent à ses résultats. 3) Un article porte le nom du THÈME (section du mail), pas celui de la recherche. Pour dater ou résumer un résultat de recherche web, utiliser echo_lire_pages.",
-        memoire: "Dossiers suivis : echo_lire_dossiers. Actions ouvertes : echo_lire_actions. Après l'envoi : echo_maj_dossier pour chaque dossier qui a bougé, echo_proposer_actions pour les décisions à prendre.",
+        memoire: "Dossiers suivis : echo_lire_dossiers. Recommandations déjà faites (à ne pas répéter) : echo_lire_actions. Après l'envoi : echo_maj_dossier pour chaque dossier qui a bougé, echo_proposer_actions pour mémoriser les actions recommandées dans le bulletin.",
         ...(cible ? { envoi_immediat: {
           destinataires: cible,
           deja_recu_aujourdhui: recuAujourdhui,
@@ -401,7 +401,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
           proximite: z.string().optional().describe("Implantation concernée, ex. « centre de Boulogne-Billancourt »"),
           dossier: z.string().optional().describe("Dossier suivi auquel le signal se rattache"),
         })).max(40).default([]),
-        decisions: z.array(z.object({ titre: z.string(), responsable: z.string().optional(), echeance: z.string().optional().describe("Date lisible ou AAAA-MM-JJ"), enjeu: z.string().optional() })).max(6).optional().describe("Décisions à prendre, affichées en bloc après l'essentiel"),
+        decisions: z.array(z.object({ titre: z.string(), responsable: z.string().optional(), echeance: z.string().optional().describe("Date lisible ou AAAA-MM-JJ"), enjeu: z.string().optional() })).max(6).optional().describe("Actions recommandées, affichées dans le bloc « À faire cette semaine » après l'essentiel"),
         dossiers: z.array(z.object({ nom: z.string(), etat: z.string(), echeance: z.string().optional() })).max(8).optional().describe("Jour du récap : état des dossiers suivis"),
         recap: z.object({ tendances: z.array(z.string()).optional(), echeances: z.array(z.string()).optional() }).optional(),
         tendances_analyses: z.array(z.object({ nom: z.string(), analyse: z.string() })).max(5).optional().describe("Une phrase d'analyse par tendance émergente signalée dans echo_lire_configuration (tendances_emergentes.a_signaler)"),
@@ -492,17 +492,20 @@ export function registerTools(server: McpServer, tenant: Tenant) {
   server.registerTool(
     "echo_lire_actions",
     {
-      title: "Lire le registre des actions",
-      description: "Renvoie les actions ouvertes (décisions à prendre proposées par les éditions précédentes) pour ne pas les reproposer et pour la note hebdomadaire.",
-      inputSchema: z.object({ statut: z.enum(["ouverte", "faite", "ecartee"]).optional(), limite: z.number().int().min(1).max(200).default(60) }),
+      title: "Lire les recommandations récentes",
+      description: `Renvoie les actions déjà recommandées dans les bulletins des ${RAPPEL} derniers jours, pour ne pas les répéter. Il n'y a pas de suivi manuel : passé ce délai, une recommandation est considérée comme close.`,
+      inputSchema: z.object({ statut: z.enum(["ouverte", "faite", "ecartee"]).optional().describe("Ignoré"), limite: z.number().int().min(1).max(200).default(60).describe("Ignoré") }),
     },
-    async ({ statut, limite }) => text({ actions: await listeActions(tenant.id, statut, limite) }),
+    async () => {
+      const recentes = await recommandationsRecentes(tenant.id);
+      return text({ actions: recentes, regle: `Ne pas reproposer une de ces recommandations, sauf si un FAIT NOUVEAU la relance : dans ce cas la reformuler et ajouter dans son enjeu « déjà signalé le <date> ». Personne ne tient de registre : ne jamais parler d'actions « faites », « ouvertes » ou « en retard ».` });
+    },
   );
 
   server.registerTool(
     "echo_proposer_actions",
     {
-      title: "Proposer des actions à prendre",
+      title: "Mémoriser les actions recommandées",
       description: "Enregistre dans le registre les décisions ou actions que l'édition du jour recommande : titre à l'impératif, responsable (rôle : Direction, Réseau, Marketing, Finance, RH, Achats…), échéance si elle existe, enjeu chiffré ou qualifié, article source, dossier. Une action = une décision concrète, pas « surveiller ». 0 à 3 par édition. Les doublons d'actions encore ouvertes sont ignorés.",
       inputSchema: z.object({
         actions: z.array(z.object({

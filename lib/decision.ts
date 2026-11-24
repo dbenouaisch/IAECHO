@@ -53,6 +53,14 @@ export async function listeActions(tenantId: number, statut?: Action["statut"], 
 }
 
 /** Ajoute des actions proposées par une édition, en ignorant les doublons (même titre, encore ouverte). */
+/** Une recommandation n'est pas reproposée pendant ce nombre de jours ; ensuite elle est considérée comme close, sans suivi manuel. */
+export const RAPPEL = 14;
+
+export async function recommandationsRecentes(tenantId: number): Promise<{ titre: string; responsable: string | null; echeance: string | null; enjeu: string | null; source_titre: string | null; proposee_le: string }[]> {
+  return (await sql()`SELECT titre, responsable, echeance::text AS echeance, enjeu, source_titre, created_at::date::text AS proposee_le FROM actions
+    WHERE tenant_id = ${tenantId} AND created_at > now() - make_interval(days => ${RAPPEL}) ORDER BY created_at DESC LIMIT 40`) as never;
+}
+
 export async function ajouterActions(tenantId: number, actions: { titre: string; detail?: string; responsable?: string; echeance?: string; enjeu?: string; source_titre?: string; source_url?: string; dossier?: string }[]) {
   const q = sql();
   const ids: number[] = [];
@@ -60,7 +68,7 @@ export async function ajouterActions(tenantId: number, actions: { titre: string;
   for (const a of actions) {
     const titre = a.titre.trim().slice(0, 200);
     if (!titre) continue;
-    const dup = (await q`SELECT id FROM actions WHERE tenant_id = ${tenantId} AND statut = 'ouverte' AND lower(titre) = lower(${titre})`) as { id: number }[];
+    const dup = (await q`SELECT id FROM actions WHERE tenant_id = ${tenantId} AND created_at > now() - make_interval(days => ${RAPPEL}) AND lower(titre) = lower(${titre})`) as { id: number }[];
     if (dup.length) { ignorees++; continue; }
     let dossierId: number | null = null;
     if (a.dossier) {
@@ -85,15 +93,14 @@ export async function valeur(tenantId: number) {
   const [sig, act, dos] = await Promise.all([
     q`SELECT count(*) FILTER (WHERE confirmations >= 2)::int AS confirmes, count(*) FILTER (WHERE proximite IS NOT NULL)::int AS proches
       FROM historique WHERE tenant_id = ${tenantId} AND date_envoi > now() - interval '30 days'`,
-    q`SELECT count(*) FILTER (WHERE statut = 'ouverte')::int AS ouvertes, count(*) FILTER (WHERE statut = 'faite')::int AS faites,
-      count(*) FILTER (WHERE statut = 'ouverte' AND echeance IS NOT NULL AND echeance < current_date)::int AS en_retard,
-      count(*) FILTER (WHERE statut = 'ouverte' AND echeance BETWEEN current_date AND current_date + 7)::int AS cette_semaine
-      FROM actions WHERE tenant_id = ${tenantId}`,
+    q`SELECT (SELECT coalesce(sum(articles_collectes), 0)::int FROM executions WHERE tenant_id = ${tenantId} AND mode = 'reel' AND created_at > now() - interval '30 days') AS lus,
+      (SELECT count(*)::int FROM tendances WHERE tenant_id = ${tenantId} AND detecte_le > now() - interval '30 days') AS tendances,
+      (SELECT count(*)::int FROM actions WHERE tenant_id = ${tenantId} AND created_at > now() - interval '30 days') AS recommandations`,
     q`SELECT count(*) FILTER (WHERE statut = 'ouvert')::int AS ouverts,
       (SELECT count(*)::int FROM dossiers d, jsonb_array_elements(d.echeances) e WHERE d.tenant_id = ${tenantId} AND d.statut = 'ouvert' AND (e->>'date')::date BETWEEN current_date AND current_date + 14) AS echeances_15j
       FROM dossiers WHERE tenant_id = ${tenantId}`,
   ]) as [any[], any[], any[]];
-  return { signaux_confirmes: sig[0]?.confirmes ?? 0, signaux_proches: sig[0]?.proches ?? 0, actions: act[0] ?? { ouvertes: 0, faites: 0, en_retard: 0, cette_semaine: 0 }, dossiers_ouverts: dos[0]?.ouverts ?? 0, echeances_15j: dos[0]?.echeances_15j ?? 0 };
+  return { signaux_confirmes: sig[0]?.confirmes ?? 0, signaux_proches: sig[0]?.proches ?? 0, articles_lus: act[0]?.lus ?? 0, tendances: act[0]?.tendances ?? 0, recommandations: act[0]?.recommandations ?? 0, dossiers_ouverts: dos[0]?.ouverts ?? 0, echeances_15j: dos[0]?.echeances_15j ?? 0 };
 }
 
 /** Prochaines échéances tous dossiers confondus. */

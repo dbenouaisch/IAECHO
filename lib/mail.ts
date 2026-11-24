@@ -163,7 +163,7 @@ ${d.essentiel.map((p) => `<div style="${fX}font-size:15px;line-height:22px;color
 
   const decisions = d.decisions?.length
     ? `<tr><td style="padding:0 0 18px 0;">${tab(`<tr>${cell(B, `border-radius:10px;padding:16px 18px;${fX}font-size:15px;line-height:22px;color:#FFFFFF;`,
-        `<div style="${fT}font-size:17px;line-height:22px;font-weight:800;color:${A};padding-bottom:8px;">Décisions à prendre</div>
+        `<div style="${fT}font-size:17px;line-height:22px;font-weight:800;color:${A};padding-bottom:8px;">À faire cette semaine</div>
 ${d.decisions.map((x, i) => `<div style="padding:8px 0;${i ? "border-top:1px solid rgba(255,255,255,.14);" : ""}"><div style="font-weight:700;">${i + 1}. ${esc(x.titre)}</div><div style="font-size:13px;color:#D3D8E2;">${[x.responsable ? `Qui : ${esc(x.responsable)}` : "", x.echeance ? `Quand : ${esc(x.echeance)}` : "", x.enjeu ? `Enjeu : ${esc(x.enjeu)}` : ""].filter(Boolean).join(" · ")}</div></div>`).join("")}`)}</tr>`)}</td></tr>` : "";
   const tendancesBloc = d.tendances?.length
     ? `<tr><td style="padding:0 0 18px 0;">${tab(`<tr>${cell("#FFF7EF", `border-radius:10px;border:1px solid #F3D3B8;padding:14px 16px;`,
@@ -233,7 +233,7 @@ ${d.chiffres_test ? `<tr><td style="padding:0 0 16px 0;">${tab(`<tr>${cell("#F7F
   // Version texte
   const L: string[] = [`${agent} · ${I.sous_titre || "Veille"} — ${d.entreprise}`, d.dateLongue, "", `Bonjour${d.prenom ? " " + d.prenom : ""},`, ""];
   if (d.essentiel.length) { L.push("L'ESSENTIEL DU JOUR"); d.essentiel.forEach((p, i) => L.push(`${i + 1}. ${p.sujet ? p.sujet + " : " : ""}${p.texte}`)); L.push(""); }
-  if (d.decisions?.length) { L.push("DÉCISIONS À PRENDRE"); d.decisions.forEach((x, i) => L.push(`${i + 1}. ${x.titre}${x.responsable ? ` — ${x.responsable}` : ""}${x.echeance ? ` — ${x.echeance}` : ""}`)); L.push(""); }
+  if (d.decisions?.length) { L.push("À FAIRE CETTE SEMAINE"); d.decisions.forEach((x, i) => L.push(`${i + 1}. ${x.titre}${x.responsable ? ` — ${x.responsable}` : ""}${x.echeance ? ` — ${x.echeance}` : ""}`)); L.push(""); }
   if (d.tendances?.length) { L.push("TENDANCES ÉMERGENTES"); d.tendances.forEach((x) => { L.push(`- ${x.nom} (${x.type}) : ${x.constat}.${x.analyse ? " " + x.analyse : ""}${x.villes ? ` Villes où vous êtes présent citées : ${x.villes}.` : ""}`); x.articles.forEach((a) => L.push(`  ${a.titre}${a.url ? " — " + a.url : ""}`)); }); L.push(""); }
   for (const th of themes) {
     L.push(th.toUpperCase(), "");
