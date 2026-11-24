@@ -5,6 +5,7 @@ import type { Tenant } from "./tenants";
 import { creerLiens, recents, statsParTheme, preferences } from "./avis";
 import { saveWorking, working } from "./config";
 import { resoudre } from "./references";
+import { convertir, vue } from "./themes";
 import { lireFlux, lirePages } from "./flux";
 import { rendreMail } from "./mail";
 import { cibleEnCours, effacerCible, fichesEnCours } from "./routine";
@@ -38,7 +39,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
     {
       title: "Lire la configuration publiée",
       description:
-        "Renvoie la configuration publiée de l'agent de veille de ce client : entreprise, identité du mail, planning, collecte, analyse, thèmes, destinataires et consignes. À appeler au début de chaque édition.",
+        "Renvoie la configuration publiée de l'agent de veille de ce client : entreprise, identité du mail, planning, collecte, analyse, thèmes (sections du mail) avec leurs recherches web, sources (flux RSS), destinataires et consignes. À appeler au début de chaque édition.",
       inputSchema: z.object({}),
     },
     async () => {
@@ -64,7 +65,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       const sansRien = recuAujourdhui ? Object.entries(recuAujourdhui).filter(([, n]) => !n).map(([e]) => e) : [];
       return text({
         client: tenant.nom, slug: tenant.slug, version: rows[0].version, publiee_le: rows[0].created_at, maintenant_paris: maintenant,
-        collecte_conseillee: "Lire les flux RSS des thèmes avec echo_lire_flux (lecture côté serveur, dates incluses) et non avec WebFetch. Pour dater ou résumer un résultat de recherche web, utiliser echo_lire_pages.",
+        collecte_conseillee: "1) Sources : appeler une fois echo_lire_flux, qui lit tous les flux de `sources` (jamais WebFetch) ; classer chaque article dans le thème qui lui correspond le mieux ; pour une source au filtre « pertinent », ne garder que les articles en rapport avec une recherche d'un thème. 2) Recherches : pour chaque thème actif, chaque recherche active de `themes[].recherches` donne lieu à une recherche web avec ses mots-clés et ses précisions (priorité haute d'abord, dans la limite du budget) ; ses mots à exclure s'appliquent à ses résultats. 3) Un article porte le nom du THÈME (section du mail), pas celui de la recherche. Pour dater ou résumer un résultat de recherche web, utiliser echo_lire_pages.",
         memoire: "Dossiers suivis : echo_lire_dossiers. Actions ouvertes : echo_lire_actions. Après l'envoi : echo_maj_dossier pour chaque dossier qui a bougé, echo_proposer_actions pour les décisions à prendre.",
         ...(cible ? { envoi_immediat: {
           destinataires: cible,
@@ -176,9 +177,9 @@ export function registerTools(server: McpServer, tenant: Tenant) {
     {
       title: "Compléter un thème dans le brouillon",
       description:
-        "Ajoute des mots-clés, précisions, exclusions ou flux RSS à UN thème, et peut changer sa priorité. La modification va dans le brouillon en cours (créé à partir de la version publiée s'il n'y en a pas) sans toucher au reste : rien n'est publié, l'utilisateur publie depuis la console. Ne l'appeler que sur demande explicite de l'utilisateur.",
+        "Ajoute des mots-clés, précisions ou exclusions à UNE recherche d'un thème (ou des flux aux sources), et peut changer sa priorité. La modification va dans le brouillon en cours (créé à partir de la version publiée s'il n'y en a pas) sans toucher au reste : rien n'est publié, l'utilisateur publie depuis la console. Ne l'appeler que sur demande explicite de l'utilisateur.",
       inputSchema: z.object({
-        theme: z.string().describe("Identifiant (t30) ou nom exact du thème"),
+        theme: z.string().describe("Nom ou identifiant de la recherche (ou du thème s'il n'a qu'une recherche)"),
         ajouter_mots_cles: z.array(z.string()).max(40).optional(),
         ajouter_precision: z.array(z.string()).max(40).optional(),
         ajouter_exclure: z.array(z.string()).max(40).optional(),
@@ -190,23 +191,26 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       const { v, isDraft } = await working(tenant.id);
       if (!v) return text({ erreur: "Aucune configuration pour ce client." });
       const data = structuredClone(v.data) as Record<string, any>;
-      const t = (data.themes ?? []).find((x: any) => x.id === theme || String(x.nom).toLowerCase() === theme.trim().toLowerCase());
-      if (!t) return text({ erreur: `Thème introuvable : ${theme}`, themes: (data.themes ?? []).map((x: any) => `${x.id} · ${x.nom}`) });
-      const fusion = (cle: string, ajout?: string[]) => {
-        const actuel: string[] = t[cle] ?? [];
+      convertir(data);
+      const cible = theme.trim().toLowerCase();
+      const toutes = (data.themes as any[]).flatMap((t) => (t.recherches as any[]).map((r) => ({ t, r })));
+      const trouve = toutes.find(({ r }) => r.id === theme || String(r.nom).toLowerCase() === cible)
+        ?? toutes.find(({ t }) => (t.id === theme || String(t.nom).toLowerCase() === cible) && t.recherches.length === 1);
+      if (!trouve) return text({ erreur: `Recherche introuvable : ${theme}. Donner le nom ou l'identifiant d'une recherche.`, recherches: toutes.map(({ t, r }) => `${r.id} · ${t.nom} › ${r.nom}`) });
+      const { t, r } = trouve;
+      const fusion = (obj: any, cle: string, ajout?: string[]) => {
+        const actuel: string[] = obj[cle] ?? [];
         const bas = new Set(actuel.map((x) => x.toLowerCase()));
         const neufs = (ajout ?? []).map((x) => x.trim()).filter((x) => x && !bas.has(x.toLowerCase()));
-        t[cle] = [...actuel, ...neufs];
+        obj[cle] = [...actuel, ...neufs];
         return neufs;
       };
-      const ajoute = {
-        mots_cles: fusion("mots_cles", ajouter_mots_cles), precision: fusion("precision", ajouter_precision),
-        exclure: fusion("exclure", ajouter_exclure), sources_rss: fusion("sources_rss", ajouter_sources_rss),
-      };
-      const avant = t.priorite;
-      if (priorite) t.priorite = priorite;
-      await saveWorking(tenant.id, data, `Thème « ${t.nom} » complété par Claude`);
-      return text({ theme: `${t.id} · ${t.nom}`, brouillon: isDraft ? "brouillon existant complété" : `nouveau brouillon créé depuis la v${v.version} publiée`, ajoute, priorite: { avant, apres: t.priorite }, a_faire: "Publier depuis la console pour appliquer." });
+      const ajoute = { mots_cles: fusion(r, "mots_cles", ajouter_mots_cles), precision: fusion(r, "precision", ajouter_precision), exclure: fusion(r, "exclure", ajouter_exclure), sources: [] as string[] };
+      for (const u of ajouter_sources_rss ?? []) if (!(data.sources as any[]).some((x) => x.url === u)) { data.sources.push({ url: u, nom: "", actif: true, filtre: "pertinent", exclure: [] }); ajoute.sources.push(u); }
+      const avant = r.priorite;
+      if (priorite) r.priorite = priorite;
+      await saveWorking(tenant.id, data, `Recherche « ${r.nom} » complétée par Claude`);
+      return text({ recherche: `${t.nom} › ${r.nom}`, brouillon: isDraft ? "brouillon existant complété" : `nouveau brouillon créé depuis la v${v.version} publiée`, ajoute, priorite: { avant, apres: r.priorite }, a_faire: "Publier depuis la console pour appliquer." });
     },
   );
 
@@ -300,29 +304,24 @@ export function registerTools(server: McpServer, tenant: Tenant) {
     {
       title: "Lire les flux RSS des thèmes",
       description:
-        "Lit côté serveur Echo tous les flux RSS/Atom des thèmes actifs de la configuration publiée et renvoie, par thème, les articles (titre, url, date ISO, extrait) publiés dans la fenêtre demandée. À utiliser à la place de WebFetch pour les flux : plus rapide, daté, sans autorisation à demander. Respecte robots.txt.",
+        "Lit côté serveur Echo tous les flux RSS/Atom des sources actives de la configuration publiée et renvoie, par source, les articles (titre, url, date ISO, extrait) publiés dans la fenêtre demandée. À utiliser à la place de WebFetch pour les flux : plus rapide, daté, sans autorisation à demander. Respecte robots.txt.",
       inputSchema: z.object({
         heures: z.number().int().min(1).max(720).default(30).describe("Fenêtre de fraîcheur en heures (collecte.fraicheur_heures, ou fraicheur_lundi_heures le lundi)"),
-        themes: z.array(z.string()).optional().describe("Identifiants de thèmes à lire (par défaut : tous les thèmes actifs ayant des flux)"),
+        themes: z.array(z.string()).optional().describe("Ignoré : toutes les sources actives sont lues"),
       }),
     },
-    async ({ heures, themes }) => {
-      const rows = (await sql()`SELECT data FROM configs WHERE tenant_id = ${tenant.id} AND statut = 'publie' ORDER BY version DESC LIMIT 1`) as { data: { themes?: { id: string; nom: string; actif?: boolean; sources_rss?: string[] }[] } }[];
+    async ({ heures }) => {
+      const rows = (await sql()`SELECT data FROM configs WHERE tenant_id = ${tenant.id} AND statut = 'publie' ORDER BY version DESC LIMIT 1`) as { data: Record<string, unknown> }[];
       if (!rows.length) return text({ erreur: "Aucune configuration publiée pour ce client." });
-      const choisis = (rows[0].data.themes ?? []).filter((t) => t.actif !== false && (t.sources_rss?.length ?? 0) > 0 && (!themes?.length || themes.includes(t.id)));
-      const urls = [...new Set(choisis.flatMap((t) => t.sources_rss ?? []))];
+      const sources = vue(rows[0].data).sources.filter((x) => x.actif);
       const depuis = new Date(Date.now() - heures * 36e5);
-      const res = new Map((await lireFlux(urls, depuis)).map((r) => [r.url, r]));
+      const res = new Map((await lireFlux(sources.map((x) => x.url), depuis)).map((r) => [r.url, r]));
       return text({
         fenetre_heures: heures,
         depuis: depuis.toISOString(),
-        themes: choisis.map((t) => ({
-          id: t.id,
-          nom: t.nom,
-          flux: (t.sources_rss ?? []).map((u) => res.get(u)),
-        })),
+        sources: sources.map((x) => ({ nom: x.nom, filtre: x.filtre, exclure: x.exclure, ...(x.theme ? { theme_suggere: x.theme } : {}), ...res.get(x.url) })),
         illisibles: [...res.values()].filter((r) => r.statut !== "ok").map((r) => ({ url: r.url, statut: r.statut, erreur: r.erreur })),
-        note: "Un même flux peut servir plusieurs thèmes : dédoublonner par URL. Un article sans date (date null) est à vérifier avec echo_lire_pages.",
+        note: "Classer chaque article dans le thème (section du mail) qui lui correspond le mieux. Filtre « tout » : tous les articles sont candidats. Filtre « pertinent » : ne garder que les articles en rapport avec une recherche d'un thème. Écarter un article qui contient un mot de `exclure`. Dédoublonner par URL. Un article sans date (date null) est à vérifier avec echo_lire_pages.",
       });
     },
   );

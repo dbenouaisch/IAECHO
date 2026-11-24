@@ -1,5 +1,6 @@
 import { sql } from "./db";
 import { controles } from "./references";
+import { regrouper, vue } from "./themes";
 import { published } from "./config";
 import { tokenEnvName } from "./tenants";
 
@@ -91,15 +92,17 @@ export async function pilotage(tenantId: number, slug: string): Promise<Pilotage
   const imp = { opportunite: 0, info: 0, risque: 0 };
   for (const r of impacts) { const k = String(r.t) as keyof typeof imp; if (k in imp) imp[k] += r.n; else imp.info += r.n; }
 
-  const avisTheme = new Map(parThemeAvis.map((r) => [r.theme, r]));
-  const themesCfg: string[] = (cfg.themes ?? []).filter((t: Cfg) => t.actif !== false).map((t: Cfg) => t.nom);
-  const nomsTheme = [...new Set([...themesCfg, ...parTheme.map((r) => r.theme), ...parThemeAvis.map((r) => r.theme)])];
-  const envoyesTheme = new Map(parTheme.map((r) => [r.theme, r.n]));
+  const avisR = regrouper(parThemeAvis as any[], cfg, "theme", ["u", "h"]);
+  const envR = regrouper(parTheme as any[], cfg, "theme", ["n"]);
+  const avisTheme = new Map(avisR.map((r) => [r.theme, r]));
+  const themesCfg: string[] = vue(cfg).themes.filter((t) => t.actif).map((t) => t.nom);
+  const nomsTheme = [...new Set([...themesCfg, ...envR.map((r) => r.theme), ...avisR.map((r) => r.theme)])];
+  const envoyesTheme = new Map(envR.map((r) => [r.theme, r.n]));
   const pt = nomsTheme.map((theme) => ({ theme, envoyes: envoyesTheme.get(theme) ?? 0, utile: avisTheme.get(theme)?.u ?? 0, hors_sujet: avisTheme.get(theme)?.h ?? 0 }))
     .sort((x, y) => y.envoyes - x.envoyes || y.hors_sujet - x.hors_sujet);
 
   // Flux : état du dernier passage (details.flux_illisibles) rapporté au nombre de flux configurés.
-  const fluxCfg = [...new Set((cfg.themes ?? []).filter((t: Cfg) => t.actif !== false).flatMap((t: Cfg) => t.sources_rss ?? []))] as string[];
+  const fluxCfg = vue(cfg).sources.filter((x) => x.actif).map((x) => x.url);
   const derReel = execs.find((e) => e.mode === "reel" && e.details);
   const illisibles: string[] = Array.isArray(derReel?.details?.flux_illisibles) ? derReel.details.flux_illisibles.map(String) : [];
   const flux = fluxCfg.length ? { lisibles: Math.max(0, fluxCfg.length - illisibles.length), total: fluxCfg.length, illisibles } : null;
@@ -111,7 +114,7 @@ export async function pilotage(tenantId: number, slug: string): Promise<Pilotage
   verifs.push(pub ? { ok: true, niveau: "ok", libelle: `Configuration publiée (v${pub.version})` } : { ok: false, niveau: "ko", libelle: "Aucune configuration publiée", detail: "Echo ne peut rien envoyer tant qu'une version n'est pas publiée.", lien: `${base}/reglages` });
   verifs.push(cfg.planning?.actif === false ? { ok: false, niveau: "warn", libelle: "Agent en pause", detail: "Aucune édition réelle ne part.", lien: `${base}/reglages` } : { ok: true, niveau: "ok", libelle: "Agent actif" });
   verifs.push(dests.length ? { ok: true, niveau: "ok", libelle: `${dests.length} destinataire${dests.length > 1 ? "s" : ""} actif${dests.length > 1 ? "s" : ""}` } : { ok: false, niveau: "ko", libelle: "Aucun destinataire actif", lien: `${base}/destinataires` });
-  const themesActifs = (cfg.themes ?? []).filter((t: Cfg) => t.actif !== false).length;
+  const themesActifs = vue(cfg).themes.filter((t) => t.actif).length;
   verifs.push(themesActifs ? { ok: true, niveau: "ok", libelle: `${themesActifs} thèmes actifs` } : { ok: false, niveau: "ko", libelle: "Aucun thème actif", lien: `${base}/themes` });
   if (flux) verifs.push(illisibles.length ? { ok: false, niveau: "warn", libelle: `${illisibles.length} flux illisible${illisibles.length > 1 ? "s" : ""} au dernier passage`, detail: illisibles.join(", "), lien: `${base}/themes` } : { ok: true, niveau: "ok", libelle: `${flux.total} flux RSS lisibles au dernier passage` });
   verifs.push(cfg.consignes?.contexte_entreprise && cfg.consignes?.criteres_pertinence ? { ok: true, niveau: "ok", libelle: "Contexte et critères de pertinence renseignés" } : { ok: false, niveau: "warn", libelle: "Consignes incomplètes", detail: "Le contexte de l'entreprise et les critères de pertinence font la qualité de la veille.", lien: `${base}/consignes` });
@@ -146,7 +149,7 @@ export async function statsDestinataires(tenantId: number) {
 }
 
 /** Statistiques par thème : envoyés 30 j, retours, flux illisibles au dernier passage. */
-export async function statsThemes(tenantId: number) {
+export async function statsThemes(tenantId: number, cfg: Cfg = {}) {
   const q = sql();
   const [env, av, ex] = await Promise.all([
     q`SELECT coalesce(theme,'—') AS theme, count(*)::int AS n, max(date_envoi) AS dernier FROM historique WHERE tenant_id=${tenantId} AND date_envoi > now() - interval '30 days' GROUP BY 1`,
@@ -155,9 +158,11 @@ export async function statsThemes(tenantId: number) {
     q`SELECT details FROM executions WHERE tenant_id=${tenantId} AND mode='reel' AND details IS NOT NULL ORDER BY created_at DESC LIMIT 1`,
   ]) as [any[], any[], any[]];
   const illisibles = new Set<string>(Array.isArray(ex[0]?.details?.flux_illisibles) ? ex[0].details.flux_illisibles.map(String) : []);
+  const envG = new Map<string, { n: number; dernier: string }>();
+  for (const r of regrouper(env.map((x) => ({ ...x })), cfg, "theme", ["n"])) envG.set(r.theme, { n: r.n, dernier: env.filter((x) => regrouper([{ ...x }], cfg, "theme", [])[0].theme === r.theme).map((x) => String(x.dernier)).sort().pop() ?? String(r.dernier) });
   return {
-    envoyes: new Map(env.map((r) => [r.theme, { n: r.n, dernier: r.dernier as string }])),
-    avis: new Map(av.map((r) => [r.theme, { u: r.u, h: r.h }])),
+    envoyes: envG,
+    avis: new Map(regrouper(av.map((x) => ({ ...x })), cfg, "theme", ["u", "h"]).map((r) => [r.theme, { u: r.u, h: r.h }])),
     illisibles,
   };
 }

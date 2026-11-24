@@ -1,4 +1,5 @@
 import { getStatus } from "@/lib/status";
+import { vue } from "@/lib/themes";
 import { sql } from "@/lib/db";
 import { lireFlux } from "@/lib/flux";
 
@@ -14,7 +15,7 @@ async function diagnosticFlux() {
     JOIN LATERAL (SELECT data FROM configs WHERE tenant_id = t.id AND statut = 'publie' ORDER BY version DESC LIMIT 1) c ON true
     WHERE t.actif`) as { slug: string; data: { themes?: { actif?: boolean; sources_rss?: string[] }[] } }[];
   const data = await Promise.all(rows.map(async (r) => {
-    const urls = [...new Set((r.data.themes ?? []).filter((t) => t.actif !== false).flatMap((t) => t.sources_rss ?? []))];
+    const urls = vue(r.data as Record<string, unknown>).sources.filter((x) => x.actif).map((x) => x.url);
     const res = await lireFlux(urls, null);
     return {
       client: r.slug,

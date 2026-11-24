@@ -1,4 +1,5 @@
 import { sql } from "./db";
+import { vue } from "./themes";
 
 type Cfg = Record<string, any>;
 
@@ -38,8 +39,8 @@ export async function pitchClient(tenantId: number, cfg: Cfg): Promise<PointPitc
   const p = cfg.planning ?? {};
   const jours: string[] = p.jours ?? ["lun", "mar", "mer", "jeu", "ven"];
   const joursTxt = jours.length === 5 && jours.join() === "lun,mar,mer,jeu,ven" ? "du lundi au vendredi" : jours.map((j) => JOURS[j] ?? j).join(", ");
-  const themes: Cfg[] = (cfg.themes ?? []).filter((t: Cfg) => t.actif !== false);
-  const flux = new Set(themes.flatMap((t: Cfg) => t.sources_rss ?? [])).size;
+  const themes = vue(cfg).themes.filter((t) => t.actif);
+  const flux = vue(cfg).sources.filter((x) => x.actif).length;
   const sites = (cfg.entreprise?.implantations ?? []).length;
   const concurrents = (cfg.entreprise?.concurrents ?? []).length;
   const marques = (cfg.consignes?.contexte_entreprise ? 1 : 0);

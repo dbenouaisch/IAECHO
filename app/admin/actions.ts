@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { checkPassword, clearSession, requireAdmin, requireSuper, requireTenantAccess, revokeAll, setSession } from "@/lib/auth";
 import { COLS } from "@/lib/entreprise";
+import { convertir } from "@/lib/themes";
 import { type Cfg, configParDefaut, discardDraft, publishDraft, restoreVersion, saveWorking, tenantBySlug, working } from "@/lib/config";
 import { chiffrer, hashPassword, randomPassword, randomToken, sha256 } from "@/lib/crypto";
 import { envoyerMaintenant, URL_ROUTINE } from "@/lib/routine";
@@ -100,25 +101,71 @@ export async function saveIdentite(f: FormData) {
 export async function saveTheme(f: FormData) {
   const id = str(f, "id") || `t${Date.now().toString(36)}`;
   await mutate(f, `Thème « ${str(f, "nom")} » enregistré`, (c) => {
-    const t = { id, nom: str(f, "nom"), actif: bool(f, "actif"), priorite: str(f, "priorite") || "normale",
-      mots_cles: list(str(f, "mots_cles")), precision: list(str(f, "precision")), exclure: list(str(f, "exclure")),
-      sources_rss: lines(str(f, "sources_rss")), auto: ["concurrents", "fournisseurs", "partenaires"].includes(str(f, "auto")) ? str(f, "auto") : "" };
-    c.themes = c.themes ?? [];
+    convertir(c);
+    const t = { id, nom: str(f, "nom"), actif: bool(f, "actif"), priorite: str(f, "priorite") === "haute" ? "haute" : "normale" };
     const i = c.themes.findIndex((x: Cfg) => x.id === id);
     if (i >= 0) c.themes[i] = { ...c.themes[i], ...t };
-    else c.themes.push(t);
-  }, `/admin/${str(f, "slug")}/themes`);
+    else c.themes.push({ ...t, anciens_noms: [], recherches: [] });
+  }, `/admin/${str(f, "slug")}/themes#th-${id}`);
 }
 
 export async function toggleTheme(f: FormData) {
   await mutate(f, "Thème activé ou désactivé", (c) => {
+    convertir(c);
     const t = (c.themes ?? []).find((x: Cfg) => x.id === str(f, "id"));
     if (t) t.actif = !t.actif;
   });
 }
 
+export async function saveRecherche(f: FormData) {
+  const tid = str(f, "theme");
+  const rid = str(f, "id") || `r${Date.now().toString(36)}`;
+  await mutate(f, `Recherche « ${str(f, "nom")} » enregistrée`, (c) => {
+    convertir(c);
+    const r = { id: rid, nom: str(f, "nom"), actif: bool(f, "actif"), priorite: str(f, "priorite") === "haute" ? "haute" : "normale",
+      mots_cles: list(str(f, "mots_cles")), precision: list(str(f, "precision")), exclure: list(str(f, "exclure")),
+      auto: ["concurrents", "fournisseurs", "partenaires"].includes(str(f, "auto")) ? str(f, "auto") : "" };
+    // Retirée de son thème d'origine si elle change de thème, puis placée dans le thème choisi.
+    let place = false;
+    for (const t of c.themes as Cfg[]) {
+      const i = (t.recherches as Cfg[]).findIndex((x) => x.id === rid);
+      if (t.id === tid) { if (i >= 0) t.recherches[i] = r; else t.recherches.push(r); place = true; }
+      else if (i >= 0) t.recherches.splice(i, 1);
+    }
+    if (!place) throw new Error("Thème inconnu");
+  }, `/admin/${str(f, "slug")}/themes#th-${tid}`);
+}
+
+export async function toggleRecherche(f: FormData) {
+  await mutate(f, "Recherche activée ou désactivée", (c) => {
+    convertir(c);
+    for (const t of c.themes as Cfg[]) { const r = (t.recherches as Cfg[]).find((x) => x.id === str(f, "id")); if (r) r.actif = r.actif === false; }
+  });
+}
+
+export async function deleteRecherche(f: FormData) {
+  await mutate(f, "Recherche supprimée", (c) => {
+    convertir(c);
+    for (const t of c.themes as Cfg[]) t.recherches = (t.recherches as Cfg[]).filter((x) => x.id !== str(f, "id"));
+  }, `/admin/${str(f, "slug")}/themes`);
+}
+
+export async function saveSources(f: FormData) {
+  await mutate(f, "Sources modifiées", (c) => {
+    convertir(c);
+    let lignes: Record<string, string>[] = [];
+    try { const v = JSON.parse(str(f, "sources") || "[]"); if (Array.isArray(v)) lignes = v; } catch { /* liste vide */ }
+    const vus = new Set<string>();
+    c.sources = lignes.map((x) => ({ url: String(x.url ?? "").trim(), nom: String(x.nom ?? "").trim().slice(0, 80),
+      actif: !/^non/i.test(String(x.actif ?? "").trim()), filtre: /pertinent/i.test(String(x.filtre ?? "")) ? "pertinent" : "tout",
+      exclure: String(x.exclure ?? "").split(",").map((y) => y.trim()).filter(Boolean) }))
+      .filter((x) => /^https?:\/\//i.test(x.url) && !vus.has(x.url) && vus.add(x.url));
+  }, `/admin/${str(f, "slug")}/themes#sources`);
+}
+
 export async function deleteTheme(f: FormData) {
   await mutate(f, "Thème supprimé", (c) => {
+    convertir(c);
     c.themes = (c.themes ?? []).filter((x: Cfg) => x.id !== str(f, "id"));
     for (const d of c.destinataires ?? []) if (Array.isArray(d.themes)) d.themes = d.themes.filter((x: string) => x !== str(f, "id"));
   }, `/admin/${str(f, "slug")}/themes`);
@@ -181,6 +228,7 @@ export async function restore(f: FormData) {
 
 export async function setPriorite(f: FormData) {
   await mutate(f, "Priorité d'un thème modifiée", (c) => {
+    convertir(c);
     const t = (c.themes ?? []).find((x: Cfg) => x.id === str(f, "id"));
     if (t) t.priorite = str(f, "priorite") === "haute" ? "haute" : "normale";
   });

@@ -101,10 +101,11 @@ export function configParDefaut(nom: string, site = ""): Cfg {
     alertes: { email: "" },
     // Trois thèmes reliés au dossier d'entreprise : ils se remplissent dès que les listes sont saisies, sans rien retaper.
     themes: [
-      { id: "t_concurrents", nom: "Concurrents", actif: true, priorite: "haute", auto: "concurrents", mots_cles: [], precision: [], exclure: [], sources_rss: [] },
-      { id: "t_fournisseurs", nom: "Fournisseurs et marques", actif: true, priorite: "normale", auto: "fournisseurs", mots_cles: [], precision: [], exclure: [], sources_rss: [] },
-      { id: "t_partenaires", nom: "Partenaires", actif: true, priorite: "normale", auto: "partenaires", mots_cles: [], precision: [], exclure: [], sources_rss: [] },
+      { id: "t_concurrents", nom: "Concurrents", actif: true, priorite: "haute", anciens_noms: [], recherches: [{ id: "r_concurrents", nom: "Concurrents du dossier", actif: true, priorite: "haute", auto: "concurrents", mots_cles: [], precision: [], exclure: [] }] },
+      { id: "t_fournisseurs", nom: "Fournisseurs et marques", actif: true, priorite: "normale", anciens_noms: [], recherches: [{ id: "r_fournisseurs", nom: "Fournisseurs du dossier", actif: true, priorite: "normale", auto: "fournisseurs", mots_cles: [], precision: [], exclure: [] }] },
+      { id: "t_partenaires", nom: "Partenaires", actif: true, priorite: "normale", anciens_noms: [], recherches: [{ id: "r_partenaires", nom: "Partenaires du dossier", actif: true, priorite: "normale", auto: "partenaires", mots_cles: [], precision: [], exclure: [] }] },
     ],
+    sources: [],
     destinataires: [],
     consignes: {
       contexte_entreprise: `${nom} : [décrire l'activité, les clients, l'offre et qui lit la veille]. Implantations : {implantations}. Fournisseurs et marques : {fournisseurs}. Partenaires : {partenaires}. Concurrents suivis : {concurrents}.`,

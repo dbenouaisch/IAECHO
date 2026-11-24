@@ -1,6 +1,8 @@
 /* Le dossier d'entreprise est la seule référence : concurrents, fournisseurs / marques, partenaires, implantations.
    Les thèmes et les consignes y renvoient au lieu de recopier les listes. Générique : aucun nom de client ici. */
 
+import { vue } from "./themes";
+
 type Cfg = Record<string, any>;
 
 export const RENVOIS: Record<string, string> = {
@@ -57,11 +59,13 @@ export function motsAuto(theme: Cfg, cfg: Cfg): string[] {
   return [];
 }
 
-/** Configuration telle que Claude la lit : consignes résolues, thèmes reliés complétés. */
+/** Configuration telle que Claude la lit : consignes résolues, thèmes au format « sections + recherches », sources à part. */
 export function resoudre(cfg: Cfg): Cfg {
   const c = structuredClone(cfg ?? {}) as Cfg;
   for (const k of Object.keys(c.consignes ?? {})) if (typeof c.consignes[k] === "string") c.consignes[k] = resoudreTexte(c.consignes[k], cfg);
-  c.themes = ((c.themes ?? []) as Cfg[]).map((t) => (t.auto ? { ...t, mots_cles: uniq([...motsAuto(t, cfg), ...((t.mots_cles ?? []) as string[])]) } : t));
+  const v = vue(cfg);
+  c.themes = v.themes.map((t) => ({ ...t, recherches: t.recherches.map((r) => ({ ...r, mots_cles: uniq([...motsAuto(r, cfg), ...r.mots_cles]) })) }));
+  c.sources = v.sources;
   return c;
 }
 
@@ -71,13 +75,13 @@ export type Controle = { libelle: string; detail: string; lien: "themes" | "cons
 export function controles(cfg: Cfg): Controle[] {
   const out: Controle[] = [];
   const l = listes(cfg);
-  const themes = ((cfg?.themes ?? []) as Cfg[]).filter((t) => t.actif !== false);
+  const themes = vue(cfg).themes.filter((t) => t.actif).flatMap((t) => t.recherches.filter((r) => r.actif).map((r) => ({ ...r, nom: r.nom === t.nom ? r.nom : `${t.nom} › ${r.nom}` }))) as Cfg[];
   const consignes = (cfg?.consignes ?? {}) as Record<string, string>;
   const mots = themes.flatMap((t) => [...motsAuto(t, cfg), ...((t.mots_cles ?? []) as string[])]).map((m) => m.toLowerCase());
   const couvert = (nom: string, terme = nom) => mots.some((m) => m.includes(nom.toLowerCase()) || m.includes(terme.toLowerCase()) || nom.toLowerCase().includes(m.replace(/^réseau /, "")) && m.length >= 5);
 
   const nonSuivis = l.concurrents.filter((x) => !couvert(x.nom, x.recherche)).map((x) => x.nom);
-  if (nonSuivis.length) out.push({ libelle: `${nonSuivis.length} concurrent${nonSuivis.length > 1 ? "s" : ""} du dossier d'entreprise suivi${nonSuivis.length > 1 ? "s" : ""} par aucun thème`, detail: `${nonSuivis.join(", ")}. Reliez un thème aux concurrents (Thèmes › « Compléter automatiquement »).`, lien: "themes" });
+  if (nonSuivis.length) out.push({ libelle: `${nonSuivis.length} concurrent${nonSuivis.length > 1 ? "s" : ""} du dossier d'entreprise suivi${nonSuivis.length > 1 ? "s" : ""} par aucun thème`, detail: `${nonSuivis.join(", ")}. Reliez une recherche aux concurrents (Thèmes › une recherche › « Compléter automatiquement »).`, lien: "themes" });
 
   const familles: [string, string[]][] = [["concurrents", l.concurrents.map((x) => x.nom)], ["fournisseurs", l.fournisseurs], ["partenaires", l.partenaires.map((x) => x.nom)]];
   for (const [cle, texte] of Object.entries(consignes)) {
@@ -94,6 +98,6 @@ export function controles(cfg: Cfg): Controle[] {
   const renvoisVides = [...new Set(Object.values(consignes).filter((x) => typeof x === "string").flatMap((texte) => ["concurrents", "fournisseurs", "marques", "partenaires", "implantations"].filter((k) => texte.includes(`{${k}}`) && !valeurs(cfg)[k])))];
   if (renvoisVides.length) out.push({ libelle: "Dossier d'entreprise à compléter", detail: `Les consignes y renvoient pour : ${renvoisVides.join(", ")}. Tant que ces listes sont vides, Echo travaille sans elles.`, lien: "entreprise" });
   const vides = themes.filter((t) => t.auto && !motsAuto(t, cfg).length);
-  if (vides.length) out.push({ libelle: `${vides.length} thème${vides.length > 1 ? "s" : ""} en attente du dossier d'entreprise`, detail: `${vides.map((t) => `« ${t.nom} »`).join(", ")} : renseignez ${[...new Set(vides.map((t) => AUTO[t.auto] ?? t.auto))].join(", ")} dans le dossier d'entreprise, ils se rempliront seuls.`, lien: "entreprise" });
+  if (vides.length) out.push({ libelle: `${vides.length} recherche${vides.length > 1 ? "s" : ""} en attente du dossier d'entreprise`, detail: `${vides.map((t) => `« ${t.nom} »`).join(", ")} : renseignez ${[...new Set(vides.map((t) => AUTO[t.auto] ?? t.auto))].join(", ")} dans le dossier d'entreprise, ils se rempliront seuls.`, lien: "entreprise" });
   return out;
 }

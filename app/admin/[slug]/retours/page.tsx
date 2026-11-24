@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CONVERGENCE, preferences, recents, statsParTheme } from "@/lib/avis";
 import { type Cfg, tenantBySlug, working } from "@/lib/config";
+import { regrouper } from "@/lib/themes";
 import { setPriorite, toggleTheme } from "../../actions";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,8 @@ export default async function Retours({ params, searchParams }: { params: Promis
   const { slug } = await params;
   const jours = [7, 30, 90].includes(Number((await searchParams).jours)) ? Number((await searchParams).jours) : 30;
   const t = (await tenantBySlug(slug))!;
-  const [stats, derniers, { v }, pref] = await Promise.all([statsParTheme(t.id, jours), recents(t.id, jours, 80), working(t.id), preferences(t.id, jours)]);
+  const [stats0, derniers, { v }, pref] = await Promise.all([statsParTheme(t.id, jours), recents(t.id, jours, 80), working(t.id), preferences(t.id, jours)]);
+  const stats = regrouper(stats0, v?.data ?? {}, "theme", ["utile", "hors_sujet"]).sort((a, b) => b.hors_sujet - a.hors_sujet || b.utile - a.utile);
   const dests: Cfg[] = v?.data?.destinataires ?? [];
   const nomLecteur = (e: string) => e === "console" ? "Administrateur (console)" : (dests.find((d) => String(d.email).toLowerCase() === e)?.nom ?? e);
   const lecteurs = Object.entries(pref.par_lecteur).sort((a, b) => (b[1].utile.length + b[1].hors_sujet.length) - (a[1].utile.length + a[1].hors_sujet.length));
