@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 
-export type Colonne = { cle: string; libelle: string; type?: "text" | "date" | "url"; largeur?: string; placeholder?: string; requis?: boolean };
+/** demi : sur mobile, la cellule occupe une demi-largeur (à placer par paires consécutives). options : suggestions proposées à la saisie. */
+export type Colonne = { cle: string; libelle: string; type?: "text" | "date" | "url"; largeur?: string; placeholder?: string; requis?: boolean; demi?: boolean; options?: string[] };
 type Ligne = Record<string, string>;
 
 /**
@@ -42,6 +43,7 @@ export default function TableauEditable({ name, colonnes, initial, libelleLigne 
   return (
     <div className="tedit">
       <input type="hidden" name={name} value={JSON.stringify(lignes.map(({ _id, ...r }) => r))} />
+      {colonnes.filter((c) => c.options).map((c) => <datalist key={c.cle} id={`${name}-${c.cle}-opts`}>{c.options!.map((o) => <option key={o} value={o} />)}</datalist>)}
       <div className="tedit-bar">
         <input type="search" placeholder={`Rechercher parmi ${lignes.length} ${libelleLigne}${lignes.length > 1 ? "s" : ""}…`} value={filtre} onChange={(e) => setFiltre(e.target.value)} aria-label="Rechercher" />
         <button type="button" className="btn s p" onClick={ajouter}>+ Ajouter</button>
@@ -68,12 +70,12 @@ export default function TableauEditable({ name, colonnes, initial, libelleLigne 
             {affichees.map((l) => (
               <tr key={l._id} className={colonnes.some((c) => c.requis && !(l[c.cle] ?? "").trim()) ? "incomplete" : ""}>
                 {colonnes.map((c) => (
-                  <td key={c.cle} data-label={c.libelle}><input type={c.type === "date" ? "date" : "text"} value={l[c.cle] ?? ""} placeholder={c.placeholder} onChange={(e) => maj(l._id, c.cle, e.target.value)} aria-label={c.libelle} /></td>
+                  <td key={c.cle} data-label={c.libelle} className={c.demi ? "demi" : undefined}><input type={c.type === "date" ? "date" : "text"} value={l[c.cle] ?? ""} placeholder={c.placeholder} list={c.options ? `${name}-${c.cle}-opts` : undefined} onChange={(e) => maj(l._id, c.cle, e.target.value)} aria-label={c.libelle} /></td>
                 ))}
                 <td className="tedit-del"><button type="button" onClick={() => supprimer(l._id)} aria-label={`Supprimer cette ${libelleLigne}`} title="Supprimer">×</button></td>
               </tr>
             ))}
-            {!affichees.length && <tr><td colSpan={colonnes.length + 1} className="muted" style={{ textAlign: "center", padding: 18 }}>{lignes.length ? "Aucun résultat pour cette recherche." : `Aucune ${libelleLigne}. Cliquez sur « + Ajouter » ou « Coller une liste ».`}</td></tr>}
+            {!affichees.length && <tr><td colSpan={colonnes.length + 1} className="muted" style={{ textAlign: "center", padding: 18 }}>{lignes.length ? "Aucun résultat pour cette recherche." : "Rien pour l’instant. Cliquez sur « + Ajouter » ou « Coller une liste »."}</td></tr>}
           </tbody>
         </table>
       </div>

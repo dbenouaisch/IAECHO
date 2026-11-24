@@ -91,7 +91,7 @@ export async function executions(tid: number, n = 30) {
 export function configParDefaut(nom: string, site = ""): Cfg {
   return {
     schema_version: 1,
-    entreprise: { nom, site, secteur: "", langue: "fr", pays: "FR", implantations: [], concurrents: [], partenaires: [], chiffres_cles: "", projets: "", fournisseurs: "", calendrier: [] },
+    entreprise: { nom, site, secteur: "", langue: "fr", pays: "FR", implantations: [], concurrents: [], partenaires: [], chiffres_cles: [], projets: [], fournisseurs: [], calendrier: [] },
     identite: { nom_agent: "Echo", sous_titre: "Veille marché", objet: "{nom_agent} | Veille {entreprise} du {date}",
       couleur_accent: "#C24E00", couleur_bandeau: "#30395C", couleur_texte: "#3B495B", couleur_titre: "#212121",
       police_titres: "Arial", police_texte: "Arial", url_logo: "" },

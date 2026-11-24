@@ -21,7 +21,7 @@ export function listes(cfg: Cfg) {
   const e = cfg?.entreprise ?? {};
   const concurrents: { nom: string; recherche: string }[] = ((e.concurrents ?? []) as Cfg[]).filter((x) => String(x.nom ?? "").trim()).map((x) => ({ nom: String(x.nom).trim(), recherche: String(x.recherche ?? "").trim() || String(x.nom).trim() }));
   // Fournisseurs : texte libre, un nom par ligne (les longues phrases ne sont pas des noms).
-  const fournisseurs = uniq(String(e.fournisseurs ?? "").split(/\r?\n|;/).map((x) => x.trim()).filter((x) => x && x.length <= 60));
+  const fournisseurs = uniq(Array.isArray(e.fournisseurs) ? (e.fournisseurs as Cfg[]).map((x) => String(x?.nom ?? "").trim()) : String(e.fournisseurs ?? "").split(/\r?\n|;/).map((x) => x.trim()).filter((x) => x && x.length <= 60));
   const partenaires: { nom: string; type: string }[] = ((e.partenaires ?? []) as Cfg[]).filter((x) => String(x.nom ?? "").trim()).map((x) => ({ nom: String(x.nom).trim(), type: String(x.type ?? "").trim() }));
   const imp = (e.implantations ?? []) as Cfg[];
   const depts = new Map<string, number>();

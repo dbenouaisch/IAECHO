@@ -1,11 +1,38 @@
 import { tenantBySlug, working } from "@/lib/config";
 import { importerImplantations, saveEntreprise } from "../../actions";
-import TableauEditable from "../../TableauEditable";
+import TableauEditable, { type Colonne } from "../../TableauEditable";
+import { dossier } from "@/lib/entreprise";
 import CarteImplantations from "../../CarteImplantations";
 
 export const dynamic = "force-dynamic";
 
 type Imp = { nom: string; adresse?: string; cp?: string; ville?: string };
+type Cle = "implantations" | "concurrents" | "fournisseurs" | "partenaires" | "chiffres_cles" | "projets" | "calendrier";
+
+/** Les sept tableaux du dossier, tous construits pareil : titre, compteur, aide, tableau triable et modifiable. Générique pour tout client. */
+const SECTIONS: { cle: Cle; ico: string; titre: string; ligne: string; aide: string; renvoi?: string; tri?: string; colonnes: Colonne[] }[] = [
+  { cle: "implantations", ico: "📍", titre: "Implantations", ligne: "implantation", tri: "cp", renvoi: "implantations",
+    aide: "Vos sites. Claude rapproche chaque signal local (ouverture d'un concurrent, décision régionale) du site le plus proche.",
+    colonnes: [{ cle: "nom", libelle: "Nom", requis: true, largeur: "26%", placeholder: "Site du centre-ville" }, { cle: "adresse", libelle: "Adresse", largeur: "34%", placeholder: "12 rue de la Gare" }, { cle: "cp", libelle: "Code postal", largeur: "120px", placeholder: "75001", demi: true }, { cle: "ville", libelle: "Ville", placeholder: "Paris", demi: true }] },
+  { cle: "concurrents", ico: "⚔️", titre: "Concurrents", ligne: "concurrent", renvoi: "concurrents",
+    aide: "Claude qualifie tout mouvement de ces acteurs et le compare à votre offre. Un thème peut s'y relier (Thèmes › « Compléter automatiquement »). « Terme de recherche » sert quand le nom seul est ambigu.",
+    colonnes: [{ cle: "nom", libelle: "Nom", requis: true, largeur: "24%", placeholder: "Concurrent A" }, { cle: "recherche", libelle: "Terme de recherche", largeur: "22%", placeholder: "Si le nom est ambigu", demi: true }, { cle: "menace", libelle: "Menace", largeur: "120px", placeholder: "Forte", options: ["Forte", "Moyenne", "Faible"], demi: true }, { cle: "note", libelle: "Ce qu'il faut savoir", placeholder: "Positionnement, zones fortes, actualité" }] },
+  { cle: "fournisseurs", ico: "🏭", titre: "Fournisseurs et marques", ligne: "fournisseur", renvoi: "fournisseurs",
+    aide: "Fabricants, marques distribuées, centrales. Un mouvement chez eux (produit, prix, rachat) vous concerne directement.",
+    colonnes: [{ cle: "nom", libelle: "Nom", requis: true, largeur: "26%", placeholder: "Fournisseur A" }, { cle: "type", libelle: "Type", largeur: "20%", placeholder: "Marque", options: ["Marque", "Fabricant", "Centrale d'achat", "Prestataire", "Autre"], demi: true }, { cle: "importance", libelle: "Importance", largeur: "140px", placeholder: "Principal", options: ["Principal", "Secondaire", "Occasionnel"], demi: true }, { cle: "note", libelle: "Note", placeholder: "Part des ventes, accord en cours…" }] },
+  { cle: "partenaires", ico: "🤝", titre: "Partenaires", ligne: "partenaire", renvoi: "partenaires",
+    aide: "Assureurs, réseaux, financeurs, plateformes dont vous dépendez. Un changement de leurs règles touche vos ventes.",
+    colonnes: [{ cle: "nom", libelle: "Nom", requis: true, largeur: "26%", placeholder: "Partenaire A" }, { cle: "type", libelle: "Type", largeur: "22%", placeholder: "Réseau de soins", options: ["Assurance maladie", "Complémentaire santé", "Réseau de soins", "Tiers payant", "Financement", "Label", "Plateforme", "Autre"], demi: true }, { cle: "lien", libelle: "Nature du lien", largeur: "20%", placeholder: "Convention", options: ["Convention", "Référencement", "Tiers payant", "Affiché sur le site", "Autre"], demi: true }, { cle: "note", libelle: "Note", placeholder: "Depuis quand, conditions…" }] },
+  { cle: "chiffres_cles", ico: "📊", titre: "Chiffres clés", ligne: "chiffre",
+    aide: "Ce qui permet à Claude de chiffrer un enjeu en euros ou en patients. Un ordre de grandeur suffit ; une fourchette si c'est sensible.",
+    colonnes: [{ cle: "indicateur", libelle: "Indicateur", requis: true, largeur: "38%", placeholder: "Part des ventes en offre réglementée" }, { cle: "valeur", libelle: "Valeur", largeur: "18%", placeholder: "40 %", demi: true }, { cle: "precision", libelle: "Période ou précision", placeholder: "2025, estimation", demi: true }] },
+  { cle: "projets", ico: "🧭", titre: "Projets et priorités", ligne: "projet",
+    aide: "Ce que la direction a en tête ces prochains mois. Un signal lié à un projet en cours monte en priorité.",
+    colonnes: [{ cle: "projet", libelle: "Projet", requis: true, largeur: "32%", placeholder: "Ouverture à Lyon" }, { cle: "echeance", libelle: "Échéance", type: "date", largeur: "160px", demi: true }, { cle: "responsable", libelle: "Responsable", largeur: "18%", placeholder: "Direction", demi: true }, { cle: "detail", libelle: "Détail", placeholder: "Budget, étape en cours…" }] },
+  { cle: "calendrier", ico: "📅", titre: "Calendrier à surveiller", ligne: "échéance", tri: "date",
+    aide: "Vos dates à ne pas manquer. Les dossiers suivis ajoutent les leurs automatiquement.",
+    colonnes: [{ cle: "date", libelle: "Date", type: "date", requis: true, largeur: "170px" }, { cle: "libelle", libelle: "Événement", requis: true, placeholder: "Entrée en vigueur d'une nouvelle règle" }] },
+];
 
 export default async function Entreprise({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -14,7 +41,7 @@ export default async function Entreprise({ params }: { params: Promise<{ slug: s
   const e = v?.data?.entreprise ?? {};
   const imp: Imp[] = e.implantations ?? [];
   const nDepts = new Set(imp.map((x) => (x.cp ?? "").slice(0, 2)).filter((k) => /^\d{2}$/.test(k))).size;
-  const T = (k: string, v: unknown) => (typeof v === "string" ? v : "");
+  const d = dossier(e);
 
   return (
     <form action={saveEntreprise} className="reg">
@@ -24,53 +51,20 @@ export default async function Entreprise({ params }: { params: Promise<{ slug: s
 
       <div className="reg-grid">
         <div className="reg-main">
-          <section className="card sec">
-            <header className="sec-h"><span className="sec-ico" aria-hidden="true">📍</span><div><h2>Implantations</h2><p className="muted">{imp.length} site{imp.length > 1 ? "s" : ""}. Cliquez sur un en-tête pour trier, dans une cellule pour modifier. Claude signale tout signal proche d&apos;un site (ouverture d&apos;un concurrent, décision locale).</p></div></header>
-            {imp.length > 0 && <CarteImplantations implantations={imp} accent={v?.data?.identite?.couleur_accent || undefined} />}
-            <TableauEditable name="implantations" libelleLigne="implantation" triInitial="cp"
-              colonnes={[{ cle: "nom", libelle: "Nom", requis: true, placeholder: "Paris 16e - Victor Hugo" }, { cle: "adresse", libelle: "Adresse", placeholder: "130 Avenue Victor Hugo" }, { cle: "cp", libelle: "Code postal", largeur: "120px", placeholder: "75116" }, { cle: "ville", libelle: "Ville", requis: true, placeholder: "Paris" }]}
-              initial={imp.map((x) => ({ nom: x.nom ?? "", adresse: x.adresse ?? "", cp: x.cp ?? "", ville: x.ville ?? "" }))} />
-            {imp.length === 0 && (
-              <div className="row" style={{ alignItems: "center", gap: 12 }}><button className="btn s" formAction={importerImplantations} type="submit">Importer la liste fournie au démarrage</button><span className="hint" style={{ margin: 0 }}>Ou collez vos sites ci-dessus, un par ligne (un tableur exporté en « Nom | Adresse | CP | Ville » convient).</span></div>
-            )}
-          </section>
-
-          <section className="card sec">
-            <header className="sec-h"><span className="sec-ico" aria-hidden="true">⚔️</span><div><h2>Concurrents</h2><p className="muted">Claude qualifie tout mouvement de ces acteurs en risque ou opportunité, et les compare à vous.</p></div></header>
-            <TableauEditable name="concurrents" libelleLigne="concurrent"
-              colonnes={[{ cle: "nom", libelle: "Nom", requis: true, largeur: "26%", placeholder: "Concurrent A" }, { cle: "recherche", libelle: "Terme de recherche", largeur: "24%", placeholder: "Si le nom seul est ambigu" }, { cle: "note", libelle: "Ce qu'il faut savoir", placeholder: "Leader national, en rachat ; dense dans le 92" }]}
-              initial={((e.concurrents ?? []) as { nom: string; note?: string; recherche?: string }[]).map((x) => ({ nom: x.nom ?? "", recherche: x.recherche ?? "", note: x.note ?? "" }))} />
-            <p className="hint" style={{ margin: "8px 0 0" }}>Cette liste est la référence : un thème peut s&apos;y relier (Thèmes › « Compléter automatiquement ») et les consignes y renvoient avec <code>{"{concurrents}"}</code>. « Terme de recherche » sert quand le nom seul ramène autre chose (par exemple un nom commun).</p>
-          </section>
-
-          <section className="card sec">
-            <header className="sec-h"><span className="sec-ico" aria-hidden="true">📊</span><div><h2>Chiffres clés</h2><p className="muted">Ce qui permet à Claude de chiffrer un enjeu : nombre de patients, panier moyen, part du 100 % Santé, renouvellements attendus, effectifs, CA par région… Restez approximatif si besoin, mais donnez des ordres de grandeur.</p></div></header>
-            <textarea name="chiffres_cles" style={{ minHeight: 120 }} defaultValue={T("chiffres_cles", e.chiffres_cles)} placeholder={"Exemple : 90 sites dont 50 en Île-de-France ; 40 % du chiffre d'affaires sur l'offre réglementée ; forte vague de renouvellements attendue en 2027."} />
-          </section>
-
-          <section className="card sec">
-            <header className="sec-h"><span className="sec-ico" aria-hidden="true">🧭</span><div><h2>Projets et priorités du moment</h2><p className="muted">Ce que la direction a en tête ces prochains mois. Un signal lié à un projet en cours monte en priorité.</p></div></header>
-            <textarea name="projets" style={{ minHeight: 100 }} defaultValue={T("projets", e.projets)} placeholder={"Exemple : ouvertures prévues à Lyon et Strasbourg ; recrutement de 8 personnes ; lancement d'une nouvelle offre au printemps."} />
-          </section>
-
-          <section className="card sec">
-            <header className="sec-h"><span className="sec-ico" aria-hidden="true">🏭</span><div><h2>Fournisseurs et marques</h2><p className="muted">Un nom par ligne. Un mouvement chez eux vous concerne directement. Renvoi dans les consignes : <code>{"{fournisseurs}"}</code>.</p></div></header>
-            <textarea name="fournisseurs" style={{ minHeight: 80 }} defaultValue={T("fournisseurs", e.fournisseurs)} placeholder={"Fournisseur A\nFournisseur B\nMarque C"} />
-          </section>
-
-          <section className="card sec">
-            <header className="sec-h"><span className="sec-ico" aria-hidden="true">🤝</span><div><h2>Partenaires</h2><p className="muted">Assureurs, réseaux, financeurs, plateformes dont vous dépendez. Renvoi dans les consignes : <code>{"{partenaires}"}</code>.</p></div></header>
-            <TableauEditable name="partenaires" libelleLigne="partenaire"
-              colonnes={[{ cle: "nom", libelle: "Nom", requis: true, largeur: "45%", placeholder: "Partenaire A" }, { cle: "type", libelle: "Type", placeholder: "Assureur, réseau, financement…" }]}
-              initial={((e.partenaires ?? []) as { nom: string; type?: string }[]).map((x) => ({ nom: x.nom ?? "", type: x.type ?? "" }))} />
-          </section>
-
-          <section className="card sec">
-            <header className="sec-h"><span className="sec-ico" aria-hidden="true">📅</span><div><h2>Calendrier à surveiller</h2><p className="muted">Les dossiers suivis ajoutent les leurs automatiquement.</p></div></header>
-            <TableauEditable name="calendrier" libelleLigne="échéance" triInitial="date"
-              colonnes={[{ cle: "date", libelle: "Date", type: "date", requis: true, largeur: "170px" }, { cle: "libelle", libelle: "Événement", requis: true, placeholder: "Entrée en vigueur d'une nouvelle règle" }]}
-              initial={((e.calendrier ?? []) as { date: string; libelle: string }[]).map((x) => ({ date: x.date ?? "", libelle: x.libelle ?? "" }))} />
-          </section>
+          {SECTIONS.map((sec) => {
+            const lignes = d[sec.cle];
+            return (
+              <section key={sec.cle} className="card sec" id={sec.cle}>
+                <header className="sec-h"><span className="sec-ico" aria-hidden="true">{sec.ico}</span><div>
+                  <h2>{sec.titre}<span className={`compte${lignes.length ? "" : " vide"}`}>{lignes.length}</span></h2>
+                  <p className="muted">{sec.aide}{sec.renvoi && <> Renvoi dans les consignes : <code>{`{${sec.renvoi}}`}</code>.</>}</p>
+                </div></header>
+                {sec.cle === "implantations" && imp.length > 0 && <CarteImplantations implantations={imp} accent={v?.data?.identite?.couleur_accent || undefined} />}
+                <TableauEditable name={sec.cle} libelleLigne={sec.ligne} triInitial={sec.tri} colonnes={sec.colonnes} initial={lignes} />
+                {sec.cle === "implantations" && !imp.length && <div className="row"><button className="btn s" type="submit" formAction={importerImplantations} formNoValidate>Importer la liste fournie au démarrage</button></div>}
+              </section>
+            );
+          })}
         </div>
 
         <aside className="reg-side">
@@ -78,10 +72,11 @@ export default async function Entreprise({ params }: { params: Promise<{ slug: s
             <div className="resume-t">Ce que Claude saura</div>
             <ul>
               <li><strong>{imp.length}</strong> implantation{imp.length > 1 ? "s" : ""}{nDepts ? ` dans ${nDepts} département${nDepts > 1 ? "s" : ""}` : ""} : repère les signaux locaux.</li>
-              <li><strong>{(e.concurrents ?? []).length}</strong> concurrent{(e.concurrents ?? []).length > 1 ? "s" : ""} nommé{(e.concurrents ?? []).length > 1 ? "s" : ""} : suit leurs mouvements.</li>
-              <li>{e.chiffres_cles ? "Chiffres clés renseignés : enjeux chiffrés." : <span style={{ color: "var(--warn)" }}>Pas de chiffres clés : enjeux qualitatifs seulement.</span>}</li>
-              <li>{e.projets ? "Projets connus : priorise les signaux liés." : <span style={{ color: "var(--warn)" }}>Pas de projets renseignés.</span>}</li>
-              <li><strong>{(e.calendrier ?? []).length}</strong> échéance{(e.calendrier ?? []).length > 1 ? "s" : ""} au calendrier.</li>
+              <li><strong>{d.concurrents.length}</strong> concurrent{d.concurrents.length > 1 ? "s" : ""} nommé{d.concurrents.length > 1 ? "s" : ""} : suit leurs mouvements.</li>
+              <li><strong>{d.fournisseurs.length}</strong> fournisseur{d.fournisseurs.length > 1 ? "s" : ""} et <strong>{d.partenaires.length}</strong> partenaire{d.partenaires.length > 1 ? "s" : ""} : suit ce qui vous touche en amont.</li>
+              <li>{d.chiffres_cles.length ? <><strong>{d.chiffres_cles.length}</strong> chiffre{d.chiffres_cles.length > 1 ? "s" : ""} clé{d.chiffres_cles.length > 1 ? "s" : ""} : enjeux chiffrés.</> : <span style={{ color: "var(--warn)" }}>Pas de chiffres clés : enjeux qualitatifs seulement.</span>}</li>
+              <li>{d.projets.length ? <><strong>{d.projets.length}</strong> projet{d.projets.length > 1 ? "s" : ""} : priorise les signaux liés.</> : <span style={{ color: "var(--warn)" }}>Pas de projets renseignés.</span>}</li>
+              <li><strong>{d.calendrier.length}</strong> échéance{d.calendrier.length > 1 ? "s" : ""} au calendrier.</li>
             </ul>
             <button className="btn p" type="submit" style={{ width: "100%" }}>Enregistrer dans le brouillon</button>
             <div className="hint" style={{ textAlign: "center" }}>Puis « Publier » dans la barre du haut.</div>

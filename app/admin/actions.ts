@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { checkPassword, clearSession, requireAdmin, requireSuper, requireTenantAccess, revokeAll, setSession } from "@/lib/auth";
+import { COLS } from "@/lib/entreprise";
 import { type Cfg, configParDefaut, discardDraft, publishDraft, restoreVersion, saveWorking, tenantBySlug, working } from "@/lib/config";
 import { chiffrer, hashPassword, randomPassword, randomToken, sha256 } from "@/lib/crypto";
 import { envoyerMaintenant, URL_ROUTINE } from "@/lib/routine";
@@ -51,11 +52,12 @@ export async function saveEntreprise(f: FormData) {
   // Les tableaux éditables envoient du JSON ; on nettoie et on ignore les lignes vides.
   const table = (k: string): Record<string, string>[] => { try { const v = JSON.parse(str(f, k) || "[]"); return Array.isArray(v) ? v.map((r) => Object.fromEntries(Object.entries(r).map(([a, b]) => [a, String(b ?? "").trim().slice(0, 300)]))) : []; } catch { return []; } };
   await mutate(f, "Dossier d'entreprise modifié", (c) => {
-    const implantations = table("implantations").map((x) => ({ nom: x.nom ?? "", adresse: x.adresse ?? "", cp: x.cp ?? "", ville: x.ville || x.nom || "" })).filter((x) => x.nom);
-    const concurrents = table("concurrents").map((x) => ({ nom: x.nom ?? "", recherche: x.recherche ?? "", note: x.note ?? "" })).filter((x) => x.nom);
-    const partenaires = table("partenaires").map((x) => ({ nom: x.nom ?? "", type: x.type ?? "" })).filter((x) => x.nom);
-    const calendrier = table("calendrier").map((x) => ({ date: x.date ?? "", libelle: x.libelle ?? "" })).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.date) && x.libelle).sort((a, b) => a.date.localeCompare(b.date));
-    c.entreprise = { ...c.entreprise, implantations, concurrents, partenaires, chiffres_cles: str(f, "chiffres_cles"), projets: str(f, "projets"), calendrier, fournisseurs: str(f, "fournisseurs") };
+    const garder = (k: keyof typeof COLS, cleObligatoire: string) => table(k).map((x) => Object.fromEntries(COLS[k].map((col) => [col, x[col] ?? ""]))).filter((x) => x[cleObligatoire]);
+    const implantations = garder("implantations", "nom").map((x) => ({ ...x, ville: x.ville || x.nom }));
+    const calendrier = garder("calendrier", "libelle").filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.date)).sort((a, b) => a.date.localeCompare(b.date));
+    const projets = garder("projets", "projet").sort((a, b) => (a.echeance || "9999").localeCompare(b.echeance || "9999"));
+    c.entreprise = { ...c.entreprise, implantations, calendrier, projets,
+      concurrents: garder("concurrents", "nom"), fournisseurs: garder("fournisseurs", "nom"), partenaires: garder("partenaires", "nom"), chiffres_cles: garder("chiffres_cles", "indicateur") };
   }, `/admin/${str(f, "slug")}/entreprise`);
 }
 
