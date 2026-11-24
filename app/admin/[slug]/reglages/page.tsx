@@ -28,7 +28,7 @@ export default async function Reglages({ params, searchParams }: { params: Promi
       <section className="card" id="sauvegarde">
         <h2>Sauvegarde et restauration</h2>
         <p className="muted">Le fichier de sauvegarde contient tout ce qui fait ce client : configuration en service et brouillon, toutes les versions, historique des envois, journal, dossiers suivis, actions et retours des lecteurs. Il ne contient aucun mot de passe ni jeton. À télécharger après chaque changement important et à ranger hors de cet ordinateur.</p>
-        {bilan && <p className="banner ok">Sauvegarde restaurée : la configuration est dans un brouillon à relire puis publier. Repris : {bilan[0]} articles d&apos;historique, {bilan[1]} exécutions, {bilan[2]} dossiers, {bilan[3]} actions, {bilan[4]} retours (les données déjà présentes ne sont jamais écrasées).</p>}
+        {bilan && <p className="banner ok">Sauvegarde restaurée : la configuration est dans un brouillon à relire puis publier. Ajoutés : {bilan[0]} articles d&apos;historique, {bilan[1]} exécutions, {bilan[2]} dossiers, {bilan[3]} actions, {bilan[4]} retours (les données déjà présentes ne sont jamais écrasées).</p>}
         {sauvegarde === "ko" && <p className="banner ko">Ce fichier n&apos;est pas une sauvegarde Echo lisible. Rien n&apos;a été modifié.</p>}
         <div className="row"><a className="btn p" href={`/api/export?client=${slug}`}>Télécharger la sauvegarde</a></div>
         <form action={restaurerSauvegarde} className="row" style={{ marginTop: 16 }}>
@@ -36,7 +36,7 @@ export default async function Reglages({ params, searchParams }: { params: Promi
           <label style={{ flex: "1 1 260px" }}>Restaurer depuis un fichier de sauvegarde<input type="file" name="fichier" accept="application/json,.json" required /></label>
           <button className="btn">Restaurer</button>
         </form>
-        <p className="muted">La restauration ne publie rien : elle recopie la configuration dans un brouillon (qui remplace le brouillon en cours s&apos;il y en a un), et ne reprend l&apos;historique, le journal, les dossiers, les actions et les retours que si ce client n&apos;en a pas encore.</p>
+        <p className="muted">La restauration ne publie rien : elle recopie la configuration dans un brouillon (qui remplace le brouillon en cours s&apos;il y en a un), et ajoute à l&apos;historique, au journal, aux dossiers, aux actions et aux retours uniquement les lignes qui manquent.</p>
       </section>
     </>
   );

@@ -55,7 +55,7 @@ const date = (v: unknown) => { const d = new Date(String(v ?? "")); return Numbe
 
 /**
  * Restauration : la configuration revient en brouillon (à relire puis publier) ;
- * l'historique, le journal, les dossiers, les actions et les retours ne sont repris que si le client n'en a aucun
+ * l'historique, le journal, les dossiers, les actions et les retours sont complétés : seules les lignes absentes sont ajoutées
  * (jamais de doublon, jamais d'écrasement de données existantes).
  */
 export async function restaurer(tid: number, s: Sauvegarde) {
@@ -67,73 +67,63 @@ export async function restaurer(tid: number, s: Sauvegarde) {
     await saveWorking(tid, cfg, `Restauration de la sauvegarde du ${String(s.exporte_le).slice(0, 10)}`);
     bilan.configuration = true;
   }
-  const vide = async (table: "historique" | "executions" | "dossiers" | "actions" | "avis") => {
-    const r = (table === "historique" ? await q`SELECT count(*)::int AS n FROM historique WHERE tenant_id = ${tid}`
-      : table === "executions" ? await q`SELECT count(*)::int AS n FROM executions WHERE tenant_id = ${tid}`
-      : table === "dossiers" ? await q`SELECT count(*)::int AS n FROM dossiers WHERE tenant_id = ${tid}`
-      : table === "actions" ? await q`SELECT count(*)::int AS n FROM actions WHERE tenant_id = ${tid}`
-      : await q`SELECT count(*)::int AS n FROM avis WHERE tenant_id = ${tid}`) as { n: number }[];
-    return r[0].n === 0;
-  };
-  if (Array.isArray(s.historique) && s.historique.length && await vide("historique")) {
-    for (const a of s.historique) {
-      if (!txt(a.titre)) continue;
-      await q`INSERT INTO historique (tenant_id, date_envoi, theme, titre, url, source, score, impact_type, impact_niveau, resume, destinataires, sources, confirmations, proximite)
-        VALUES (${tid}, ${date(a.date_envoi) ?? new Date().toISOString()}::timestamptz, ${txt(a.theme)}, ${txt(a.titre)}, ${txt(a.url)}, ${txt(a.source)}, ${ent(a.score)},
-                ${txt(a.impact_type)}, ${txt(a.impact_niveau)}, ${txt(a.resume)}, ${Array.isArray(a.destinataires) ? a.destinataires.map(String) : []},
-                ${a.sources ? JSON.stringify(a.sources) : null}::jsonb, ${ent(a.confirmations)}, ${txt(a.proximite)})`;
-      bilan.historique++;
-    }
-    await q`UPDATE tenants SET historique_importe = true WHERE id = ${tid}`;
+  for (const a of Array.isArray(s.historique) ? s.historique : []) {
+    if (!txt(a.titre)) continue;
+    const d = date(a.date_envoi) ?? new Date().toISOString();
+    const r = (await q`INSERT INTO historique (tenant_id, date_envoi, theme, titre, url, source, score, impact_type, impact_niveau, resume, destinataires, sources, confirmations, proximite)
+      SELECT ${tid}, ${d}::timestamptz, ${txt(a.theme)}, ${txt(a.titre)}, ${txt(a.url)}, ${txt(a.source)}, ${ent(a.score)},
+             ${txt(a.impact_type)}, ${txt(a.impact_niveau)}, ${txt(a.resume)}, ${Array.isArray(a.destinataires) ? a.destinataires.map(String) : []}::text[],
+             ${a.sources ? JSON.stringify(a.sources) : null}::jsonb, ${ent(a.confirmations)}, ${txt(a.proximite)}
+      WHERE NOT EXISTS (SELECT 1 FROM historique WHERE tenant_id = ${tid} AND titre = ${txt(a.titre)} AND date_envoi::date = ${d}::timestamptz::date)
+      RETURNING id`) as unknown[];
+    bilan.historique += r.length;
   }
-  if (Array.isArray(s.executions) && s.executions.length && await vide("executions")) {
-    for (const e of s.executions) {
-      await q`INSERT INTO executions (tenant_id, created_at, mode, statut, articles_collectes, articles_retenus, mails_envoyes, duree_secondes, resume, erreur, details)
-        VALUES (${tid}, ${date(e.created_at) ?? new Date().toISOString()}::timestamptz, ${txt(e.mode) ?? "reel"}, ${txt(e.statut) ?? "ok"}, ${ent(e.articles_collectes)}, ${ent(e.articles_retenus)},
-                ${ent(e.mails_envoyes)}, ${ent(e.duree_secondes)}, ${txt(e.resume)}, ${txt(e.erreur)}, ${e.details ? JSON.stringify(e.details) : null}::jsonb)`;
-      bilan.executions++;
-    }
+  if (bilan.historique) await q`UPDATE tenants SET historique_importe = true WHERE id = ${tid}`;
+  for (const e of Array.isArray(s.executions) ? s.executions : []) {
+    const d = date(e.created_at);
+    if (!d) continue;
+    const r = (await q`INSERT INTO executions (tenant_id, created_at, mode, statut, articles_collectes, articles_retenus, mails_envoyes, duree_secondes, resume, erreur, details)
+      SELECT ${tid}, ${d}::timestamptz, ${txt(e.mode) ?? "reel"}, ${txt(e.statut) ?? "ok"}, ${ent(e.articles_collectes)}, ${ent(e.articles_retenus)},
+             ${ent(e.mails_envoyes)}, ${ent(e.duree_secondes)}, ${txt(e.resume)}, ${txt(e.erreur)}, ${e.details ? JSON.stringify(e.details) : null}::jsonb
+      WHERE NOT EXISTS (SELECT 1 FROM executions WHERE tenant_id = ${tid} AND created_at = ${d}::timestamptz)
+      RETURNING id`) as unknown[];
+    bilan.executions += r.length;
   }
-  const ids = new Map<string, number>();
-  if (Array.isArray(s.dossiers) && s.dossiers.length && await vide("dossiers")) {
-    for (const d of s.dossiers) {
-      if (!txt(d.nom)) continue;
-      const r = (await q`INSERT INTO dossiers (tenant_id, nom, description, statut, etat, echeances)
-        VALUES (${tid}, ${txt(d.nom)}, ${txt(d.description)}, ${d.statut === "clos" ? "clos" : "ouvert"}, ${txt(d.etat)}, ${JSON.stringify(Array.isArray(d.echeances) ? d.echeances : [])}::jsonb)
-        ON CONFLICT DO NOTHING RETURNING id`) as { id: number }[];
-      if (!r.length) continue;
-      ids.set(String(d.nom).toLowerCase(), r[0].id);
-      for (const e of (Array.isArray(d.etapes) ? d.etapes : []) as Record<string, unknown>[]) {
-        if (!txt(e.texte)) continue;
-        await q`INSERT INTO dossier_etapes (dossier_id, date, texte, url) VALUES (${r[0].id}, ${(date(e.date) ?? new Date().toISOString()).slice(0, 10)}::date, ${txt(e.texte)}, ${txt(e.url)})`;
-      }
-      bilan.dossiers++;
+  for (const d of Array.isArray(s.dossiers) ? s.dossiers : []) {
+    if (!txt(d.nom)) continue;
+    const r = (await q`INSERT INTO dossiers (tenant_id, nom, description, statut, etat, echeances)
+      SELECT ${tid}, ${txt(d.nom)}, ${txt(d.description)}, ${d.statut === "clos" ? "clos" : "ouvert"}, ${txt(d.etat)}, ${JSON.stringify(Array.isArray(d.echeances) ? d.echeances : [])}::jsonb
+      WHERE NOT EXISTS (SELECT 1 FROM dossiers WHERE tenant_id = ${tid} AND lower(nom) = lower(${txt(d.nom)}))
+      RETURNING id`) as { id: number }[];
+    if (!r.length) continue;
+    for (const e of (Array.isArray(d.etapes) ? d.etapes : []) as Record<string, unknown>[]) {
+      if (!txt(e.texte)) continue;
+      await q`INSERT INTO dossier_etapes (dossier_id, date, texte, url) VALUES (${r[0].id}, ${(date(e.date) ?? new Date().toISOString()).slice(0, 10)}::date, ${txt(e.texte)}, ${txt(e.url)})`;
     }
+    bilan.dossiers++;
   }
-  if (Array.isArray(s.actions) && s.actions.length && await vide("actions")) {
-    for (const a of s.actions) {
-      if (!txt(a.titre)) continue;
-      const statut = ["ouverte", "faite", "ecartee"].includes(String(a.statut)) ? String(a.statut) : "ouverte";
-      const ech = date(a.echeance);
-      await q`INSERT INTO actions (tenant_id, titre, detail, responsable, echeance, enjeu, statut, source_titre, source_url, dossier_id)
-        VALUES (${tid}, ${txt(a.titre)}, ${txt(a.detail)}, ${txt(a.responsable)}, ${ech ? ech.slice(0, 10) : null}::date, ${txt(a.enjeu)}, ${statut}, ${txt(a.source_titre)}, ${txt(a.source_url)},
-                ${ids.get(String(a.dossier ?? "").toLowerCase()) ?? null})`;
-      bilan.actions++;
-    }
+  for (const a of Array.isArray(s.actions) ? s.actions : []) {
+    if (!txt(a.titre)) continue;
+    const statut = ["ouverte", "faite", "ecartee"].includes(String(a.statut)) ? String(a.statut) : "ouverte";
+    const ech = date(a.echeance);
+    const r = (await q`INSERT INTO actions (tenant_id, titre, detail, responsable, echeance, enjeu, statut, source_titre, source_url, dossier_id, created_at)
+      SELECT ${tid}, ${txt(a.titre)}, ${txt(a.detail)}, ${txt(a.responsable)}, ${ech ? ech.slice(0, 10) : null}::date, ${txt(a.enjeu)}, ${statut}, ${txt(a.source_titre)}, ${txt(a.source_url)},
+             (SELECT id FROM dossiers WHERE tenant_id = ${tid} AND lower(nom) = lower(${txt(a.dossier) ?? ""}) LIMIT 1), ${date(a.created_at) ?? new Date().toISOString()}::timestamptz
+      WHERE NOT EXISTS (SELECT 1 FROM actions WHERE tenant_id = ${tid} AND titre = ${txt(a.titre)})
+      RETURNING id`) as unknown[];
+    bilan.actions += r.length;
   }
-  if (Array.isArray(s.avis) && s.avis.length && await vide("avis")) {
-    for (const a of s.avis) {
-      const id = txt(a.id);
-      if (!id || !txt(a.titre) || !["utile", "hors_sujet"].includes(String(a.valeur))) continue;
-      await q`INSERT INTO avis_liens (id, tenant_id, email, titre, url, theme, mode, created_at)
-        VALUES (${id}, ${tid}, ${txt(a.email)}, ${txt(a.titre)}, ${txt(a.url)}, ${txt(a.theme)}, ${txt(a.mode) ?? "reel"}, ${date(a.created_at) ?? new Date().toISOString()}::timestamptz)
-        ON CONFLICT (id) DO NOTHING`;
-      const r = (await q`INSERT INTO avis (lien_id, tenant_id, valeur, updated_at)
-        SELECT ${id}, ${tid}, ${String(a.valeur)}, ${date(a.updated_at) ?? new Date().toISOString()}::timestamptz
-        WHERE EXISTS (SELECT 1 FROM avis_liens WHERE id = ${id} AND tenant_id = ${tid})
-        ON CONFLICT (lien_id) DO NOTHING RETURNING lien_id`) as unknown[];
-      bilan.avis += r.length;
-    }
+  for (const a of Array.isArray(s.avis) ? s.avis : []) {
+    const id = txt(a.id);
+    if (!id || !txt(a.titre) || !["utile", "hors_sujet"].includes(String(a.valeur))) continue;
+    await q`INSERT INTO avis_liens (id, tenant_id, email, titre, url, theme, mode, created_at)
+      VALUES (${id}, ${tid}, ${txt(a.email)}, ${txt(a.titre)}, ${txt(a.url)}, ${txt(a.theme)}, ${txt(a.mode) ?? "reel"}, ${date(a.created_at) ?? new Date().toISOString()}::timestamptz)
+      ON CONFLICT (id) DO NOTHING`;
+    const r = (await q`INSERT INTO avis (lien_id, tenant_id, valeur, updated_at)
+      SELECT ${id}, ${tid}, ${String(a.valeur)}, ${date(a.updated_at) ?? new Date().toISOString()}::timestamptz
+      WHERE EXISTS (SELECT 1 FROM avis_liens WHERE id = ${id} AND tenant_id = ${tid})
+      ON CONFLICT (lien_id) DO NOTHING RETURNING lien_id`) as unknown[];
+    bilan.avis += r.length;
   }
   return bilan;
 }
