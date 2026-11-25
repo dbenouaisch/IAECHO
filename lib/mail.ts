@@ -228,7 +228,7 @@ ${d.mode === "test" ? `<tr>${cell("#FFF4D6", `color:#7A5300;${fX}font-size:12px;
 ${vueEnsemble}${essentiel}${decisions}${tendancesBloc}${sommaire}${corps}${dossiersBloc}${recap}
 ${d.chiffres_test ? `<tr><td style="padding:0 0 16px 0;">${tab(`<tr>${cell("#F7F8FA", `border-radius:8px;padding:10px 14px;${fX}font-size:12px;line-height:18px;color:#6B7486;`, `<strong>Chiffres du test&nbsp;:</strong> ${esc(d.chiffres_test)}`)}</tr>`)}</td></tr>` : ""}`), "pad")}</tr>
 <tr>${cell(B, `padding:16px 22px;${fX}font-size:12px;line-height:18px;color:#C9CED9;`,
-`<strong style="color:#FFFFFF;">${esc(agent)}</strong> · veille automatisée pour ${esc(d.entreprise)}, analyse produite par Claude à partir de sources publiques. Vérifiez l'article avant toute décision.${articles.some((a) => a.lien_utile) ? `<br>Vos clics « Utile » et « Hors sujet » affinent les prochaines éditions.` : ""}${articles.some((a) => a.lien_lire) ? `<br>Pour adapter ce bulletin à vos centres d'intérêt, ${esc(agent)} note les articles que vous ouvrez&nbsp;; ces données ne servent qu'à votre veille.` : ""}${d.contact ? `<br>Une remarque&nbsp;? <a href="mailto:${esc(d.contact)}" style="color:${A};">${esc(d.contact)}</a>` : ""}`, "pad")}</tr>
+`<strong style="color:#FFFFFF;">${esc(agent)}</strong> · veille automatisée pour ${esc(d.entreprise)} à partir de sources publiques. Vérifiez l'article avant toute décision.${articles.some((a) => a.lien_utile) ? `<br>Vos clics « Utile » et « Hors sujet » affinent les prochaines éditions.` : ""}${articles.some((a) => a.lien_lire) ? `<br>Pour adapter ce bulletin à vos centres d'intérêt, ${esc(agent)} note les articles que vous ouvrez&nbsp;; ces données ne servent qu'à votre veille.` : ""}${d.contact ? `<br>Une remarque&nbsp;? <a href="mailto:${esc(d.contact)}" style="color:${A};">${esc(d.contact)}</a>` : ""}`, "pad")}</tr>
 </table></td></tr></table></body></html>`.replace(/\n\s*/g, "\n");
 
   // Version texte
@@ -254,7 +254,7 @@ ${d.chiffres_test ? `<tr><td style="padding:0 0 16px 0;">${tab(`<tr>${cell("#F7F
   if (rc?.echeances?.length) { L.push("Échéances à venir"); rc.echeances.forEach((t) => L.push("- " + t)); L.push(""); }
   if (d.chiffres_test) L.push("Chiffres du test : " + d.chiffres_test, "");
   if (articles.some((a) => a.lien_lire)) L.push(`Pour adapter ce bulletin à vos centres d'intérêt, ${agent} note les articles que vous ouvrez ; ces données ne servent qu'à votre veille.`);
-  L.push(`${agent} · analyse produite par Claude${d.contact ? " — remarques : " + d.contact : ""}`);
+  L.push(`${agent} · veille automatisée pour ${d.entreprise}${d.contact ? " — remarques : " + d.contact : ""}`);
 
   return { html, texte: L.join("\n"), objet };
 }
