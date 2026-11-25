@@ -15,7 +15,7 @@ import { aVerifier, couverture, marquerVerifies, vocabulaire, DELAI } from "./co
 import { decouvrirFlux } from "./flux";
 import { cleDe } from "./emergence";
 import { aSignaler, etat as etatMemoire, marquerEmises, memoriser, noterAnalyses, phrase, LIBELLE } from "./emergence";
-import { ajouterActions, recommandationsRecentes, RAPPEL, listeActions, listeDossiers, majDossier, etapes as etapesDossier, prochainesEcheances } from "./decision";
+import { ajouterActions, recommandationsRecentes, RAPPEL, listeActions, listeDossiers, majDossier, themesDossiers, etapes as etapesDossier, prochainesEcheances } from "./decision";
 
 type McpServer = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
 
@@ -554,14 +554,13 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         const l = await creerLiens(tenant.id, inp.mode, email, t.articles.map((a) => ({ titre: a.titre, url: a.url, theme: "Tendances émergentes", source: a.source })), "tendance");
         t.articles = t.articles.map((a, i) => ({ ...a, url: l[i]?.lire ?? a.url }));
       }
-      // Dossiers suivis : un lecteur ne voit que ceux qui relèvent de ses thèmes (thème déduit des articles rattachés au dossier).
-      let dossiersLecteur = inp.dossiers ?? [];
+      // Dossiers suivis : un lecteur ne voit que ceux de ses thèmes, et chacun une seule fois même s'il relève de plusieurs thèmes.
+      let dossiersLecteur = (inp.dossiers ?? []).filter((d, i, l) => l.findIndex((x) => x.nom.trim().toLowerCase() === d.nom.trim().toLowerCase()) === i);
       const dest = (cfg.destinataires ?? []).find((d: any) => String(d.email || "").trim().toLowerCase() === email);
       if (dossiersLecteur.length && dest && Array.isArray(dest.themes)) {
-        const a = alias(cfg);
         const siens = new Set(vue(cfg).themes.filter((t) => dest.themes.includes(t.id)).map((t) => t.nom));
-        const liens = (await sql()`SELECT lower(d.nom) AS nom, h.theme FROM dossiers d JOIN historique h ON h.dossier_id = d.id WHERE d.tenant_id = ${tenant.id} AND h.theme IS NOT NULL`.catch(() => [])) as { nom: string; theme: string }[];
-        dossiersLecteur = dossiersLecteur.filter((d) => { const th = liens.filter((l) => l.nom === d.nom.trim().toLowerCase()).map((l) => a(l.theme)); return !th.length || th.some((t) => siens.has(t)); });
+        const [td, ids] = await Promise.all([themesDossiers(tenant.id, cfg), sql()`SELECT id, lower(nom) AS nom FROM dossiers WHERE tenant_id = ${tenant.id}`]) as [Awaited<ReturnType<typeof themesDossiers>>, { id: number; nom: string }[]];
+        dossiersLecteur = dossiersLecteur.filter((d) => { const id = ids.find((x) => x.nom === d.nom.trim().toLowerCase())?.id; const noms = id ? td.get(Number(id))?.noms ?? [] : []; return !noms.length || noms.some((n) => siens.has(n)); });
       }
       const now = new Date();
       const dateLongue = now.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -616,9 +615,16 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         etape: z.object({ date: z.string().optional().describe("AAAA-MM-JJ, défaut aujourd'hui"), texte: z.string().max(600), url: z.string().optional() }).optional(),
         echeances: z.array(z.object({ date: z.string().describe("AAAA-MM-JJ"), libelle: z.string().max(200) })).max(12).optional().describe("Remplace la liste complète des échéances à venir"),
         statut: z.enum(["ouvert", "clos"]).optional(),
+        themes: z.array(z.string()).max(5).optional().describe("À la création : noms des thèmes (sections du mail) dont relève le dossier. Un dossier peut relever de plusieurs thèmes."),
       }),
     },
-    async (inp) => text({ id: await majDossier(tenant.id, inp), ok: true }),
+    async (inp) => {
+      const rows = (await sql()`SELECT data FROM configs WHERE tenant_id = ${tenant.id} AND statut = 'publie' ORDER BY version DESC LIMIT 1`) as { data: Record<string, any> }[];
+      const a = rows.length ? alias(rows[0].data) : (x: string) => x;
+      const th = rows.length ? vue(rows[0].data).themes : [];
+      const themes_ids = [...new Set((inp.themes ?? []).map((n) => th.find((t) => t.nom === a(n))?.id).filter(Boolean))] as string[];
+      return text({ id: await majDossier(tenant.id, { ...inp, themes_ids }), ok: true });
+    },
   );
 
   server.registerTool(

@@ -518,6 +518,15 @@ export async function clôturerDossier(f: FormData) {
   revalidatePath(`/admin/${t.slug}/dossiers`);
   redirect(`/admin/${t.slug}/dossiers${statut === "clos" ? "" : `?id=${id}`}`);
 }
+/** Thèmes d'un dossier suivi : aucun coché = déduits des articles rattachés. */
+export async function saveThemesDossier(f: FormData) {
+  const t = await tenantFrom(f);
+  const id = Number(str(f, "id"));
+  const themes = f.getAll("themes").map(String).filter(Boolean).slice(0, 20);
+  await sql()`UPDATE dossiers SET themes = ${themes}::text[] WHERE id = ${id} AND tenant_id = ${t.id}`;
+  revalidatePath(`/admin/${t.slug}/dossiers`);
+  redirect(`/admin/${t.slug}/dossiers?id=${id}`);
+}
 export async function creerAction(f: FormData) {
   const t = await tenantFrom(f);
   if (str(f, "titre")) await ajouterActions(t.id, [{ titre: str(f, "titre"), responsable: str(f, "responsable") || undefined, echeance: str(f, "echeance") || undefined, enjeu: str(f, "enjeu") || undefined }]);

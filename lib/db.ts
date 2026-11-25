@@ -273,6 +273,8 @@ async function migrate(): Promise<void> {
     PRIMARY KEY (tenant_id, nom)
   )`;
 
+  await q`ALTER TABLE dossiers ADD COLUMN IF NOT EXISTS themes text[] NOT NULL DEFAULT '{}'`;
+
   for (const s of SEEDS) {
     const rows = (await q`INSERT INTO tenants (slug, nom) VALUES (${s.slug}, ${s.nom})
       ON CONFLICT (slug) DO NOTHING RETURNING id`) as { id: number }[];

@@ -1,8 +1,9 @@
 /** Dossiers suivis et registre d'actions : la mémoire décisionnelle d'un client. */
 import { sql } from "./db";
+import { alias, vue } from "./themes";
 
 export type Echeance = { date: string; libelle: string };
-export type Dossier = { id: number; nom: string; description: string | null; statut: "ouvert" | "clos"; etat: string | null; echeances: Echeance[]; created_at: string; updated_at: string; nb_etapes?: number; derniere_etape?: string | null };
+export type Dossier = { id: number; nom: string; description: string | null; statut: "ouvert" | "clos"; etat: string | null; echeances: Echeance[]; created_at: string; updated_at: string; themes: string[]; nb_etapes?: number; derniere_etape?: string | null };
 export type Etape = { id: number; dossier_id: number; date: string; texte: string; url: string | null };
 export type Action = { id: number; titre: string; detail: string | null; responsable: string | null; echeance: string | null; enjeu: string | null; statut: "ouverte" | "faite" | "ecartee"; source_titre: string | null; source_url: string | null; dossier_id: number | null; dossier_nom?: string | null; created_at: string; updated_at: string };
 
@@ -20,7 +21,7 @@ export async function etapes(dossierId: number, limite = 30): Promise<Etape[]> {
 }
 
 /** Crée ou met à jour un dossier par son nom (insensible à la casse). */
-export async function majDossier(tenantId: number, inp: { nom: string; description?: string; etat?: string; etape?: { date?: string; texte: string; url?: string }; echeances?: Echeance[]; statut?: "ouvert" | "clos" }) {
+export async function majDossier(tenantId: number, inp: { nom: string; description?: string; etat?: string; etape?: { date?: string; texte: string; url?: string }; echeances?: Echeance[]; statut?: "ouvert" | "clos"; themes_ids?: string[] }) {
   const q = sql();
   const nom = inp.nom.trim().slice(0, 120);
   const rows = (await q`INSERT INTO dossiers (tenant_id, nom, description, etat)
@@ -32,6 +33,8 @@ export async function majDossier(tenantId: number, inp: { nom: string; descripti
     RETURNING id`) as { id: number }[];
   const id = rows[0].id;
   if (inp.statut) await q`UPDATE dossiers SET statut = ${inp.statut}, updated_at = now() WHERE id = ${id}`;
+  // Les thèmes proposés par Claude ne remplacent jamais un choix déjà fait (dans la console ou à une édition précédente).
+  if (inp.themes_ids?.length) await q`UPDATE dossiers SET themes = ${inp.themes_ids}::text[] WHERE id = ${id} AND cardinality(themes) = 0`;
   if (inp.echeances) {
     const ech = inp.echeances.filter((e) => dateOk(e.date) && e.libelle).map((e) => ({ date: e.date, libelle: e.libelle.slice(0, 200) })).sort((a, b) => a.date.localeCompare(b.date));
     await q`UPDATE dossiers SET echeances = ${JSON.stringify(ech)}::jsonb, updated_at = now() WHERE id = ${id}`;
@@ -109,4 +112,27 @@ export async function prochainesEcheances(tenantId: number, jours = 30): Promise
     FROM dossiers d, jsonb_array_elements(d.echeances) e
     WHERE d.tenant_id = ${tenantId} AND d.statut = 'ouvert' AND (e->>'date')::date BETWEEN current_date - 1 AND current_date + ${jours}::int
     ORDER BY 1`) as (Echeance & { dossier: string; dossier_id: number })[];
+}
+
+/**
+ * Thèmes de chaque dossier (noms actuels) : ceux choisis dans la console ou par Claude ;
+ * à défaut, le thème de la majorité de ses articles. Un dossier sans thème connu concerne tous les lecteurs.
+ */
+export async function themesDossiers(tenantId: number, cfg: Record<string, any>): Promise<Map<number, { noms: string[]; choisis: boolean }>> {
+  const th = vue(cfg).themes;
+  const a = alias(cfg);
+  const [ds, liens] = await Promise.all([
+    sql()`SELECT id, themes FROM dossiers WHERE tenant_id = ${tenantId}`,
+    sql()`SELECT h.dossier_id, h.theme, count(*)::int AS n FROM historique h JOIN dossiers d ON d.id = h.dossier_id WHERE d.tenant_id = ${tenantId} AND h.theme IS NOT NULL GROUP BY 1, 2`,
+  ]) as [{ id: number; themes: string[] }[], { dossier_id: number; theme: string; n: number }[]];
+  const out = new Map<number, { noms: string[]; choisis: boolean }>();
+  for (const d of ds) {
+    const choisis = (d.themes ?? []).map((id) => th.find((t) => t.id === id)?.nom).filter(Boolean) as string[];
+    if (choisis.length) { out.set(Number(d.id), { noms: choisis, choisis: true }); continue; }
+    const c = new Map<string, number>();
+    for (const l of liens.filter((x) => Number(x.dossier_id) === Number(d.id))) { const n = a(l.theme); if (th.some((t) => t.nom === n)) c.set(n, (c.get(n) ?? 0) + l.n); }
+    const top = [...c.entries()].sort((x, y) => y[1] - x[1])[0];
+    out.set(Number(d.id), { noms: top ? [top[0]] : [], choisis: false });
+  }
+  return out;
 }
