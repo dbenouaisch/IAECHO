@@ -1,7 +1,7 @@
-import type { PointPitch } from "@/lib/pitch";
+import type { PointPitch, Rapport } from "@/lib/pitch";
 
-/** Les cinq arguments d'Echo, en cartes : chiffre, titre, une phrase. */
-export default function Pitch({ titre, sous, points }: { titre: string; sous?: string; points: PointPitch[] }) {
+/** Les six arguments d'Echo, en cartes : chiffre, titre, une phrase ; puis ce que ça rapporte. */
+export default function Pitch({ titre, sous, points, rapport }: { titre: string; sous?: string; points: PointPitch[]; rapport?: Rapport }) {
   return (
     <section className="card pitch">
       <div className="row between" style={{ alignItems: "baseline" }}>
@@ -18,6 +18,15 @@ export default function Pitch({ titre, sous, points }: { titre: string; sous?: s
           </li>
         ))}
       </ol>
+      {rapport && (
+        <div className="pitch-rapport">
+          <div className="pitch-rapport-t">{rapport.titre}</div>
+          <div className="pitch-rapport-grid">
+            {rapport.points.map((r, i) => <div key={i}><strong>{r.chiffre}</strong><span>{r.texte}</span></div>)}
+          </div>
+          {rapport.note && <p className="muted" style={{ margin: "8px 0 0", fontSize: 12 }}>{rapport.note}</p>}
+        </div>
+      )}
     </section>
   );
 }

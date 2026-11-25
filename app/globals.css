@@ -433,7 +433,7 @@ details summary{cursor:pointer;color:var(--accent);font-size:13px}
 @media (max-width:860px){.adm-dl{grid-template-columns:1fr;gap:4px}.adm-dl dd{margin-bottom:8px}.adm-form-2{grid-template-columns:1fr}.adm-h .row{width:100%}.adm-h .row>*{flex:1}.adm-h .row .btn{width:100%}}
 /* Echo en cinq points */
 .pitch{border-top:4px solid var(--band)}
-.pitch-grid{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.pitch-grid{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .pitch-pt{display:flex;flex-direction:column;gap:6px;padding:14px 14px 12px;background:linear-gradient(180deg,#FBFCFE,#F3F5FA);border:1px solid var(--line);border-radius:14px;min-width:0}
 .pitch-top{display:flex;justify-content:space-between;align-items:center}
 .pitch-ico{font-size:22px;line-height:1}
@@ -442,7 +442,14 @@ details summary{cursor:pointer;color:var(--accent);font-size:13px}
 .pitch-chiffre span{font:600 11.5px "Open Sans",Arial,sans-serif;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;line-height:1.3}
 .pitch-titre{font-family:Raleway,Arial,sans-serif;font-weight:800;font-size:14.5px;color:var(--band);line-height:1.25;margin-top:4px}
 .pitch-texte{margin:0;font-size:13px;line-height:1.5;color:var(--text)}
-@media (min-width:861px) and (max-width:1100px){.pitch-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:861px) and (max-width:1100px){.pitch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pitch-rapport{margin-top:12px;padding:14px 16px;border-radius:14px;background:var(--band);color:#fff}
+.pitch-rapport-t{font:800 15px Raleway,Arial,sans-serif;color:var(--accent);margin-bottom:8px}
+.pitch-rapport-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.pitch-rapport-grid div{display:flex;flex-direction:column;gap:2px;font-size:13px;line-height:1.45;color:#D9DDE6}
+.pitch-rapport-grid strong{font:800 20px Raleway,Arial,sans-serif;color:#fff}
+.pitch-rapport .muted{color:#AEB5C4}
+@media (max-width:860px){.pitch-rapport-grid{grid-template-columns:1fr;gap:10px}}
 /* Carte des implantations */
 .carte{display:flex;flex-direction:column;gap:12px;margin:4px 0 14px}
 .carte-head{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:flex-end}
