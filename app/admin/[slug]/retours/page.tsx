@@ -2,7 +2,7 @@ import Link from "next/link";
 import { CONVERGENCE, preferences, recents, statsParTheme } from "@/lib/avis";
 import { type Cfg, tenantBySlug, working } from "@/lib/config";
 import { regrouper } from "@/lib/themes";
-import { setPriorite, toggleTheme } from "../../actions";
+import { modifierAvis, setPriorite, supprimerAvis, supprimerAvisLecteur, toggleTheme } from "../../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +49,13 @@ export default async function Retours({ params, searchParams }: { params: Promis
               <div key={email} className="pref">
                 <div className="row between" style={{ alignItems: "baseline" }}><strong>{nomLecteur(email)}</strong><span className="muted" style={{ fontSize: 13 }}>{p.utile.length} utile{p.utile.length > 1 ? "s" : ""} · {p.hors_sujet.length} hors sujet</span></div>
                 <div className="pref-themes">{th.map(([nom, x]) => <span key={nom} className={`tag ${x.hors_sujet > x.utile ? "ko" : x.utile > x.hors_sujet ? "ok" : ""}`} title={`${x.utile} utile(s), ${x.hors_sujet} hors sujet`}>{x.hors_sujet > x.utile ? "− " : x.utile > x.hors_sujet ? "+ " : ""}{nom}</span>)}</div>
+                <details className="pli" style={{ marginTop: 8 }}>
+                  <summary><span className="muted">Repartir de zéro pour ce lecteur</span></summary>
+                  <form action={supprimerAvisLecteur} className="row" style={{ marginTop: 8, alignItems: "center" }}>
+                    <input type="hidden" name="slug" value={slug} /><input type="hidden" name="email" value={email} /><input type="hidden" name="jours" value={jours} />
+                    <button className="btn s d" type="submit">Effacer tous ses avis</button><span className="muted" style={{ fontSize: 12.5 }}>Définitif. Echo oublie ses préférences dès la prochaine édition.</span>
+                  </form>
+                </details>
               </div>
             );
           })}</div>
@@ -97,8 +104,8 @@ export default async function Retours({ params, searchParams }: { params: Promis
         })}{!stats.length && <tr><td data-vide="" colSpan={4} className="muted">Aucun retour sur la période.</td></tr>}</tbody>
       </table></div></section>
 
-      <section className="card"><h2>Derniers avis</h2><div className="scroll"><table className="cards">
-        <thead><tr><th>Date</th><th>Avis</th><th>Article</th><th>Thème</th><th>Lecteur</th></tr></thead>
+      <section className="card" id="avis"><h2>Derniers avis</h2><p className="muted" style={{ margin: "4px 0 10px" }}>Un clic par erreur dans un mail ? Corrigez l&apos;avis ou effacez-le : Echo en tient compte dès la prochaine édition.</p><div className="scroll"><table className="cards">
+        <thead><tr><th>Date</th><th>Avis</th><th>Article</th><th>Thème</th><th>Lecteur</th><th></th></tr></thead>
         <tbody>{derniers.map((d, i) => (
           <tr key={i}>
             <td data-label="Date" style={{ whiteSpace: "nowrap" }}>{fmt(d.updated_at)}</td>
@@ -106,8 +113,12 @@ export default async function Retours({ params, searchParams }: { params: Promis
             <td data-label="Article" data-titre="">{d.url ? <a href={d.url} target="_blank" rel="noreferrer">{d.titre}</a> : d.titre}</td>
             <td data-label="Thème" className="muted">{d.theme}</td>
             <td data-label="Lecteur" data-wide="" className="muted">{nomLecteur(String(d.email ?? "").toLowerCase())}</td>
+            <td data-label="" data-wide=""><div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+              <form action={modifierAvis}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="lien" value={d.lien_id} /><input type="hidden" name="jours" value={jours} /><input type="hidden" name="valeur" value={d.valeur === "utile" ? "hors_sujet" : "utile"} /><button className="btn s" type="submit" title="Corriger cet avis" style={{ whiteSpace: "nowrap" }}>{d.valeur === "utile" ? "→ Hors sujet" : "→ Utile"}</button></form>
+              <form action={supprimerAvis}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="lien" value={d.lien_id} /><input type="hidden" name="jours" value={jours} /><button className="btn s d" type="submit" title="Effacer cet avis">Effacer</button></form>
+            </div></td>
           </tr>
-        ))}{!derniers.length && <tr><td data-vide="" colSpan={5} className="muted">Aucun avis pour l&apos;instant.</td></tr>}</tbody>
+        ))}{!derniers.length && <tr><td data-vide="" colSpan={6} className="muted">Aucun avis pour l&apos;instant.</td></tr>}</tbody>
       </table></div></section>
     </>
   );

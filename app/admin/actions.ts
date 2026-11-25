@@ -518,6 +518,28 @@ export async function clôturerDossier(f: FormData) {
   revalidatePath(`/admin/${t.slug}/dossiers`);
   redirect(`/admin/${t.slug}/dossiers${statut === "clos" ? "" : `?id=${id}`}`);
 }
+/** Retours des lecteurs : corriger un avis (utile ↔ hors sujet), l'effacer, ou effacer tous les avis d'un lecteur. Echo n'en tient plus compte dès l'édition suivante. */
+export async function modifierAvis(f: FormData) {
+  const t = await tenantFrom(f);
+  const v = str(f, "valeur") === "utile" ? "utile" : "hors_sujet";
+  await sql()`UPDATE avis SET valeur = ${v}, updated_at = now() WHERE lien_id = ${str(f, "lien")} AND tenant_id = ${t.id}`;
+  revalidatePath(`/admin/${t.slug}`, "layout");
+  redirect(`/admin/${t.slug}/retours?jours=${str(f, "jours") || 30}#avis`);
+}
+export async function supprimerAvis(f: FormData) {
+  const t = await tenantFrom(f);
+  await sql()`DELETE FROM avis WHERE lien_id = ${str(f, "lien")} AND tenant_id = ${t.id}`;
+  revalidatePath(`/admin/${t.slug}`, "layout");
+  redirect(`/admin/${t.slug}/retours?jours=${str(f, "jours") || 30}#avis`);
+}
+export async function supprimerAvisLecteur(f: FormData) {
+  const t = await tenantFrom(f);
+  const email = str(f, "email").toLowerCase();
+  if (email) await sql()`DELETE FROM avis a USING avis_liens l WHERE l.id = a.lien_id AND a.tenant_id = ${t.id} AND lower(coalesce(l.email, '')) = ${email}`;
+  revalidatePath(`/admin/${t.slug}`, "layout");
+  redirect(`/admin/${t.slug}/retours?jours=${str(f, "jours") || 30}`);
+}
+
 /** Thèmes d'un dossier suivi : aucun coché = déduits des articles rattachés. */
 export async function saveThemesDossier(f: FormData) {
   const t = await tenantFrom(f);

@@ -61,7 +61,7 @@ export async function statsParTheme(tenantId: number, jours = 30) {
 }
 
 export async function recents(tenantId: number, jours = 30, limite = 100) {
-  return (await sql()`SELECT a.valeur, a.updated_at, l.titre, l.url, l.theme, l.email, l.mode
+  return (await sql()`SELECT a.lien_id, a.valeur, a.updated_at, l.titre, l.url, l.theme, l.email, l.mode
     FROM avis a JOIN avis_liens l ON l.id = a.lien_id
     WHERE a.tenant_id = ${tenantId} AND a.updated_at > now() - make_interval(days => ${jours})
     ORDER BY a.updated_at DESC LIMIT ${limite}`) as Record<string, string>[];
