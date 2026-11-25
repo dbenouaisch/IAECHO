@@ -49,15 +49,18 @@ export default async function Dossiers({ params, searchParams }: { params: Promi
           <div className="row between"><div><h2 style={{ margin: 0 }}>{ouvert.nom} <span className={`tag ${ouvert.statut === "ouvert" ? "ok" : ""}`}>{ouvert.statut}</span></h2>{ouvert.description && <p className="muted" style={{ margin: "4px 0 0" }}>{ouvert.description}</p>}</div><Link href={base}>Fermer</Link></div>
           {ouvert.etat && <p className="dossier-etat"><strong>Où en est-on :</strong> {ouvert.etat}</p>}
           {ouvert.echeances.length > 0 && <p style={{ margin: 0, fontSize: 14 }}><strong>Échéances :</strong> {ouvert.echeances.map((e) => `${fmtD(e.date)} · ${e.libelle}`).join(" — ")}</p>}
-          <form action={saveThemesDossier} style={{ margin: "10px 0 0", padding: "10px 12px", border: "1px solid var(--line)", borderRadius: 10 }}>
+          <details className="pli">
+            <summary><strong>Thèmes</strong> <span className="muted">{nomsDe(ouvert.id).join(", ") || "aucun pour l'instant : visible par tous les lecteurs"}{!td.get(Number(ouvert.id))?.choisis && nomsDe(ouvert.id).length ? " (déduit des articles)" : ""}</span></summary>
+          <form action={saveThemesDossier} style={{ margin: "8px 0 0" }}>
             <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={ouvert.id} />
-            <div style={{ fontWeight: 700, fontSize: 14 }}>Thèmes {!td.get(Number(ouvert.id))?.choisis && <span className="muted" style={{ fontWeight: 400 }}>· {nomsDe(ouvert.id).length ? "déduit des articles rattachés" : "aucun pour l'instant : visible par tous les lecteurs"}</span>}</div>
             <div className="row" style={{ gap: "6px 16px", margin: "8px 0" }}>
               {themesCfg.map((x) => <label key={x.id} style={{ display: "flex", gap: 6, alignItems: "center", fontWeight: 400 }}><input type="checkbox" name="themes" value={x.id} defaultChecked={nomsDe(ouvert.id).includes(x.nom)} style={{ width: "auto" }} />{x.nom}</label>)}
             </div>
             <div className="row" style={{ alignItems: "center" }}><button className="btn s" type="submit">Enregistrer les thèmes</button><span className="muted" style={{ fontSize: 12.5 }}>Seuls les lecteurs abonnés à l&apos;un de ces thèmes voient ce dossier, une seule fois. Aucun coché : le thème est déduit des articles.</span></div>
           </form>
-          <h3 style={{ margin: "12px 0 6px", fontSize: 15 }}>Chronologie</h3>
+          </details>
+          <details className="pli">
+            <summary><strong>Chronologie</strong> <span className="muted">{et.length} étape{et.length > 1 ? "s" : ""}{arts.length ? `, ${arts.length} article${arts.length > 1 ? "s" : ""}` : ""}</span></summary>
           <ol className="timeline">
             {et.map((x) => <li key={x.id}><span className="tl-date">{fmtD(x.date)}</span><span>{x.texte}{x.url && <> <a href={x.url} target="_blank" rel="noreferrer">source</a></>}</span></li>)}
             {!et.length && <li className="muted">Aucune étape pour l&apos;instant.</li>}
@@ -69,6 +72,7 @@ export default async function Dossiers({ params, searchParams }: { params: Promi
             <div><label htmlFor="date">Date</label><input id="date" name="date" type="date" defaultValue={new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" })} /></div>
             <button className="btn s" type="submit">Ajouter</button>
           </form>
+          </details>
           <form action={clôturerDossier} className="row" style={{ marginTop: 10 }}>
             <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={ouvert.id} /><input type="hidden" name="statut" value={ouvert.statut === "ouvert" ? "clos" : "ouvert"} />
             <button className={`btn s ${ouvert.statut === "ouvert" ? "d" : ""}`} type="submit">{ouvert.statut === "ouvert" ? "Clore ce dossier" : "Rouvrir ce dossier"}</button>

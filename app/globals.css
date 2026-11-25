@@ -498,3 +498,11 @@ details summary{cursor:pointer;color:var(--accent);font-size:13px}
 .rech-vide{border-style:dashed!important;background:#fff!important;font-size:14px}
 .switch.sm{transform:scale(.82);transform-origin:left center;margin-top:1px}
 @media (max-width:860px){.rech>li{flex-wrap:wrap}.rech>li .btn{margin-left:auto}.theme-h .row{width:100%}}
+
+.pli{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:#fff}
+.pli>summary{cursor:pointer;list-style:none;display:flex;gap:8px;align-items:baseline;font-size:14px}
+.pli>summary::-webkit-details-marker{display:none}
+.pli>summary::before{content:"▸";color:var(--accent);font-size:13px;transition:transform .15s;display:inline-block}
+.pli[open]>summary::before{transform:rotate(90deg)}
+.pli[open]{padding-bottom:12px}
+.pli .timeline{margin-top:10px}
