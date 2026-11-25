@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { tenantBySlug } from "@/lib/config";
+import { published, tenantBySlug } from "@/lib/config";
+import { alias, vue } from "@/lib/themes";
 import { etapes, listeDossiers, prochainesEcheances } from "@/lib/decision";
 import { sql } from "@/lib/db";
 import { clôturerDossier, creerDossier, ajouterEtape } from "../../actions";
@@ -18,11 +19,25 @@ export default async function Dossiers({ params, searchParams }: { params: Promi
   const ouvert = sp.id ? dossiers.find((d) => String(d.id) === sp.id) ?? null : null;
   const [et, arts] = ouvert ? await Promise.all([etapes(ouvert.id, 40), sql()`SELECT titre, url, source, date_envoi FROM historique WHERE dossier_id = ${ouvert.id} ORDER BY date_envoi DESC LIMIT 20` as unknown as Promise<{ titre: string; url: string | null; source: string | null; date_envoi: string }[]>]) : [[], []];
   const base = `/admin/${slug}/dossiers`;
+  // Thème de chaque dossier : celui de la majorité de ses articles (rien à saisir).
+  const cfg = (await published(t.id))?.data ?? {};
+  const a = alias(cfg);
+  const liens = (await sql()`SELECT h.dossier_id, h.theme, count(*)::int AS n FROM historique h JOIN dossiers d ON d.id = h.dossier_id WHERE d.tenant_id = ${t.id} AND h.theme IS NOT NULL GROUP BY 1, 2`) as { dossier_id: number; theme: string; n: number }[];
+  const themeDe = new Map<number, string>();
+  for (const d of dossiers) {
+    const c = new Map<string, number>();
+    for (const l of liens.filter((x) => Number(x.dossier_id) === Number(d.id))) c.set(a(l.theme), (c.get(a(l.theme)) ?? 0) + l.n);
+    const top = [...c.entries()].sort((x, y) => y[1] - x[1])[0];
+    if (top) themeDe.set(Number(d.id), top[0]);
+  }
+  const SANS = "Sans thème pour l'instant";
+  const ordre = [...vue(cfg).themes.map((x) => x.nom), SANS];
+  const groupes = [...new Set(dossiers.map((d) => themeDe.get(Number(d.id)) ?? SANS))].sort((x, y) => (ordre.indexOf(x) + 1 || 99) - (ordre.indexOf(y) + 1 || 99));
 
   return (
     <>
       <div className="row between"><h1>Dossiers suivis</h1><Link className={`btn s ${sp.clos ? "p" : ""}`} href={sp.clos ? base : `${base}?clos=1`}>{sp.clos ? "Masquer les dossiers clos" : "Voir les dossiers clos"}</Link></div>
-      <p className="muted" style={{ margin: 0 }}>Les sujets qui vivent dans le temps : une loi en discussion, un concurrent, une réforme. Echo y rattache les signaux de chaque édition, tient la chronologie et les échéances, et s&apos;en sert pour la note du vendredi. Vous pouvez ouvrir un dossier vous-même : Echo le suivra dès la prochaine édition.</p>
+      <p className="muted" style={{ margin: 0 }}>Les sujets qui vivent dans le temps : une loi en discussion, un concurrent, une réforme. Echo les ouvre, cherche chaque matin leur prochaine étape, tient la chronologie et les échéances, et les clôt quand le sujet est terminé : rien à tenir à jour. Ils sont classés par thème, et chaque lecteur ne retrouve dans son récap que les dossiers de ses thèmes.</p>
 
       {ech.length > 0 && (
         <section className="card" style={{ borderLeft: "4px solid var(--accent)" }}>
@@ -59,8 +74,12 @@ export default async function Dossiers({ params, searchParams }: { params: Promi
         </section>
       )}
 
+      {groupes.map((g) => (
+        <section key={g} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <h2 style={{ margin: "6px 0 0", fontSize: 17 }}>{g} <span className="tag" style={{ marginLeft: 6 }}>{dossiers.filter((d) => (themeDe.get(Number(d.id)) ?? SANS) === g).length}</span></h2>
+          {g === SANS && <p className="muted" style={{ margin: 0, fontSize: 13 }}>Le thème se déduit des articles rattachés : il apparaîtra dès le premier article. D&apos;ici là, ces dossiers figurent dans le récap de tous les lecteurs.</p>}
       <div className="grid dossiers">
-        {dossiers.map((d) => (
+        {dossiers.filter((d) => (themeDe.get(Number(d.id)) ?? SANS) === g).map((d) => (
           <Link key={d.id} href={`${base}?id=${d.id}`} className={`card dossier-card${d.statut === "clos" ? " clos" : ""}`}>
             <div className="row between"><strong style={{ fontSize: 16 }}>{d.nom}</strong><span className="muted" style={{ fontSize: 12 }}>maj {fmt(d.updated_at)}</span></div>
             {d.etat ? <p style={{ margin: 0, fontSize: 14 }}>{d.etat}</p> : d.derniere_etape ? <p className="muted" style={{ margin: 0, fontSize: 14 }}>{d.derniere_etape}</p> : <p className="muted" style={{ margin: 0, fontSize: 14 }}>{d.description}</p>}
@@ -71,6 +90,8 @@ export default async function Dossiers({ params, searchParams }: { params: Promi
           </Link>
         ))}
       </div>
+        </section>
+      ))}
       {!dossiers.length && <div className="empty"><div className="empty-ico" aria-hidden="true">📂</div><strong>Aucun dossier ouvert</strong><span>Echo en ouvre quand un sujet revient plusieurs fois ; vous pouvez aussi en créer un ci-dessous.</span></div>}
 
       <form action={creerDossier} className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
