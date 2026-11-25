@@ -506,3 +506,5 @@ details summary{cursor:pointer;color:var(--accent);font-size:13px}
 .pli[open]>summary::before{transform:rotate(90deg)}
 .pli[open]{padding-bottom:12px}
 .pli .timeline{margin-top:10px}
+.mdp{display:inline-flex;align-items:center;gap:8px;flex-wrap:nowrap;white-space:nowrap}
+.mdp-oeil{padding:6px 9px;display:inline-flex;align-items:center}

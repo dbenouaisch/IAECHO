@@ -118,6 +118,7 @@ async function migrate(): Promise<void> {
   await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS historique_importe boolean NOT NULL DEFAULT false`;
   await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS admin_login text`;
   await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS admin_mdp_le timestamptz`;
+  await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS admin_mdp_enc text`;
   await q`UPDATE tenants SET admin_login = slug WHERE admin_hash IS NOT NULL AND admin_login IS NULL`;
   await q`UPDATE tenants t SET historique_importe = true WHERE NOT t.historique_importe AND EXISTS (SELECT 1 FROM historique h WHERE h.tenant_id = t.id)`;
   await q`CREATE UNIQUE INDEX IF NOT EXISTS tenants_token_hash ON tenants (token_hash) WHERE token_hash IS NOT NULL`;

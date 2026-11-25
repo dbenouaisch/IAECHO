@@ -7,7 +7,7 @@ import { checkPassword, clearSession, requireAdmin, requireSuper, requireTenantA
 import { COLS } from "@/lib/entreprise";
 import { convertir, fenetre } from "@/lib/themes";
 import { type Cfg, configParDefaut, discardDraft, publishDraft, restoreVersion, saveWorking, tenantBySlug, working } from "@/lib/config";
-import { chiffrer, hashPassword, randomPassword, randomToken, sha256 } from "@/lib/crypto";
+import { chiffrer, dechiffrer, hashPassword, randomPassword, randomToken, sha256 } from "@/lib/crypto";
 import { envoyerMaintenant, URL_ROUTINE } from "@/lib/routine";
 import { ajouterActions, changerStatutAction, majDossier } from "@/lib/decision";
 import { ensureSchema, sql } from "@/lib/db";
@@ -324,7 +324,7 @@ export async function accesClient(f: FormData) {
   if (!t) redirect("/admin/clients");
   const pw = randomPassword();
   const { salt, hash } = hashPassword(pw);
-  await sql()`UPDATE tenants SET admin_salt = ${salt}, admin_hash = ${hash}, admin_mdp_le = now(), admin_login = coalesce(admin_login, slug) WHERE id = ${t.id}`;
+  await sql()`UPDATE tenants SET admin_salt = ${salt}, admin_hash = ${hash}, admin_mdp_enc = ${chiffrer(pw)}, admin_mdp_le = now(), admin_login = coalesce(admin_login, slug) WHERE id = ${t.id}`;
   await revokeAll("client", t.slug);
   await flash(`Mot de passe de la console pour ${t.nom} : à transmettre à part, il ne sera plus affiché`, pw, t.slug, "acces");
   revalidatePath("/admin/clients");
@@ -332,6 +332,13 @@ export async function accesClient(f: FormData) {
 }
 
 /** Identifiant et/ou mot de passe choisis par l'administrateur. */
+/** Mot de passe console d'un client, pour l'administrateur général seulement (affichage ou copie à la demande). */
+export async function revelerMotDePasse(slug: string): Promise<string | null> {
+  await requireSuper();
+  const r = (await sql()`SELECT admin_mdp_enc FROM tenants WHERE slug = ${slug}`) as { admin_mdp_enc: string | null }[];
+  return r[0]?.admin_mdp_enc ? dechiffrer(r[0].admin_mdp_enc) : null;
+}
+
 export async function definirAcces(f: FormData) {
   await requireSuper();
   const t = await tenantBySlug(str(f, "slug"));
@@ -349,7 +356,7 @@ export async function definirAcces(f: FormData) {
     if (pw.length < 12) redirect(`/admin/clients?erreur=mdp_court&client=${t.slug}${ancre}`);
     if (pw !== pw2) redirect(`/admin/clients?erreur=mdp_diff&client=${t.slug}${ancre}`);
     const { salt, hash } = hashPassword(pw);
-    await sql()`UPDATE tenants SET admin_salt = ${salt}, admin_hash = ${hash}, admin_mdp_le = now(), admin_login = coalesce(${id || null}, admin_login, slug) WHERE id = ${t.id}`;
+    await sql()`UPDATE tenants SET admin_salt = ${salt}, admin_hash = ${hash}, admin_mdp_enc = ${chiffrer(pw)}, admin_mdp_le = now(), admin_login = coalesce(${id || null}, admin_login, slug) WHERE id = ${t.id}`;
     await revokeAll("client", t.slug);
   } else if (id) {
     await sql()`UPDATE tenants SET admin_login = ${id} WHERE id = ${t.id}`;
@@ -368,7 +375,7 @@ export async function deconnecterClient(f: FormData) {
 
 export async function retirerAccesClient(f: FormData) {
   await requireSuper();
-  await sql()`UPDATE tenants SET admin_salt = NULL, admin_hash = NULL, admin_mdp_le = NULL WHERE slug = ${str(f, "slug")}`;
+  await sql()`UPDATE tenants SET admin_salt = NULL, admin_hash = NULL, admin_mdp_enc = NULL, admin_mdp_le = NULL WHERE slug = ${str(f, "slug")}`;
   await revokeAll("client", str(f, "slug"));
   revalidatePath("/admin/clients");
   redirect(`/admin/clients#acces-${str(f, "slug")}`);

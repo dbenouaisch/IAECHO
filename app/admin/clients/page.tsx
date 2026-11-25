@@ -8,10 +8,11 @@ import Pitch from "../Pitch";
 import { pitchGenerique, rapportGenerique } from "@/lib/pitch";
 import { accesClient, basculerClient, creerClient, deconnecterClient, definirAcces, logout, oublierSecret, renouvelerJeton, retirerAccesClient, revoquerJeton } from "../actions";
 import Copier from "../Copier";
+import MotDePasse from "../MotDePasse";
 
 export const dynamic = "force-dynamic";
 
-type Ligne = { id: number; slug: string; nom: string; actif: boolean; token_hint: string | null; token_cree_le: string | null; acces: boolean; admin_login: string | null; admin_mdp_le: string | null; sessions: number; derniere_connexion: string | null; created_at: string; version: number | null; routine_hint: string | null; routine_url: string | null; derniere: { created_at: string; statut: string; mode: string; articles_retenus: number | null; mails_envoyes: number | null } | null; envoyes30: number; utile30: number; hs30: number; lecteurs: number };
+type Ligne = { id: number; slug: string; nom: string; actif: boolean; token_hint: string | null; token_cree_le: string | null; acces: boolean; mdp_lisible: boolean; admin_login: string | null; admin_mdp_le: string | null; sessions: number; derniere_connexion: string | null; created_at: string; version: number | null; routine_hint: string | null; routine_url: string | null; derniere: { created_at: string; statut: string; mode: string; articles_retenus: number | null; mails_envoyes: number | null } | null; envoyes30: number; utile30: number; hs30: number; lecteurs: number };
 
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }) : "—");
 const ERREURS: Record<string, string> = { nom: "Indiquez un nom de client.", existe: "Un client avec cet identifiant existe déjà." };
@@ -34,7 +35,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
   const { erreur, ok, client } = await searchParams;
   const h = await headers();
   const origine = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host") ?? "echo-agent-eta.vercel.app"}`;
-  const clients = (await sql()`SELECT t.id, t.slug, t.nom, t.actif, t.token_hint, t.token_cree_le, (t.admin_hash IS NOT NULL) AS acces, t.admin_login, t.admin_mdp_le, t.created_at,
+  const clients = (await sql()`SELECT t.id, t.slug, t.nom, t.actif, t.token_hint, t.token_cree_le, (t.admin_hash IS NOT NULL) AS acces, (t.admin_mdp_enc IS NOT NULL) AS mdp_lisible, t.admin_login, t.admin_mdp_le, t.created_at,
       (SELECT count(*)::int FROM sessions se WHERE se.role = 'client' AND se.slug = t.slug AND se.revoked_at IS NULL AND se.expires_at > now()) AS sessions,
       (SELECT max(last_seen) FROM sessions se WHERE se.role = 'client' AND se.slug = t.slug) AS derniere_connexion, t.routine_hint, t.routine_url,
       (SELECT MAX(version) FROM configs c WHERE c.tenant_id = t.id AND c.statut = 'publie') AS version,
@@ -146,7 +147,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
                         <dl className="adm-dl">
                           <dt>Adresse de connexion</dt><dd><Copier valeur={urlAcces} /></dd>
                           <dt>Identifiant</dt><dd><Copier valeur={ident} /></dd>
-                          <dt>Mot de passe</dt><dd><span className="adm-mdp">••••••••••••</span> <span className="muted">changé le {fmtL(c.admin_mdp_le)}</span></dd>
+                          <dt>Mot de passe</dt><dd><MotDePasse slug={c.slug} disponible={c.mdp_lisible} /> <span className="muted">changé le {fmtL(c.admin_mdp_le)}</span></dd>
                           <dt>Utilisation</dt><dd>{c.sessions ? <span className="tag ok">{c.sessions} appareil{c.sessions > 1 ? "s" : ""} connecté{c.sessions > 1 ? "s" : ""}</span> : <span className="tag">Aucun appareil connecté</span>} <span className="muted">dernière activité : {fmtL(c.derniere_connexion)}</span></dd>
                         </dl>
                         <details className="adm-det">
