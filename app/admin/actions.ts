@@ -344,7 +344,8 @@ export async function definirAcces(f: FormData) {
   const t = await tenantBySlug(str(f, "slug"));
   if (!t) redirect("/admin/clients");
   const ancre = `#acces-${t.slug}`;
-  const id = (str(f, "nouvel_identifiant") || str(f, "identifiant")).trim().toLowerCase();
+  // Un formulaire ne touche qu'à ce qu'il porte : l'identifiant d'un côté, le mot de passe de l'autre.
+  const id = str(f, "quoi") === "mot_de_passe" ? "" : (str(f, "nouvel_identifiant") || str(f, "identifiant")).trim().toLowerCase();
   const avant = ((await sql()`SELECT coalesce(admin_login, slug) AS l FROM tenants WHERE id = ${t.id}`) as { l: string }[])[0]?.l ?? "";
   const pw = str(f, "mot_de_passe").trim();
   const pw2 = str(f, "confirmation").trim();

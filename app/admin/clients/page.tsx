@@ -158,15 +158,22 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
                         </details>
                         <details className="adm-det" open={ici && !!erreur}>
                           <summary>Changer l&apos;identifiant ou le mot de passe</summary>
-                          <form action={definirAcces} className="adm-form">
-                            <input type="hidden" name="slug" value={c.slug} />
-                            <div><label htmlFor={`id-${c.slug}`}>Identifiant</label><input key={ident} id={`id-${c.slug}`} name="nouvel_identifiant" type="text" defaultValue={ident} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other" /></div>
+                          {/* Deux formulaires séparés : un champ texte placé à côté de champs mot de passe est pris pour un nom d'utilisateur
+                              et réécrit par certains navigateurs (Safari) et gestionnaires de mots de passe. */}
+                          <form action={definirAcces} className="adm-form" autoComplete="off">
+                            <input type="hidden" name="slug" value={c.slug} /><input type="hidden" name="quoi" value="identifiant" />
+                            <div><label htmlFor={`id-${c.slug}`}>Nouvel identifiant</label><input key={ident} id={`id-${c.slug}`} name="nouvel_identifiant" type="text" defaultValue={ident} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" /></div>
+                            <p className="hint" style={{ margin: 0 }}>Le mot de passe ne change pas et le client reste connecté.</p>
+                            <div className="row" style={{ gap: 8 }}><button className="btn s p" type="submit">Enregistrer l&apos;identifiant</button></div>
+                          </form>
+                          <form action={definirAcces} className="adm-form" style={{ marginTop: 12 }}>
+                            <input type="hidden" name="slug" value={c.slug} /><input type="hidden" name="quoi" value="mot_de_passe" />
                             <div className="adm-form-2">
-                              <div><label htmlFor={`pw-${c.slug}`}>Nouveau mot de passe</label><input id={`pw-${c.slug}`} name="mot_de_passe" type="password" autoComplete="new-password" minLength={12} placeholder="12 caractères minimum" /></div>
-                              <div><label htmlFor={`pw2-${c.slug}`}>Confirmation</label><input id={`pw2-${c.slug}`} name="confirmation" type="password" autoComplete="new-password" /></div>
+                              <div><label htmlFor={`pw-${c.slug}`}>Nouveau mot de passe</label><input id={`pw-${c.slug}`} name="mot_de_passe" type="password" autoComplete="new-password" minLength={12} required placeholder="12 caractères minimum" /></div>
+                              <div><label htmlFor={`pw2-${c.slug}`}>Confirmation</label><input id={`pw2-${c.slug}`} name="confirmation" type="password" autoComplete="new-password" required /></div>
                             </div>
-                            <p className="hint" style={{ margin: 0 }}>Laissez le mot de passe vide pour ne changer que l&apos;identifiant. Un nouveau mot de passe déconnecte tous les appareils du client.</p>
-                            <div className="row" style={{ gap: 8 }}><button className="btn s p" type="submit">Enregistrer</button></div>
+                            <p className="hint" style={{ margin: 0 }}>Un nouveau mot de passe déconnecte tous les appareils du client.</p>
+                            <div className="row" style={{ gap: 8 }}><button className="btn s p" type="submit">Enregistrer le mot de passe</button></div>
                           </form>
                           <div className="adm-ou">ou</div>
                           <form action={accesClient}><input type="hidden" name="slug" value={c.slug} /><button className="btn s" type="submit">Générer un mot de passe sûr</button> <span className="hint">16 caractères, affiché une seule fois.</span></form>
