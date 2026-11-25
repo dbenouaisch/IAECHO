@@ -11,6 +11,9 @@ import { rendreMail } from "./mail";
 import { cibleEnCours, effacerCible, fichesEnCours } from "./routine";
 import { profils as profilsLecture, seuils as seuilsAppris } from "./lectures";
 import { decouvrir, fluxALire, noterLecture, qualites, domaine, recherches as bilanRecherches } from "./apprentissage";
+import { aVerifier, couverture, marquerVerifies, vocabulaire, DELAI } from "./couverture";
+import { decouvrirFlux } from "./flux";
+import { cleDe } from "./emergence";
 import { aSignaler, etat as etatMemoire, marquerEmises, memoriser, noterAnalyses, phrase, LIBELLE } from "./emergence";
 import { ajouterActions, recommandationsRecentes, RAPPEL, listeActions, listeDossiers, majDossier, etapes as etapesDossier, prochainesEcheances } from "./decision";
 
@@ -90,9 +93,22 @@ export function registerTools(server: McpServer, tenant: Tenant) {
           return {
             principe: "Réglages appris automatiquement à partir des éditions passées et des lectures. Ils complètent la configuration sans la modifier.",
             seuils_par_theme: Object.fromEntries(sl.filter((x) => x.seuil !== x.base).map((x) => [x.theme, { seuil: x.seuil, raison: x.raison }])),
+            vocabulaire_appris: await vocabulaire(tenant.id, rows[0].data as Record<string, any>).catch(() => []),
+            consigne_vocabulaire: "Termes fréquents dans les articles déjà envoyés d'un thème et absents de ses mots-clés : les utiliser pour varier les requêtes de ses recherches (une requête sur deux).",
             consigne_seuils: "Pour un thème présent dans `seuils_par_theme`, utiliser ce seuil à la place de `analyse.score_min`. Les autres thèmes gardent `analyse.score_min`.",
             recherches: rch.filter((r) => r.statut !== "apprentissage" || r.requete_efficace || r.exclusions_probables.length).map((r) => ({ recherche: r.nom, theme: r.theme, statut: r.statut, editions: r.editions, retenus: r.retenus, requete_efficace: r.requete_efficace, exclusions_probables: r.exclusions_probables, conseil: r.conseil })),
             consigne_recherches: "Pour chaque recherche listée : suivre son `conseil` ; partir de `requete_efficace` quand elle existe ; `peu_productive` = ne la lancer que les jours pairs du mois ; `a_reformuler` = changer de formulation ; `exclusions_probables` = mots qui n'ont amené que des résultats écartés : écarter un résultat qui les contient sauf s'il est clairement pertinent. Le budget libéré va aux recherches `productive` de priorité haute.",
+          };
+        })(),
+        couverture: await (async () => {
+          const c = await couverture(tenant.id, rows[0].data as Record<string, any>).catch(() => []);
+          if (!c.length) return undefined;
+          const max = Number((rows[0].data as Record<string, any>)?.collecte?.couverture_max) || 4;
+          return {
+            principe: `Organismes à surveiller du dossier d'entreprise. Un organisme sans flux et sans contenu lu depuis ${DELAI.haute} jours (importance haute) ou ${DELAI.normale} jours (normale) est à vérifier.`,
+            a_verifier: aVerifier(c, max).map((x) => ({ nom: x.nom, site: x.site, categorie: x.categorie, importance: x.importance, dernier_contenu_il_y_a_jours: x.jours })),
+            consigne: "Pour chaque organisme de `a_verifier` : UNE recherche web ciblée (son nom + le sujet du client, + « communiqué », « publication » ou le mois en cours), en plus du budget des thèmes. Un résultat jamais rencontré et publié depuis moins de 14 jours compte comme nouveau. Puis passer leurs noms dans `organismes_verifies` de echo_memoriser_collecte, même si rien n'a été trouvé.",
+            couverts: c.filter((x) => !x.a_verifier).length, total: c.length,
           };
         })(),
         references: "Les consignes et les thèmes sont déjà complétés à partir du dossier d'entreprise (concurrents, fournisseurs, partenaires, implantations) : utiliser les mots-clés et les textes tels quels.",
@@ -347,19 +363,33 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       if (!rows.length) return text({ erreur: "Aucune configuration publiée pour ce client." });
       const { lire: sources, en_pause } = await fluxALire(tenant.id, rows[0].data);
       const depuis = new Date(Date.now() - heures * 36e5);
-      const lus = await lireFlux(sources.map((x) => x.url), depuis);
+      // Sources « jamais vu » : fenêtre longue, mais seuls les contenus encore inconnus de la mémoire passent au-delà de la fenêtre habituelle.
+      const longues = sources.filter((x) => x.fenetre_jours > 0);
+      const dejaLues = new Set(((await sql()`SELECT url FROM etat_flux WHERE tenant_id = ${tenant.id} AND dernier_ok IS NOT NULL`.catch(() => [])) as { url: string }[]).map((x) => x.url));
+      const lus = [
+        ...(await lireFlux(sources.filter((x) => !x.fenetre_jours).map((x) => x.url), depuis)),
+        ...(await Promise.all(longues.map(async (x) => (await lireFlux([x.url], new Date(Date.now() - x.fenetre_jours * 864e5)))[0]))),
+      ];
+      const anciens = lus.filter((r) => longues.some((x) => x.url === r.url)).flatMap((r) => r.articles.filter((a) => a.date && new Date(a.date) < depuis));
+      const connus = anciens.length ? new Set(((await sql()`SELECT cle FROM collecte WHERE tenant_id = ${tenant.id} AND cle = ANY(${anciens.map((a) => cleDe(a))}::text[])`) as { cle: string }[]).map((x) => x.cle)) : new Set<string>();
+      const toutLu = lus.flatMap((r) => { const s = sources.find((x) => x.url === r.url); return r.articles.map((a) => ({ titre: a.titre, url: a.url, date: a.date, extrait: a.extrait, source: s?.nom || undefined })); });
+      for (const r of lus) {
+        if (!longues.some((x) => x.url === r.url)) continue;
+        // Première lecture d'une source : pas de rattrapage, on mémorise seulement.
+        r.articles = r.articles.filter((a) => !a.date || new Date(a.date) >= depuis || (dejaLues.has(r.url) && !connus.has(cleDe(a)))).map((a) => (a.date && new Date(a.date) < depuis ? { ...a, jamais_vu: true } : a));
+      }
       await noterLecture(tenant.id, lus).catch((e) => console.error("noterLecture", e));
       const res = new Map(lus.map((r) => [r.url, r]));
       const qual = await qualites(tenant.id).catch(() => new Map());
       // Mémoire de collecte : tout ce qui est lu est retenu, même ce qui ne sera pas envoyé.
-      await memoriser(tenant.id, "flux", sources.flatMap((x) => (res.get(x.url)?.articles ?? []).map((a) => ({ titre: a.titre, url: a.url, date: a.date, extrait: a.extrait, source: x.nom || undefined }))));
+      await memoriser(tenant.id, "flux", toutLu);
       return text({
         fenetre_heures: heures,
         depuis: depuis.toISOString(),
         sources: sources.map((x) => ({ nom: x.nom, filtre: x.filtre, exclure: x.exclure, ...("theme" in x && x.theme ? { theme_suggere: x.theme } : {}), ...(x.apprise ? { apprise: true } : {}), qualite_30j: qual.get(domaine(x.url)) ?? null, ...res.get(x.url) })),
         en_pause: en_pause.map((x) => ({ nom: x.nom, url: x.url, raison: "illisible plusieurs fois de suite : relu automatiquement dans 7 jours" })),
         illisibles: [...res.values()].filter((r) => r.statut !== "ok").map((r) => ({ url: r.url, statut: r.statut, erreur: r.erreur })),
-        note: "Classer chaque article dans le thème (section du mail) qui lui correspond le mieux. Filtre « tout » : tous les articles sont candidats. Filtre « pertinent » : ne garder que les articles en rapport avec une recherche d'un thème. Écarter un article qui contient un mot de `exclure`. Dédoublonner par URL. Un article sans date (date null) est à vérifier avec echo_lire_pages.",
+        note: "Classer chaque article dans le thème (section du mail) qui lui correspond le mieux. Filtre « tout » : tous les articles sont candidats. Filtre « pertinent » : ne garder que les articles en rapport avec une recherche d'un thème. Écarter un article qui contient un mot de `exclure`. Dédoublonner par URL. Un article sans date (date null) est à vérifier avec echo_lire_pages. Un article `jamais_vu: true` est plus ancien que la fenêtre mais Echo ne l'avait encore jamais rencontré : il compte comme nouveau (ne pas l'écarter pour « trop ancien »).",
       });
     },
   );
@@ -395,9 +425,70 @@ export function registerTools(server: McpServer, tenant: Tenant) {
           sujets: z.array(z.string()).max(2).optional().describe("Étiquette courte et stable du fait de fond, ex. « Reste à charge zéro », « Déserts médicaux »"),
           recherche: z.string().optional().describe("Nom de la recherche (themes[].recherches[].nom) qui a ramené ce résultat"),
         })).max(200),
+        organismes_verifies: z.array(z.string()).max(30).optional().describe("Noms des organismes de `couverture.a_verifier` pour lesquels une recherche ciblée vient d'être faite, qu'elle ait trouvé quelque chose ou non"),
       }),
     },
-    async ({ articles }) => text({ recus: articles.length, nouveaux: await memoriser(tenant.id, "recherche", articles) }),
+    async ({ articles, organismes_verifies }) => {
+      const cles = articles.map((a) => cleDe(a));
+      const connus = cles.length ? new Set(((await sql()`SELECT cle FROM collecte WHERE tenant_id = ${tenant.id} AND cle = ANY(${cles}::text[])`) as { cle: string }[]).map((x) => x.cle)) : new Set<string>();
+      const nouveaux = await memoriser(tenant.id, "recherche", articles);
+      if (organismes_verifies?.length) await marquerVerifies(tenant.id, organismes_verifies);
+      return text({ recus: articles.length, nouveaux, deja_connus: articles.filter((a, i) => connus.has(cles[i])).map((a) => a.url ?? a.titre),
+        regle: "Pour un thème en « jamais vu » (themes[].fenetre_jours) et pour le suivi des dossiers : un résultat absent de `deja_connus` et publié depuis moins de N jours compte comme nouveau, même hors fenêtre de fraîcheur. Un résultat présent dans `deja_connus` a déjà été rencontré : l'écarter s'il est hors fenêtre." });
+    },
+  );
+
+  server.registerTool(
+    "echo_tester_sites",
+    {
+      title: "Tester les flux de sites",
+      description: "Cherche, pour une liste de sites, un flux RSS/Atom lisible avec des articles récents (page d'accueil puis adresses usuelles), en respectant robots.txt. Sert à choisir les sources à ajouter. Ne modifie rien.",
+      inputSchema: z.object({ sites: z.array(z.string()).min(1).max(12).describe("Noms de domaine ou adresses, ex. exemple.fr") }),
+    },
+    async ({ sites }) => {
+      const dom = (x: string) => x.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "").toLowerCase();
+      const res = await Promise.all([...new Set(sites.map(dom))].filter(Boolean).map(async (d) => {
+        const r = await Promise.race([decouvrirFlux(d), new Promise<{ url: null; raison: string }>((ok) => setTimeout(() => ok({ url: null, raison: "délai dépassé" }), 25000))]).catch((e) => ({ url: null, raison: String((e as Error).message).slice(0, 100) }));
+        return { site: d, flux: r.url, resultat: r.raison };
+      }));
+      return text({ sites: res });
+    },
+  );
+
+  server.registerTool(
+    "echo_completer_veille",
+    {
+      title: "Ajouter des sources et des organismes au brouillon",
+      description: "Ajoute des sources (flux RSS) et des organismes à surveiller au brouillon en cours (créé à partir de la version publiée s'il n'existe pas), sans rien retirer ni remplacer : les entrées déjà présentes sont ignorées. Peut aussi régler la fenêtre « jamais vu » d'un thème. À publier ensuite dans la console.",
+      inputSchema: z.object({
+        sources: z.array(z.object({ url: z.string().url(), nom: z.string(), filtre: z.enum(["tout", "pertinent"]).default("pertinent"), jamais_vu: z.boolean().default(false) })).max(60).optional(),
+        organismes: z.array(z.object({ nom: z.string(), site: z.string().default(""), categorie: z.string().default(""), importance: z.enum(["Haute", "Normale"]).default("Normale") })).max(150).optional(),
+        themes_jamais_vu: z.array(z.object({ theme: z.string(), jours: z.number().int().min(0).max(30) })).max(20).optional(),
+      }),
+    },
+    async ({ sources, organismes, themes_jamais_vu }) => {
+      const { v } = await working(tenant.id);
+      if (!v) return text({ erreur: "Aucune configuration pour ce client." });
+      const data = structuredClone(v.data) as Record<string, any>;
+      convertir(data);
+      const urls = new Set((data.sources as any[]).map((x) => String(x.url)));
+      const ajoutS = (sources ?? []).filter((x) => !urls.has(x.url) && urls.add(x.url));
+      data.sources.push(...ajoutS.map((x) => ({ url: x.url, nom: x.nom.slice(0, 80), actif: true, filtre: x.filtre, exclure: [], fenetre_jours: x.jamais_vu ? 14 : 0 })));
+      data.entreprise = data.entreprise ?? {};
+      const em: any[] = Array.isArray(data.entreprise.emetteurs) ? data.entreprise.emetteurs : [];
+      const noms = new Set(em.map((x) => String(x.nom).toLowerCase()));
+      const dom = (x: string) => x.trim().replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/.*$/, "").toLowerCase();
+      const ajoutO = (organismes ?? []).filter((x) => x.nom.trim() && !noms.has(x.nom.trim().toLowerCase()) && noms.add(x.nom.trim().toLowerCase()));
+      data.entreprise.emetteurs = [...em, ...ajoutO.map((x) => ({ nom: x.nom.trim().slice(0, 120), site: dom(x.site), categorie: x.categorie.slice(0, 40), importance: x.importance }))];
+      const regles: string[] = [];
+      for (const r of themes_jamais_vu ?? []) {
+        const t = (data.themes as any[]).find((x) => x.id === r.theme || String(x.nom).toLowerCase() === r.theme.trim().toLowerCase());
+        if (t) { t.fenetre_jours = r.jours; regles.push(`${t.nom} : ${r.jours} jours`); }
+      }
+      if (!ajoutS.length && !ajoutO.length && !regles.length) return text({ modifie: false, message: "Tout était déjà présent." });
+      await saveWorking(tenant.id, data, `Veille complétée : ${ajoutS.length} source(s), ${ajoutO.length} organisme(s)${regles.length ? ", fenêtre « jamais vu »" : ""}`);
+      return text({ modifie: true, sources_ajoutees: ajoutS.length, organismes_ajoutes: ajoutO.length, themes_jamais_vu: regles, suite: "Modification enregistrée dans le brouillon : à publier dans la console." });
+    },
   );
 
   server.registerTool(
@@ -499,7 +590,8 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       const dossiers = await listeDossiers(tenant.id, inclure_clos ? undefined : "ouvert");
       const out = [];
       for (const d of dossiers) out.push({ id: d.id, nom: d.nom, statut: d.statut, description: d.description, etat: d.etat, echeances: d.echeances, maj: d.updated_at, etapes: etapes_par_dossier ? await etapesDossier(d.id, etapes_par_dossier) : [] });
-      return text({ dossiers: out, prochaines_echeances: await prochainesEcheances(tenant.id, 30) });
+      return text({ dossiers: out, prochaines_echeances: await prochainesEcheances(tenant.id, 30),
+        suivi: "Suivi actif : pour chaque dossier ouvert (les plus anciennement mis à jour d'abord, dans la limite de `collecte.suivi_dossiers_max`, 5 si absent), faire UNE recherche web ciblée sur sa prochaine étape attendue (vote, publication, décret d'application, décision, date annoncée) à partir de son nom, de son état et de ses échéances. Ces recherches s'ajoutent au budget des recherches de thèmes. Un résultat jamais rencontré et publié depuis moins de 14 jours compte comme nouveau. S'il y a un fait nouveau : article dans le thème du dossier, puis echo_maj_dossier (étape datée, état, échéances avec toute date annoncée). Sinon ne rien écrire." });
     },
   );
 

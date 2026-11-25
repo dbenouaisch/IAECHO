@@ -266,6 +266,13 @@ async function migrate(): Promise<void> {
     PRIMARY KEY (tenant_id, url)
   )`;
 
+  await q`CREATE TABLE IF NOT EXISTS emetteurs_etat (
+    tenant_id int NOT NULL REFERENCES tenants(id),
+    nom text NOT NULL,
+    verifie_le timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, nom)
+  )`;
+
   for (const s of SEEDS) {
     const rows = (await q`INSERT INTO tenants (slug, nom) VALUES (${s.slug}, ${s.nom})
       ON CONFLICT (slug) DO NOTHING RETURNING id`) as { id: number }[];

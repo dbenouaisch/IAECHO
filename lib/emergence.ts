@@ -33,7 +33,7 @@ export type Tendance = {
 
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const hote = (u?: string | null) => { try { return new URL(String(u)).hostname.replace(/^www\./, ""); } catch { return ""; } };
-const cleDe = (c: Collecte) => createHash("md5").update(c.url ? String(c.url).split("#")[0].replace(/[?&]utm_[^&]+/g, "") : norm(c.titre)).digest("hex");
+export const cleDe = (c: Collecte) => createHash("md5").update(c.url ? String(c.url).split("#")[0].replace(/[?&]utm_[^&]+/g, "") : norm(c.titre)).digest("hex");
 
 /** Enregistre ce qui vient d'être lu. Sans effet sur l'édition : une erreur ici ne doit jamais la bloquer. */
 export async function memoriser(tenantId: number, origine: "flux" | "page" | "recherche", items: Collecte[]): Promise<number> {

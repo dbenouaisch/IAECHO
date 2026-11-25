@@ -79,7 +79,7 @@ export async function fluxALire(tenantId: number, cfg: Cfg) {
   const domConf = new Set(conf.map((x) => domaine(x.url)));
   const apprises = ((await sql()`SELECT domaine, url FROM sources_apprises WHERE tenant_id = ${tenantId} AND statut = 'active' AND url IS NOT NULL`) as { domaine: string; url: string }[])
     .filter((x) => !domConf.has(x.domaine))
-    .map((x) => ({ url: x.url, nom: x.domaine, actif: true, filtre: "pertinent" as const, exclure: [] as string[], apprise: true }));
+    .map((x) => ({ url: x.url, nom: x.domaine, actif: true, filtre: "pertinent" as const, exclure: [] as string[], apprise: true, fenetre_jours: 0 }));
   const pauses = new Set(((await sql()`SELECT url FROM etat_flux WHERE tenant_id = ${tenantId} AND pause_jusqu > now()`) as { url: string }[]).map((x) => x.url));
   const tous = [...conf.map((x) => ({ ...x, apprise: false })), ...apprises];
   return { lire: tous.filter((x) => !pauses.has(x.url)), en_pause: tous.filter((x) => pauses.has(x.url)) };

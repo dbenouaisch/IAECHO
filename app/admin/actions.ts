@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { checkPassword, clearSession, requireAdmin, requireSuper, requireTenantAccess, revokeAll, setSession } from "@/lib/auth";
 import { COLS } from "@/lib/entreprise";
-import { convertir } from "@/lib/themes";
+import { convertir, fenetre } from "@/lib/themes";
 import { type Cfg, configParDefaut, discardDraft, publishDraft, restoreVersion, saveWorking, tenantBySlug, working } from "@/lib/config";
 import { chiffrer, hashPassword, randomPassword, randomToken, sha256 } from "@/lib/crypto";
 import { envoyerMaintenant, URL_ROUTINE } from "@/lib/routine";
@@ -59,7 +59,8 @@ export async function saveEntreprise(f: FormData) {
     const calendrier = garder("calendrier", "libelle").filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.date)).sort((a, b) => a.date.localeCompare(b.date));
     const projets = garder("projets", "projet").sort((a, b) => (a.echeance || "9999").localeCompare(b.echeance || "9999"));
     c.entreprise = { ...c.entreprise, implantations, calendrier, projets,
-      concurrents: garder("concurrents", "nom"), fournisseurs: garder("fournisseurs", "nom"), partenaires: garder("partenaires", "nom"), chiffres_cles: garder("chiffres_cles", "indicateur") };
+      concurrents: garder("concurrents", "nom"), fournisseurs: garder("fournisseurs", "nom"), partenaires: garder("partenaires", "nom"), chiffres_cles: garder("chiffres_cles", "indicateur"),
+      emetteurs: garder("emetteurs", "nom").map((x) => ({ ...x, site: x.site.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/.*$/, "").toLowerCase() })) };
   }, `/admin/${str(f, "slug")}/entreprise`);
 }
 
@@ -103,7 +104,7 @@ export async function saveTheme(f: FormData) {
   const id = str(f, "id") || `t${Date.now().toString(36)}`;
   await mutate(f, `Thème « ${str(f, "nom")} » enregistré`, (c) => {
     convertir(c);
-    const t = { id, nom: str(f, "nom"), actif: bool(f, "actif"), priorite: str(f, "priorite") === "haute" ? "haute" : "normale" };
+    const t = { id, nom: str(f, "nom"), actif: bool(f, "actif"), priorite: str(f, "priorite") === "haute" ? "haute" : "normale", fenetre_jours: fenetre(str(f, "fenetre_jours")) };
     const i = c.themes.findIndex((x: Cfg) => x.id === id);
     if (i >= 0) c.themes[i] = { ...c.themes[i], ...t };
     else c.themes.push({ ...t, anciens_noms: [], recherches: [] });
@@ -159,7 +160,7 @@ export async function saveSources(f: FormData) {
     const vus = new Set<string>();
     c.sources = lignes.map((x) => ({ url: String(x.url ?? "").trim(), nom: String(x.nom ?? "").trim().slice(0, 80),
       actif: !/^non/i.test(String(x.actif ?? "").trim()), filtre: /pertinent/i.test(String(x.filtre ?? "")) ? "pertinent" : "tout",
-      exclure: String(x.exclure ?? "").split(",").map((y) => y.trim()).filter(Boolean) }))
+      exclure: String(x.exclure ?? "").split(",").map((y) => y.trim()).filter(Boolean), fenetre_jours: /jamais/i.test(String(x.fenetre ?? "")) ? 14 : 0 }))
       .filter((x) => /^https?:\/\//i.test(x.url) && !vus.has(x.url) && vus.add(x.url));
   }, `/admin/${str(f, "slug")}/themes#sources`);
 }

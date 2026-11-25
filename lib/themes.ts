@@ -6,8 +6,11 @@
 type Cfg = Record<string, any>;
 
 export type Recherche = { id: string; nom: string; actif: boolean; priorite: "haute" | "normale"; mots_cles: string[]; precision: string[]; exclure: string[]; auto: string };
-export type Theme = { id: string; nom: string; actif: boolean; priorite: "haute" | "normale"; anciens_noms: string[]; recherches: Recherche[] };
-export type Source = { url: string; nom: string; actif: boolean; filtre: "tout" | "pertinent"; exclure: string[]; theme?: string };
+export type Theme = { id: string; nom: string; actif: boolean; priorite: "haute" | "normale"; anciens_noms: string[]; recherches: Recherche[]; fenetre_jours: number };
+export type Source = { url: string; nom: string; actif: boolean; filtre: "tout" | "pertinent"; exclure: string[]; theme?: string; fenetre_jours: number };
+
+/** Fenêtre « jamais vu » : un contenu de moins de N jours qu'Echo n'a encore jamais rencontré compte comme nouveau (0 = fraîcheur habituelle). */
+export const fenetre = (v: unknown): number => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 2 ? Math.min(n, 30) : 0; };
 
 const liste = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean) : []);
 const prio = (v: unknown): "haute" | "normale" => (v === "haute" ? "haute" : "normale");
@@ -27,18 +30,18 @@ export function vue(cfg: Cfg): { themes: Theme[]; sources: Source[] } {
   const bruts = (cfg?.themes ?? []) as Cfg[];
   if (estNouveau(cfg)) {
     return {
-      themes: bruts.map((t) => ({ id: String(t.id), nom: String(t.nom ?? ""), actif: t.actif !== false, priorite: prio(t.priorite), anciens_noms: liste(t.anciens_noms),
+      themes: bruts.map((t) => ({ id: String(t.id), nom: String(t.nom ?? ""), actif: t.actif !== false, priorite: prio(t.priorite), anciens_noms: liste(t.anciens_noms), fenetre_jours: fenetre(t.fenetre_jours),
         recherches: ((t.recherches ?? []) as Cfg[]).map((r, i) => recherche(r, i, String(t.id))) })),
       sources: ((cfg.sources ?? []) as Cfg[]).filter((s) => String(s.url ?? "").trim()).map((s) => ({ url: String(s.url).trim(), nom: String(s.nom ?? "").trim() || hote(String(s.url)), actif: s.actif !== false && s.actif !== "non",
-        filtre: s.filtre === "pertinent" ? "pertinent" : "tout", exclure: Array.isArray(s.exclure) ? liste(s.exclure) : String(s.exclure ?? "").split(",").map((x) => x.trim()).filter(Boolean) })),
+        filtre: s.filtre === "pertinent" ? "pertinent" : "tout", exclure: Array.isArray(s.exclure) ? liste(s.exclure) : String(s.exclure ?? "").split(",").map((x) => x.trim()).filter(Boolean), fenetre_jours: fenetre(s.fenetre_jours) })),
     };
   }
   // Ancien format : chaque thème porte ses mots-clés (une recherche) et ses flux (des sources).
   const sources: Source[] = [];
   const themes = bruts.map((t): Theme => {
     const aRecherche = liste(t.mots_cles).length > 0 || !!t.auto;
-    for (const u of liste(t.sources_rss)) if (!sources.some((s) => s.url === u)) sources.push({ url: u, nom: hote(u), actif: t.actif !== false, filtre: aRecherche ? "pertinent" : "tout", exclure: aRecherche ? [] : liste(t.exclure), theme: String(t.nom ?? "") });
-    return { id: String(t.id), nom: String(t.nom ?? ""), actif: t.actif !== false, priorite: prio(t.priorite), anciens_noms: [],
+    for (const u of liste(t.sources_rss)) if (!sources.some((s) => s.url === u)) sources.push({ url: u, nom: hote(u), actif: t.actif !== false, filtre: aRecherche ? "pertinent" : "tout", exclure: aRecherche ? [] : liste(t.exclure), theme: String(t.nom ?? "") , fenetre_jours: 0 });
+    return { id: String(t.id), nom: String(t.nom ?? ""), actif: t.actif !== false, priorite: prio(t.priorite), anciens_noms: [], fenetre_jours: 0,
       recherches: aRecherche ? [recherche({ ...t, id: `${t.id}_r1` }, 0, String(t.id))] : [] };
   });
   return { themes, sources };

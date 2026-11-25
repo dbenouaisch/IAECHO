@@ -18,6 +18,7 @@ export const COLS = {
   chiffres_cles: ["indicateur", "valeur", "precision"],
   projets: ["projet", "echeance", "responsable", "detail"],
   calendrier: ["date", "libelle"],
+  emetteurs: ["nom", "site", "categorie", "importance"],
 } as const;
 
 export function dossier(e: Cfg) {

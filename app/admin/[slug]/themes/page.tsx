@@ -27,7 +27,7 @@ export default async function Themes({ params, searchParams }: { params: Promise
   const partages = [...compte.entries()].filter(([, l]) => new Set(l).size > 1);
   const sansRien = sources.length === 0 ? themes.filter((x) => x.actif && !x.recherches.some((r) => r.actif && (r.mots_cles.length || r.auto))) : [];
 
-  const editTheme = id === "nouveau" ? { id: "", nom: "", actif: true, priorite: "normale" as const } : themes.find((x) => x.id === id) ?? null;
+  const editTheme = id === "nouveau" ? { id: "", nom: "", actif: true, priorite: "normale" as const, fenetre_jours: 0 } : themes.find((x) => x.id === id) ?? null;
   const themeDeR = themes.find((x) => x.id === tid) ?? themes.find((x) => x.recherches.some((r) => r.id === rid)) ?? null;
   const editR = rid === "nouvelle" && themeDeR ? { id: "", nom: "", actif: true, priorite: themeDeR.priorite, mots_cles: [], precision: [], exclure: [], auto: "" } : themeDeR?.recherches.find((r) => r.id === rid) ?? null;
 
@@ -55,6 +55,7 @@ export default async function Themes({ params, searchParams }: { params: Promise
           <div className="grid">
             <div><label htmlFor="nom">Nom affiché dans le mail</label><input id="nom" name="nom" type="text" required defaultValue={editTheme.nom} /><div className="hint">Titre de la section dans le bulletin. Court et parlant pour le lecteur.</div></div>
             <div><label htmlFor="priorite">Priorité</label><select id="priorite" name="priorite" defaultValue={editTheme.priorite}><option value="haute">Haute</option><option value="normale">Normale</option></select><div className="hint">Haute : placé en premier dans le mail.</div></div>
+            <div><label htmlFor="fenetre_jours">Nouveauté</label><select id="fenetre_jours" name="fenetre_jours" defaultValue={String(editTheme.fenetre_jours || 0)}><option value="0">Fraîcheur habituelle</option><option value="7">Jamais vu, moins de 7 jours</option><option value="14">Jamais vu, moins de 14 jours</option><option value="30">Jamais vu, moins de 30 jours</option></select><div className="hint">« Jamais vu » : pour les sujets que la presse relaie tard (textes officiels, rapports). Un contenu qu&apos;Echo n&apos;a encore jamais rencontré compte comme nouveau.</div></div>
           </div>
           <label className="check"><input type="checkbox" name="actif" defaultChecked={editTheme.actif !== false} /> Thème actif</label>
           <div className="row savebar"><button className="btn p" type="submit">Enregistrer dans le brouillon</button></div>
@@ -129,9 +130,10 @@ export default async function Themes({ params, searchParams }: { params: Promise
           { cle: "url", libelle: "Adresse du flux", requis: true, largeur: "36%", placeholder: "https://site.fr/feed/" },
           { cle: "nom", libelle: "Nom", largeur: "18%", placeholder: "Nom du média", demi: true },
           { cle: "filtre", libelle: "Filtre", largeur: "170px", placeholder: "Tout garder", options: ["Tout garder", "Pertinent seulement"], demi: true },
+          { cle: "fenetre", libelle: "Nouveauté", largeur: "150px", placeholder: "Habituelle", options: ["Habituelle", "Jamais vu (14 jours)"], demi: true },
           { cle: "exclure", libelle: "Mots à exclure", placeholder: "séparés par des virgules" },
           { cle: "actif", libelle: "Active", largeur: "90px", placeholder: "Oui", options: ["Oui", "Non"] },
-        ]} initial={sources.map((s) => ({ url: s.url, nom: s.nom, filtre: s.filtre === "pertinent" ? "Pertinent seulement" : "Tout garder", exclure: s.exclure.join(", "), actif: s.actif ? "Oui" : "Non" }))} />
+        ]} initial={sources.map((s) => ({ url: s.url, nom: s.nom, filtre: s.filtre === "pertinent" ? "Pertinent seulement" : "Tout garder", fenetre: s.fenetre_jours ? "Jamais vu (14 jours)" : "Habituelle", exclure: s.exclure.join(", "), actif: s.actif ? "Oui" : "Non" }))} />
         <div className="row"><button className="btn p" type="submit">Enregistrer les sources dans le brouillon</button></div>
       </form>
     </>

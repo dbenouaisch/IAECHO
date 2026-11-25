@@ -2,6 +2,7 @@ import { published, tenantBySlug } from "@/lib/config";
 import { FENETRE_LECTURES, profils, resume, seuils } from "@/lib/lectures";
 import { domaine, etatsFlux, qualites, recherches, sourcesApprises } from "@/lib/apprentissage";
 import { vue } from "@/lib/themes";
+import { couverture, vocabulaire, DELAI } from "@/lib/couverture";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +16,8 @@ export default async function Apprentissage({ params }: { params: Promise<{ slug
   const { slug } = await params;
   const t = (await tenantBySlug(slug))!;
   const cfg = (await published(t.id))?.data ?? {};
-  const [res, lect, sl, rch, apprises, etats, qual] = await Promise.all([
-    resume(t.id), profils(t.id), seuils(t.id, cfg), recherches(t.id, cfg), sourcesApprises(t.id), etatsFlux(t.id), qualites(t.id),
+  const [res, lect, sl, rch, apprises, etats, qual, couv, voc] = await Promise.all([
+    resume(t.id), profils(t.id), seuils(t.id, cfg), recherches(t.id, cfg), sourcesApprises(t.id), etatsFlux(t.id), qualites(t.id), couverture(t.id, cfg), vocabulaire(t.id, cfg),
   ]);
   const nomDest = (e: string) => ((cfg.destinataires ?? []) as { email: string; nom: string }[]).find((d) => String(d.email).toLowerCase() === e)?.nom ?? e;
   const sources = vue(cfg).sources;
@@ -102,6 +103,30 @@ export default async function Apprentissage({ params }: { params: Promise<{ slug
             ); })}
           </tbody></table></div>
       </section>
+      <section className="card" id="couverture">
+        <div className="row between"><h2 style={{ margin: 0 }}>Couverture des organismes</h2>{couv.length > 0 && <span className={`tag ${couv.some((x) => x.a_verifier) ? "warn" : "ok"}`}>{couv.filter((x) => !x.a_verifier).length} sur {couv.length} couverts</span>}</div>
+        <p className="muted">Les organismes à surveiller du dossier d&apos;entreprise. Un organisme est couvert s&apos;il a un flux lu chaque matin, ou si un de ses contenus a été lu depuis moins de {DELAI.haute} jours (importance haute) ou {DELAI.normale} jours. Echo lance chaque jour une recherche ciblée sur quelques-uns des autres, les plus anciens d&apos;abord.</p>
+        {couv.length === 0 ? <p className="muted">Aucun organisme dans le dossier d&apos;entreprise.</p> : (
+          <div className="scroll"><table className="cards"><thead><tr><th>Organisme</th><th>Catégorie</th><th>Importance</th><th>Dernier contenu</th><th>État</th></tr></thead>
+            <tbody>{[...couv].sort((a, b) => Number(b.a_verifier) - Number(a.a_verifier) || a.categorie.localeCompare(b.categorie) || a.nom.localeCompare(b.nom)).map((x) => (
+              <tr key={x.nom}>
+                <td data-label="Organisme" data-titre=""><strong>{x.nom}</strong>{x.site ? <><br /><span className="muted">{x.site}</span></> : null}</td>
+                <td data-label="Catégorie">{x.categorie || "—"}</td>
+                <td data-label="Importance">{x.importance === "haute" ? "Haute" : "Normale"}</td>
+                <td data-label="Dernier contenu">{x.jours === null ? "jamais" : x.jours === 0 ? "aujourd'hui" : `il y a ${x.jours} j`}</td>
+                <td data-label="État" data-badge="">{x.flux ? <span className="tag ok">flux lu chaque matin</span> : x.a_verifier ? <span className="tag warn">à vérifier</span> : <span className="tag ok">couvert</span>}</td>
+              </tr>
+            ))}</tbody></table></div>
+        )}
+      </section>
+
+      {voc.length > 0 && (
+        <section className="card">
+          <h2>Vocabulaire appris</h2>
+          <p className="muted">Termes fréquents dans les articles envoyés d&apos;un thème et absents de ses mots-clés. Echo s&apos;en sert pour varier ses requêtes.</p>
+          <ul className="mini">{voc.map((v) => <li key={v.theme}><strong>{v.theme}</strong> : {v.termes.join(", ")}</li>)}</ul>
+        </section>
+      )}
     </>
   );
 }
