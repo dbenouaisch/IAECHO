@@ -5,7 +5,7 @@ import type { Tenant } from "./tenants";
 import { creerLiens, recents, statsParTheme, preferences } from "./avis";
 import { saveWorking, working } from "./config";
 import { resoudre } from "./references";
-import { convertir, vue } from "./themes";
+import { alias, convertir, vue } from "./themes";
 import { lireFlux, lirePages } from "./flux";
 import { rendreMail } from "./mail";
 import { cibleEnCours, effacerCible, fichesEnCours } from "./routine";
@@ -554,6 +554,15 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         const l = await creerLiens(tenant.id, inp.mode, email, t.articles.map((a) => ({ titre: a.titre, url: a.url, theme: "Tendances émergentes", source: a.source })), "tendance");
         t.articles = t.articles.map((a, i) => ({ ...a, url: l[i]?.lire ?? a.url }));
       }
+      // Dossiers suivis : un lecteur ne voit que ceux qui relèvent de ses thèmes (thème déduit des articles rattachés au dossier).
+      let dossiersLecteur = inp.dossiers ?? [];
+      const dest = (cfg.destinataires ?? []).find((d: any) => String(d.email || "").trim().toLowerCase() === email);
+      if (dossiersLecteur.length && dest && Array.isArray(dest.themes)) {
+        const a = alias(cfg);
+        const siens = new Set(vue(cfg).themes.filter((t) => dest.themes.includes(t.id)).map((t) => t.nom));
+        const liens = (await sql()`SELECT lower(d.nom) AS nom, h.theme FROM dossiers d JOIN historique h ON h.dossier_id = d.id WHERE d.tenant_id = ${tenant.id} AND h.theme IS NOT NULL`.catch(() => [])) as { nom: string; theme: string }[];
+        dossiersLecteur = dossiersLecteur.filter((d) => { const th = liens.filter((l) => l.nom === d.nom.trim().toLowerCase()).map((l) => a(l.theme)); return !th.length || th.some((t) => siens.has(t)); });
+      }
       const now = new Date();
       const dateLongue = now.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", year: "numeric" });
       const dateObjet = now.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" });
@@ -568,7 +577,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         essentiel: inp.essentiel,
         recap: inp.recap ?? null,
         decisions: inp.decisions ?? [],
-        dossiers: inp.dossiers ?? [],
+        dossiers: dossiersLecteur,
         tendances,
         articles: inp.articles.map((a, i) => ({ ...a, lien_utile: liens[i]?.utile, lien_hors_sujet: liens[i]?.hors_sujet, lien_lire: liens[i]?.lire })),
         rien_de_nouveau: inp.rien_de_nouveau ?? null,
