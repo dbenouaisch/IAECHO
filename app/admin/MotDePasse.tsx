@@ -9,7 +9,12 @@ export default function MotDePasse({ slug, disponible }: { slug: string; disponi
   const [visible, setVisible] = useState(false);
   const [copie, setCopie] = useState(false);
   const charger = async () => valeur ?? (await revelerMotDePasse(slug).then((v: string | null) => { setValeur(v); return v; }).catch(() => null));
-  if (!disponible) return <span className="mdp"><span className="adm-mdp">••••••••••••</span><span className="muted" style={{ fontSize: 12.5 }}>non affichable : redéfinissez-le une fois ci-dessous pour pouvoir l&apos;afficher et le copier</span></span>;
+  if (!disponible) return (
+    <span style={{ display: "block" }}>
+      <span className="adm-mdp">••••••••••••</span>
+      <span style={{ display: "block", fontSize: 12.5, color: "#9A3E00", marginTop: 2 }}>Enregistré avant cette fonction : pour l&apos;afficher et le copier, redéfinissez-le une fois dans « Changer le mot de passe » ci-dessous (le même convient).</span>
+    </span>
+  );
   return (
     <span className="mdp">
       <span className="adm-mdp" style={visible ? { letterSpacing: 0, fontFamily: "ui-monospace, Menlo, monospace" } : undefined}>{visible && valeur ? valeur : "••••••••••••"}</span>
