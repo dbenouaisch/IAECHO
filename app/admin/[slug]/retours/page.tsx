@@ -10,7 +10,7 @@ const fmt = (d: string) => new Date(d).toLocaleString("fr-FR", { timeZone: "Euro
 /** Seuils d'une suggestion : au moins 3 avis « hors sujet » et au moins la moitié des avis du thème. */
 const MIN_HS = 3;
 
-export default async function Retours({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ jours?: string }> }) {
+export default async function Retours({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ jours?: string; tri?: string; sens?: string }> }) {
   const { slug } = await params;
   const jours = [7, 30, 90].includes(Number((await searchParams).jours)) ? Number((await searchParams).jours) : 30;
   const t = (await tenantBySlug(slug))!;
@@ -24,6 +24,20 @@ export default async function Retours({ params, searchParams }: { params: Promis
   const total = stats.reduce((a, s) => ({ u: a.u + s.utile, h: a.h + s.hors_sujet }), { u: 0, h: 0 });
   const suggestions = stats.filter((s) => s.hors_sujet >= MIN_HS && s.hors_sujet >= s.utile);
   const base = `/admin/${slug}/retours`;
+  // Tri de la carte « Derniers avis » : un clic sur un titre de colonne, un second pour inverser.
+  const sp = await searchParams;
+  const COLS: Record<string, (d: Record<string, string>) => string> = {
+    date: (d) => String(d.updated_at), avis: (d) => d.valeur, article: (d) => String(d.titre ?? "").toLowerCase(),
+    theme: (d) => String(d.theme ?? "").toLowerCase(), lecteur: (d) => nomLecteur(String(d.email ?? "").toLowerCase()).toLowerCase(),
+  };
+  const tri = sp.tri && COLS[sp.tri] ? sp.tri : "date";
+  const sens = sp.sens === "asc" || sp.sens === "desc" ? sp.sens : tri === "date" ? "desc" : "asc";
+  const tries = [...derniers].sort((a, b) => { const x = tri === "date" ? new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime() : COLS[tri](a).localeCompare(COLS[tri](b), "fr"); return (sens === "asc" ? x : -x) || new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime(); });
+  const th = (cle: string, libelle: string) => (
+    <th aria-sort={tri === cle ? (sens === "asc" ? "ascending" : "descending") : undefined}>
+      <Link href={`${base}?jours=${jours}&tri=${cle}&sens=${tri === cle && sens === "asc" ? "desc" : tri === cle ? "asc" : cle === "date" ? "desc" : "asc"}#avis`} scroll={false} style={{ color: "inherit", textDecoration: "none", whiteSpace: "nowrap" }}>{libelle} <span aria-hidden="true" style={{ color: tri === cle ? "var(--accent)" : "var(--muted)" }}>{tri === cle ? (sens === "asc" ? "↑" : "↓") : "↕"}</span></Link>
+    </th>
+  );
 
   return (
     <>
@@ -105,8 +119,8 @@ export default async function Retours({ params, searchParams }: { params: Promis
       </table></div></section>
 
       <section className="card" id="avis"><h2>Derniers avis</h2><p className="muted" style={{ margin: "4px 0 10px" }}>Un clic par erreur dans un mail ? Corrigez l&apos;avis ou effacez-le : Echo en tient compte dès la prochaine édition.</p><div className="scroll"><table className="cards">
-        <thead><tr><th>Date</th><th>Avis</th><th>Article</th><th>Thème</th><th>Lecteur</th><th></th></tr></thead>
-        <tbody>{derniers.map((d, i) => (
+        <thead><tr>{th("date", "Date")}{th("avis", "Avis")}{th("article", "Article")}{th("theme", "Thème")}{th("lecteur", "Lecteur")}<th></th></tr></thead>
+        <tbody>{tries.map((d, i) => (
           <tr key={i}>
             <td data-label="Date" style={{ whiteSpace: "nowrap" }}>{fmt(d.updated_at)}</td>
             <td data-label="Avis" data-badge=""><span className={`tag ${d.valeur === "utile" ? "ok" : "ko"}`}>{d.valeur === "utile" ? "Utile" : "Hors sujet"}</span>{d.mode === "test" && <span className="tag" style={{ marginLeft: 4 }}>test</span>}</td>
@@ -114,8 +128,8 @@ export default async function Retours({ params, searchParams }: { params: Promis
             <td data-label="Thème" className="muted">{d.theme}</td>
             <td data-label="Lecteur" data-wide="" className="muted">{nomLecteur(String(d.email ?? "").toLowerCase())}</td>
             <td data-label="" data-wide=""><div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
-              <form action={modifierAvis}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="lien" value={d.lien_id} /><input type="hidden" name="jours" value={jours} /><input type="hidden" name="valeur" value={d.valeur === "utile" ? "hors_sujet" : "utile"} /><button className="btn s" type="submit" title="Corriger cet avis" style={{ whiteSpace: "nowrap" }}>{d.valeur === "utile" ? "→ Hors sujet" : "→ Utile"}</button></form>
-              <form action={supprimerAvis}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="lien" value={d.lien_id} /><input type="hidden" name="jours" value={jours} /><button className="btn s d" type="submit" title="Effacer cet avis">Effacer</button></form>
+              <form action={modifierAvis}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="lien" value={d.lien_id} /><input type="hidden" name="jours" value={jours} /><input type="hidden" name="tri" value={tri} /><input type="hidden" name="sens" value={sens} /><input type="hidden" name="valeur" value={d.valeur === "utile" ? "hors_sujet" : "utile"} /><button className="btn s" type="submit" title="Corriger cet avis" style={{ whiteSpace: "nowrap" }}>{d.valeur === "utile" ? "→ Hors sujet" : "→ Utile"}</button></form>
+              <form action={supprimerAvis}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="lien" value={d.lien_id} /><input type="hidden" name="jours" value={jours} /><input type="hidden" name="tri" value={tri} /><input type="hidden" name="sens" value={sens} /><button className="btn s d" type="submit" title="Effacer cet avis">Effacer</button></form>
             </div></td>
           </tr>
         ))}{!derniers.length && <tr><td data-vide="" colSpan={6} className="muted">Aucun avis pour l&apos;instant.</td></tr>}</tbody>

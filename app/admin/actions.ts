@@ -524,13 +524,13 @@ export async function modifierAvis(f: FormData) {
   const v = str(f, "valeur") === "utile" ? "utile" : "hors_sujet";
   await sql()`UPDATE avis SET valeur = ${v}, updated_at = now() WHERE lien_id = ${str(f, "lien")} AND tenant_id = ${t.id}`;
   revalidatePath(`/admin/${t.slug}`, "layout");
-  redirect(`/admin/${t.slug}/retours?jours=${str(f, "jours") || 30}#avis`);
+  redirect(`/admin/${t.slug}/retours?jours=${str(f, "jours") || 30}${/^[a-z]+$/.test(str(f, "tri")) ? `&tri=${str(f, "tri")}&sens=${str(f, "sens") === "asc" ? "asc" : "desc"}` : ""}#avis`);
 }
 export async function supprimerAvis(f: FormData) {
   const t = await tenantFrom(f);
   await sql()`DELETE FROM avis WHERE lien_id = ${str(f, "lien")} AND tenant_id = ${t.id}`;
   revalidatePath(`/admin/${t.slug}`, "layout");
-  redirect(`/admin/${t.slug}/retours?jours=${str(f, "jours") || 30}#avis`);
+  redirect(`/admin/${t.slug}/retours?jours=${str(f, "jours") || 30}${/^[a-z]+$/.test(str(f, "tri")) ? `&tri=${str(f, "tri")}&sens=${str(f, "sens") === "asc" ? "asc" : "desc"}` : ""}#avis`);
 }
 export async function supprimerAvisLecteur(f: FormData) {
   const t = await tenantFrom(f);
