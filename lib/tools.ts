@@ -13,6 +13,7 @@ import { profils as profilsLecture, seuils as seuilsAppris } from "./lectures";
 import { decouvrir, fluxALire, noterLecture, qualites, domaine, recherches as bilanRecherches } from "./apprentissage";
 import { aVerifier, couverture, marquerVerifies, vocabulaire, DELAI } from "./couverture";
 import { decouvrirFlux } from "./flux";
+import { completerVeille } from "./completer";
 import { cleDe } from "./emergence";
 import { aSignaler, etat as etatMemoire, marquerEmises, memoriser, noterAnalyses, phrase, LIBELLE } from "./emergence";
 import { ajouterActions, recommandationsRecentes, RAPPEL, listeActions, listeDossiers, majDossier, themesDossiers, etapes as etapesDossier, prochainesEcheances } from "./decision";
@@ -466,29 +467,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         themes_jamais_vu: z.array(z.object({ theme: z.string(), jours: z.number().int().min(0).max(30) })).max(20).optional(),
       }),
     },
-    async ({ sources, organismes, themes_jamais_vu }) => {
-      const { v } = await working(tenant.id);
-      if (!v) return text({ erreur: "Aucune configuration pour ce client." });
-      const data = structuredClone(v.data) as Record<string, any>;
-      convertir(data);
-      const urls = new Set((data.sources as any[]).map((x) => String(x.url)));
-      const ajoutS = (sources ?? []).filter((x) => !urls.has(x.url) && urls.add(x.url));
-      data.sources.push(...ajoutS.map((x) => ({ url: x.url, nom: x.nom.slice(0, 80), actif: true, filtre: x.filtre, exclure: [], fenetre_jours: x.jamais_vu ? 14 : 0 })));
-      data.entreprise = data.entreprise ?? {};
-      const em: any[] = Array.isArray(data.entreprise.emetteurs) ? data.entreprise.emetteurs : [];
-      const noms = new Set(em.map((x) => String(x.nom).toLowerCase()));
-      const dom = (x: string) => x.trim().replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/.*$/, "").toLowerCase();
-      const ajoutO = (organismes ?? []).filter((x) => x.nom.trim() && !noms.has(x.nom.trim().toLowerCase()) && noms.add(x.nom.trim().toLowerCase()));
-      data.entreprise.emetteurs = [...em, ...ajoutO.map((x) => ({ nom: x.nom.trim().slice(0, 120), site: dom(x.site), categorie: x.categorie.slice(0, 40), importance: x.importance }))];
-      const regles: string[] = [];
-      for (const r of themes_jamais_vu ?? []) {
-        const t = (data.themes as any[]).find((x) => x.id === r.theme || String(x.nom).toLowerCase() === r.theme.trim().toLowerCase());
-        if (t) { t.fenetre_jours = r.jours; regles.push(`${t.nom} : ${r.jours} jours`); }
-      }
-      if (!ajoutS.length && !ajoutO.length && !regles.length) return text({ modifie: false, message: "Tout était déjà présent." });
-      await saveWorking(tenant.id, data, `Veille complétée : ${ajoutS.length} source(s), ${ajoutO.length} organisme(s)${regles.length ? ", fenêtre « jamais vu »" : ""}`);
-      return text({ modifie: true, sources_ajoutees: ajoutS.length, organismes_ajoutes: ajoutO.length, themes_jamais_vu: regles, suite: "Modification enregistrée dans le brouillon : à publier dans la console." });
-    },
+    async (inp) => text(await completerVeille(tenant.id, inp)),
   );
 
   server.registerTool(

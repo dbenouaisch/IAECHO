@@ -1,0 +1,360 @@
+{
+ "id": "veille-reglementaire-2026-11",
+ "note": "Organismes à surveiller et sources officielles (liste fournie le 25 novembre 2026, flux testés un à un)",
+ "organismes": [
+  {
+   "nom": "Légifrance et Journal officiel",
+   "site": "legifrance.gouv.fr",
+   "categorie": "Législation",
+   "importance": "Haute"
+  },
+  {
+   "nom": "Ministère de la Santé",
+   "site": "sante.gouv.fr",
+   "categorie": "Législation",
+   "importance": "Haute"
+  },
+  {
+   "nom": "Direction de la Sécurité sociale et HCAAM",
+   "site": "securite-sociale.fr",
+   "categorie": "Législation",
+   "importance": "Haute"
+  },
+  {
+   "nom": "Assemblée nationale",
+   "site": "assemblee-nationale.fr",
+   "categorie": "Législation",
+   "importance": "Haute"
+  },
+  {
+   "nom": "Sénat",
+   "site": "senat.fr",
+   "categorie": "Législation",
+   "importance": "Haute"
+  },
+  {
+   "nom": "Assurance Maladie (CNAM), LPP et convention des audioprothésistes",
+   "site": "ameli.fr",
+   "categorie": "Assurance maladie",
+   "importance": "Haute"
+  },
+  {
+   "nom": "CEPS (Comité économique des produits de santé)",
+   "site": "sante.gouv.fr",
+   "categorie": "Assurance maladie",
+   "importance": "Haute"
+  },
+  {
+   "nom": "UNOCAM",
+   "site": "unocam.fr",
+   "categorie": "Assurance maladie",
+   "importance": "Haute"
+  },
+  {
+   "nom": "HAS (Haute Autorité de santé)",
+   "site": "has-sante.fr",
+   "categorie": "Autorité",
+   "importance": "Haute"
+  },
+  {
+   "nom": "ANSM",
+   "site": "ansm.sante.fr",
+   "categorie": "Autorité",
+   "importance": "Haute"
+  },
+  {
+   "nom": "DGCCRF",
+   "site": "economie.gouv.fr",
+   "categorie": "Autorité",
+   "importance": "Haute"
+  },
+  {
+   "nom": "Autorité de la concurrence",
+   "site": "autoritedelaconcurrence.fr",
+   "categorie": "Autorité",
+   "importance": "Normale"
+  },
+  {
+   "nom": "CNIL",
+   "site": "cnil.fr",
+   "categorie": "Autorité",
+   "importance": "Normale"
+  },
+  {
+   "nom": "ARPP",
+   "site": "arpp.org",
+   "categorie": "Autorité",
+   "importance": "Normale"
+  },
+  {
+   "nom": "Agence du numérique en santé",
+   "site": "esante.gouv.fr",
+   "categorie": "Autorité",
+   "importance": "Normale"
+  },
+  {
+   "nom": "SDA (Syndicat des audioprothésistes)",
+   "site": "sdaudio.org",
+   "categorie": "Syndicat",
+   "importance": "Haute"
+  },
+  {
+   "nom": "SYNEA",
+   "site": "synea.org",
+   "categorie": "Syndicat",
+   "importance": "Haute"
+  },
+  {
+   "nom": "SNITEM",
+   "site": "snitem.fr",
+   "categorie": "Syndicat",
+   "importance": "Haute"
+  },
+  {
+   "nom": "Collège national d'audioprothèse",
+   "site": "college-nat-audio.fr",
+   "categorie": "Syndicat",
+   "importance": "Haute"
+  },
+  {
+   "nom": "SNORL",
+   "site": "snorl.org",
+   "categorie": "Syndicat",
+   "importance": "Haute"
+  },
+  {
+   "nom": "SFORL",
+   "site": "sforl.org",
+   "categorie": "Syndicat",
+   "importance": "Normale"
+  },
+  {
+   "nom": "FNEA",
+   "site": "fnea.org",
+   "categorie": "Syndicat",
+   "importance": "Normale"
+  },
+  {
+   "nom": "Cour des comptes",
+   "site": "ccomptes.fr",
+   "categorie": "Rapports publics",
+   "importance": "Normale"
+  },
+  {
+   "nom": "IGAS",
+   "site": "igas.gouv.fr",
+   "categorie": "Rapports publics",
+   "importance": "Normale"
+  },
+  {
+   "nom": "DREES",
+   "site": "drees.solidarites-sante.gouv.fr",
+   "categorie": "Rapports publics",
+   "importance": "Normale"
+  },
+  {
+   "nom": "Mutualité Française",
+   "site": "mutualite.fr",
+   "categorie": "Complémentaires",
+   "importance": "Haute"
+  },
+  {
+   "nom": "France Assureurs",
+   "site": "franceassureurs.fr",
+   "categorie": "Complémentaires",
+   "importance": "Normale"
+  },
+  {
+   "nom": "CTIP",
+   "site": "ctip.asso.fr",
+   "categorie": "Complémentaires",
+   "importance": "Normale"
+  },
+  {
+   "nom": "Santéclair",
+   "site": "santeclair.fr",
+   "categorie": "Complémentaires",
+   "importance": "Normale"
+  },
+  {
+   "nom": "Kalixia",
+   "site": "kalixia.fr",
+   "categorie": "Complémentaires",
+   "importance": "Normale"
+  },
+  {
+   "nom": "Carte Blanche Partenaires",
+   "site": "carteblanchepartenaires.fr",
+   "categorie": "Complémentaires",
+   "importance": "Normale"
+  },
+  {
+   "nom": "Itelis",
+   "site": "itelis.fr",
+   "categorie": "Complémentaires",
+   "importance": "Normale"
+  },
+  {
+   "nom": "Sévéane",
+   "site": "seveane.com",
+   "categorie": "Complémentaires",
+   "importance": "Normale"
+  },
+  {
+   "nom": "Actil",
+   "site": "actil.com",
+   "categorie": "Complémentaires",
+   "importance": "Normale"
+  },
+  {
+   "nom": "APMnews",
+   "site": "apmnews.com",
+   "categorie": "Presse",
+   "importance": "Normale"
+  },
+  {
+   "nom": "Hospimedia",
+   "site": "hospimedia.fr",
+   "categorie": "Presse",
+   "importance": "Normale"
+  },
+  {
+   "nom": "L'Argus de l'assurance",
+   "site": "argusdelassurance.com",
+   "categorie": "Presse",
+   "importance": "Normale"
+  },
+  {
+   "nom": "EUR-Lex",
+   "site": "eur-lex.europa.eu",
+   "categorie": "Europe",
+   "importance": "Normale"
+  },
+  {
+   "nom": "Commission européenne, dispositifs médicaux et MDCG",
+   "site": "health.ec.europa.eu",
+   "categorie": "Europe",
+   "importance": "Normale"
+  },
+  {
+   "nom": "EHIMA",
+   "site": "ehima.com",
+   "categorie": "Europe",
+   "importance": "Normale"
+  },
+  {
+   "nom": "AEA (Association européenne des audioprothésistes)",
+   "site": "aea-audio.org",
+   "categorie": "Europe",
+   "importance": "Normale"
+  },
+  {
+   "nom": "AFNOR",
+   "site": "afnor.org",
+   "categorie": "Europe",
+   "importance": "Normale"
+  },
+  {
+   "nom": "France Assos Santé",
+   "site": "france-assos-sante.org",
+   "categorie": "Patients",
+   "importance": "Normale"
+  },
+  {
+   "nom": "UFC-Que Choisir",
+   "site": "quechoisir.org",
+   "categorie": "Patients",
+   "importance": "Normale"
+  },
+  {
+   "nom": "60 Millions de consommateurs",
+   "site": "60millions-mag.com",
+   "categorie": "Patients",
+   "importance": "Normale"
+  },
+  {
+   "nom": "SurdiFrance",
+   "site": "surdifrance.org",
+   "categorie": "Patients",
+   "importance": "Normale"
+  },
+  {
+   "nom": "Fondation pour l'Audition",
+   "site": "fondationpourlaudition.org",
+   "categorie": "Patients",
+   "importance": "Normale"
+  },
+  {
+   "nom": "Journée nationale de l'audition",
+   "site": "journee-audition.org",
+   "categorie": "Patients",
+   "importance": "Normale"
+  },
+  {
+   "nom": "France Acouphènes",
+   "site": "france-acouphenes.fr",
+   "categorie": "Patients",
+   "importance": "Normale"
+  }
+ ],
+ "sources": [
+  {
+   "url": "https://ccomptes.fr/fr/rss/general",
+   "nom": "Cour des comptes",
+   "filtre": "pertinent",
+   "jamais_vu": true
+  },
+  {
+   "url": "https://igas.gouv.fr/rss.xml",
+   "nom": "IGAS",
+   "filtre": "pertinent",
+   "jamais_vu": true
+  },
+  {
+   "url": "https://cnil.fr/rss.xml",
+   "nom": "CNIL",
+   "filtre": "pertinent",
+   "jamais_vu": true
+  },
+  {
+   "url": "https://www.quechoisir.org/utils/flux",
+   "nom": "UFC-Que Choisir",
+   "filtre": "pertinent",
+   "jamais_vu": false
+  },
+  {
+   "url": "https://60millions-mag.com/feed/",
+   "nom": "60 Millions de consommateurs",
+   "filtre": "pertinent",
+   "jamais_vu": false
+  },
+  {
+   "url": "https://fondationpourlaudition.org/rss.xml",
+   "nom": "Fondation pour l'Audition",
+   "filtre": "tout",
+   "jamais_vu": false
+  },
+  {
+   "url": "https://association-nationale-audition.org/feed/",
+   "nom": "Journée nationale de l'audition",
+   "filtre": "tout",
+   "jamais_vu": false
+  },
+  {
+   "url": "https://arpp.org/feed/",
+   "nom": "ARPP",
+   "filtre": "pertinent",
+   "jamais_vu": true
+  }
+ ],
+ "sources_jamais_vu": [
+  "https://www.senat.fr/rss/textes.rss",
+  "https://has-sante.fr/feed/Rss2.jsp?id=p_3081446"
+ ],
+ "themes_jamais_vu": [
+  {
+   "theme": "Remboursement et réglementation",
+   "jours": 14
+  }
+ ]
+}

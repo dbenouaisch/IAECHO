@@ -274,6 +274,7 @@ async function migrate(): Promise<void> {
   )`;
 
   await q`ALTER TABLE dossiers ADD COLUMN IF NOT EXISTS themes text[] NOT NULL DEFAULT '{}'`;
+  await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS paquets text[] NOT NULL DEFAULT '{}'`;
 
   for (const s of SEEDS) {
     const rows = (await q`INSERT INTO tenants (slug, nom) VALUES (${s.slug}, ${s.nom})
@@ -297,4 +298,6 @@ async function migrate(): Promise<void> {
       }
     }
   }
+  // Paquets de veille fournis avec le code : versés une fois dans le brouillon.
+  await (await import("./paquets")).appliquerPaquets().catch((e) => console.error("paquets", e));
 }
