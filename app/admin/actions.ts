@@ -345,13 +345,14 @@ export async function definirAcces(f: FormData) {
   if (!t) redirect("/admin/clients");
   const ancre = `#acces-${t.slug}`;
   // Un formulaire ne touche qu'à ce qu'il porte : l'identifiant d'un côté, le mot de passe de l'autre.
-  const id = str(f, "quoi") === "mot_de_passe" ? "" : (str(f, "nouvel_identifiant") || str(f, "identifiant")).trim().toLowerCase();
+  // L'identifiant garde la casse saisie (affichage) ; la connexion, elle, ne tient pas compte des majuscules.
+  const id = str(f, "quoi") === "mot_de_passe" ? "" : (str(f, "nouvel_identifiant") || str(f, "identifiant")).trim();
   const avant = ((await sql()`SELECT coalesce(admin_login, slug) AS l FROM tenants WHERE id = ${t.id}`) as { l: string }[])[0]?.l ?? "";
   const pw = str(f, "mot_de_passe").trim();
   const pw2 = str(f, "confirmation").trim();
   if (id) {
-    if (!identifiantValide(id)) redirect(`/admin/clients?erreur=identifiant&client=${t.slug}${ancre}`);
-    const pris = (await sql()`SELECT 1 FROM tenants WHERE (lower(admin_login) = ${id} OR slug = ${id}) AND id <> ${t.id}`) as unknown[];
+    if (!identifiantValide(id.toLowerCase())) redirect(`/admin/clients?erreur=identifiant&client=${t.slug}${ancre}`);
+    const pris = (await sql()`SELECT 1 FROM tenants WHERE (lower(admin_login) = ${id.toLowerCase()} OR slug = ${id.toLowerCase()}) AND id <> ${t.id}`) as unknown[];
     if (pris.length) redirect(`/admin/clients?erreur=identifiant_pris&client=${t.slug}${ancre}`);
   }
   if (pw) {
