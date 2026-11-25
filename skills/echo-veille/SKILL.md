@@ -144,7 +144,7 @@ Envoyer chaque mail avec l'outil Gmail `send_message` : `to` = l'adresse, `subje
 
 1. Mode `reel` : `echo_archiver_envoi` avec les articles envoyés (y compris `sources`, `confirmations`, `dossier`, `proximite`) et les adresses qui les ont **réellement** reçus : un appel par groupe de destinataires ayant reçu les mêmes articles (un appel par destinataire si leurs mails diffèrent). Mode `test` : ne pas archiver.
    Puis, mode `reel` uniquement :
-   - `echo_maj_dossier` pour chaque dossier touché par un signal du jour : une étape datée (le fait, l'URL), l'état mis à jour en une phrase, la liste complète des échéances à venir. Ouvrir ici les nouveaux dossiers repérés à l'étape 4 (avec `description`). Clore un dossier dont le sujet est terminé.
+   - `echo_maj_dossier` pour chaque dossier touché par un signal du jour : une étape datée (le fait, l'URL), l'état mis à jour en une phrase, la liste complète des échéances à venir. Ouvrir ici les nouveaux dossiers repérés à l'étape 4 (avec `description` et `themes` : les noms des thèmes dont le dossier relève, un ou plusieurs). Clore un dossier dont le sujet est terminé.
    - `echo_proposer_actions` avec les actions recommandées de l'étape 4, pour ne pas les répéter les jours suivants (titre, detail, responsable, echeance AAAA-MM-JJ, enjeu, source_titre, source_url, dossier).
 2. Toujours : `echo_journaliser_execution` avec mode, statut, articles_collectes, articles_retenus, mails_envoyes, duree_secondes, un résumé d'une ligne, et `details` = `{ "rejets": { "<raison>": <nombre> }, "exemples_rejets": [{ "titre", "raison" }] (10 au plus), "themes": { "<thème>": { "collectes", "retenus" } } }`.
 
