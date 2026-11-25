@@ -17,14 +17,15 @@ type Ligne = { id: number; slug: string; nom: string; actif: boolean; token_hint
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }) : "—");
 const ERREURS: Record<string, string> = { nom: "Indiquez un nom de client.", existe: "Un client avec cet identifiant existe déjà." };
 const ERREURS_ACCES: Record<string, string> = {
-  identifiant: "Identifiant refusé : 3 à 41 caractères, lettres minuscules, chiffres, point ou tiret.",
+  identifiant: "Identifiant refusé : 3 caractères au moins, sans espace ni accent (lettres, chiffres, point, tiret, ou une adresse e-mail).",
   identifiant_pris: "Cet identifiant est déjà utilisé par un autre client.",
   mdp_court: "Mot de passe refusé : 12 caractères au minimum.",
   mdp_diff: "Les deux mots de passe ne sont pas identiques.",
 };
 const OK_ACCES: Record<string, string> = {
   mdp: "Mot de passe changé. Les appareils du client ont été déconnectés : il devra se reconnecter avec le nouveau.",
-  identifiant: "Identifiant enregistré. Le mot de passe ne change pas.",
+  identifiant: "Identifiant enregistré : c'est celui affiché ci-dessous. Le mot de passe ne change pas.",
+  inchange: "Rien n'a changé : l'identifiant reçu est le même qu'avant. Si vous en aviez saisi un autre, votre navigateur l'a peut-être remplacé par un identifiant enregistré : ressaisissez-le.",
   deconnecte: "Tous les appareils du client ont été déconnectés.",
 };
 const fmtL = (d: string | null) => (d ? new Date(d).toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "jamais");
@@ -136,7 +137,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
                     <div className="adm-bloc-h"><span className="adm-ico" aria-hidden="true">👤</span><div><h4>Accès console du client</h4><p className="muted">Pour la personne qui règle la veille chez le client. Elle ne voit que l&apos;espace {c.nom}, jamais cette page ni les autres clients.</p></div></div>
                     {secretIci("acces")}
                     {ici && erreur && ERREURS_ACCES[erreur] && <div className="banner ko">{ERREURS_ACCES[erreur]}</div>}
-                    {ici && ok && OK_ACCES[ok] && <div className="banner ok">{OK_ACCES[ok]}</div>}
+                    {ici && ok && OK_ACCES[ok] && <div className={`banner ${ok === "inchange" ? "warn" : "ok"}`}>{OK_ACCES[ok]}</div>}
                     {!c.acces ? (
                       <div className="adm-vide">
                         <p><strong>Aucun accès pour l&apos;instant.</strong> Créez-le : un identifiant ({c.slug}) et un mot de passe de 16 caractères sont générés, le mot de passe s&apos;affiche une seule fois.</p>
@@ -159,7 +160,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
                           <summary>Changer l&apos;identifiant ou le mot de passe</summary>
                           <form action={definirAcces} className="adm-form">
                             <input type="hidden" name="slug" value={c.slug} />
-                            <div><label htmlFor={`id-${c.slug}`}>Identifiant</label><input id={`id-${c.slug}`} name="identifiant" type="text" defaultValue={ident} autoCapitalize="none" spellCheck={false} /></div>
+                            <div><label htmlFor={`id-${c.slug}`}>Identifiant</label><input key={ident} id={`id-${c.slug}`} name="nouvel_identifiant" type="text" defaultValue={ident} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other" /></div>
                             <div className="adm-form-2">
                               <div><label htmlFor={`pw-${c.slug}`}>Nouveau mot de passe</label><input id={`pw-${c.slug}`} name="mot_de_passe" type="password" autoComplete="new-password" minLength={12} placeholder="12 caractères minimum" /></div>
                               <div><label htmlFor={`pw2-${c.slug}`}>Confirmation</label><input id={`pw2-${c.slug}`} name="confirmation" type="password" autoComplete="new-password" /></div>

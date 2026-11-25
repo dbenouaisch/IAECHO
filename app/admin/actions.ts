@@ -316,7 +316,7 @@ export async function revoquerJeton(f: FormData) {
 }
 
 /** Identifiant de connexion d'un client : lettres, chiffres, point, tiret ; unique parmi les clients. */
-function identifiantValide(v: string) { return /^[a-z0-9][a-z0-9._-]{2,40}$/.test(v); }
+function identifiantValide(v: string) { return /^[a-z0-9][a-z0-9._@+-]{2,80}$/.test(v); }
 
 export async function accesClient(f: FormData) {
   await requireSuper();
@@ -344,7 +344,8 @@ export async function definirAcces(f: FormData) {
   const t = await tenantBySlug(str(f, "slug"));
   if (!t) redirect("/admin/clients");
   const ancre = `#acces-${t.slug}`;
-  const id = str(f, "identifiant").trim().toLowerCase();
+  const id = (str(f, "nouvel_identifiant") || str(f, "identifiant")).trim().toLowerCase();
+  const avant = ((await sql()`SELECT coalesce(admin_login, slug) AS l FROM tenants WHERE id = ${t.id}`) as { l: string }[])[0]?.l ?? "";
   const pw = str(f, "mot_de_passe").trim();
   const pw2 = str(f, "confirmation").trim();
   if (id) {
@@ -362,7 +363,7 @@ export async function definirAcces(f: FormData) {
     await sql()`UPDATE tenants SET admin_login = ${id} WHERE id = ${t.id}`;
   }
   revalidatePath("/admin/clients");
-  redirect(`/admin/clients?ok=${pw ? "mdp" : "identifiant"}&client=${t.slug}${ancre}`);
+  redirect(`/admin/clients?ok=${pw ? "mdp" : id && id !== avant ? "identifiant" : "inchange"}&client=${t.slug}${ancre}`);
 }
 
 export async function deconnecterClient(f: FormData) {
