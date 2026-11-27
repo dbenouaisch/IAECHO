@@ -424,7 +424,8 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         const cible = await cibleEnCours(tenant.id);
         const lecteurs = cible ?? ((cfg.destinataires ?? []) as Record<string, any>[]).filter((d) => d.actif !== false && d.email).map((d) => String(d.email).trim().toLowerCase());
         const jours = Number(cfg?.analyse?.anti_repetition_jours) || 7;
-        const [voc, envoyes] = [vocabulaireClient(cfg), await dejaEnvoyes(tenant.id, lecteurs, jours).catch(() => new Set<string>())];
+        const dossiers = ((await sql()`SELECT nom FROM dossiers WHERE tenant_id = ${tenant.id} AND statut = 'ouvert'`.catch(() => [])) as { nom: string }[]).map((d) => d.nom);
+        const [voc, envoyes] = [vocabulaireClient(cfg, dossiers), await dejaEnvoyes(tenant.id, lecteurs, jours).catch(() => new Set<string>())];
         for (const r of lus) {
           const s = sources.find((x) => x.url === r.url);
           if (!s || r.statut !== "ok") continue;

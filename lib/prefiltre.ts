@@ -24,28 +24,37 @@ const GENERIQUES = new Set(("actualite actualites nouveau nouvelle nouvelles ann
 /** Racine courte d'un mot, pour que « remboursement » reconnaisse « remboursements » et « rembourser ». */
 const racine = (w: string) => (w.length > 7 ? w.slice(0, 7) : w);
 
-export type Vocabulaire = { racines: Set<string>; expressions: string[] };
+export type Vocabulaire = { motsCles: string[][]; expressions: string[] };
 
-/** Vocabulaire du client : mots-clés et précisions des recherches actives, entités du dossier d'entreprise, nom de l'entreprise. */
-export function vocabulaireClient(cfg: Cfg): Vocabulaire {
-  const termes: string[] = [];
-  for (const t of vue(cfg).themes.filter((x) => x.actif)) {
-    termes.push(t.nom);
-    for (const r of t.recherches.filter((x) => x.actif)) termes.push(r.nom, ...r.mots_cles, ...r.precision, ...motsAuto(r, cfg));
-  }
+/** Un mot-clé en mots significatifs : racine pour les mots longs, mot entier pour les sigles et mots courts. */
+const LIAISONS = new Set("les des aux pour avec sur dans par une sans chez entre".split(" "));
+function mots(terme: string): string[] {
+  const w = norm(terme.replace(/["()]/g, " ")).split(" ").filter((x) => x.length >= 3 && !LIAISONS.has(x) && !/^\d+$/.test(x));
+  // Un mot-clé d'un seul mot trop général ne suffit pas ; dans une expression, tous les mots comptent (« réseau de soins »).
+  if (w.length === 1 && GENERIQUES.has(w[0])) return [];
+  return w.map((x) => (x.length >= 5 ? racine(x) : `=${x}`));
+}
+
+/**
+ * Vocabulaire du client : mots-clés des recherches actives, précisions de plusieurs mots (« ticket modérateur ») — les précisions
+ * d'un seul mot ne font que resserrer une requête —, entités du dossier d'entreprise et dossiers suivis ouverts. Un mot-clé de plusieurs mots ne compte que si tous ses mots sont présents.
+ */
+export function vocabulaireClient(cfg: Cfg, dossiers: string[] = []): Vocabulaire {
+  const termes: string[] = [...dossiers];
+  for (const t of vue(cfg).themes.filter((x) => x.actif))
+    for (const r of t.recherches.filter((x) => x.actif)) termes.push(...r.mots_cles, ...motsAuto(r, cfg), ...r.precision.filter((p) => mots(p).length >= 2));
   const l = listes(cfg);
   const entites = [...l.concurrents.flatMap((x) => [x.nom, x.recherche]), ...l.fournisseurs, ...l.partenaires.map((x) => x.nom), String(cfg?.entreprise?.nom ?? "")]
     .flatMap((x) => String(x).split(/,|;|\bOR\b/i)).map((x) => norm(x.replace(/["()]/g, " "))).filter((x) => x.length >= 3);
-  const racines = new Set<string>();
-  for (const t of termes) for (const w of norm(t).split(" ")) if (w.length >= 5 && !GENERIQUES.has(w) && !/^\d+$/.test(w)) racines.add(racine(w));
-  // Les noms propres courts (marques, sigles) se cherchent tels quels, en mot entier.
-  return { racines, expressions: [...new Set(entites)] };
+  const motsCles = termes.map(mots).filter((m) => m.length);
+  return { motsCles, expressions: [...new Set(entites)] };
 }
 
 export function correspond(texte: string, v: Vocabulaire): boolean {
   const n = ` ${norm(texte)} `;
   if (v.expressions.some((e) => n.includes(` ${e} `))) return true;
-  return n.split(" ").some((w) => w.length >= 5 && v.racines.has(racine(w)));
+  const presents = new Set(n.trim().split(" ").flatMap((w) => [`=${w}`, ...(w.length >= 5 ? [racine(w)] : [])]));
+  return v.motsCles.some((m) => m.every((x) => presents.has(x)));
 }
 
 export type ArticleLu = { titre: string; url: string; date: string | null; extrait: string; jamais_vu?: boolean };
