@@ -15,7 +15,7 @@ import { memoriser } from "./emergence";
  */
 const PAR_APPEL = 10;
 
-export type Verif = { nom: string; site: string; statut: "inchange" | "nouveautes" | "a_chercher"; raison: string; nouveaux?: { titre: string; url: string }[] };
+export type Verif = { nom: string; site: string; statut: "inchange" | "nouveautes" | "a_chercher" | "reporte"; raison: string; nouveaux?: { titre: string; url: string }[] };
 
 const adresse = (site: string) => (/^https?:\/\//i.test(site) ? site : `https://${site.replace(/^\/+/, "")}`);
 
@@ -25,7 +25,7 @@ export async function verifierOrganismes(tenantId: number, cfg: Cfg): Promise<Ve
   const liste = aVerifier(await couverture(tenantId, cfg), Math.max(max, PAR_APPEL)).filter((x) => x.site).slice(0, PAR_APPEL);
   if (!liste.length) return [];
   const etats = new Map(((await sql()`SELECT nom, empreinte, liens FROM emetteurs_etat WHERE tenant_id = ${tenantId}`) as { nom: string; empreinte: string | null; liens: string[] | null }[]).map((x) => [x.nom.toLowerCase(), x]));
-  return Promise.all(liste.map(async (o): Promise<Verif> => {
+  const res = await Promise.all(liste.map(async (o): Promise<Verif> => {
     const r = await Promise.race([lireLiens(adresse(o.site)), new Promise<null>((ok) => setTimeout(() => ok(null), 15000))]);
     if (!r || r.statut !== "ok") return { nom: o.nom, site: o.site, statut: "a_chercher", raison: r ? `page ${r.statut}${r.erreur ? ` (${r.erreur})` : ""}` : "délai dépassé" };
     if (r.liens.length < 3) return { nom: o.nom, site: o.site, statut: "a_chercher", raison: "page sans liste d'articles exploitable" };
@@ -43,4 +43,7 @@ export async function verifierOrganismes(tenantId: number, cfg: Cfg): Promise<Ve
     await memoriser(tenantId, "page", nouveaux.map((l) => ({ titre: l.titre, url: l.url, source: o.nom })));
     return { nom: o.nom, site: o.site, statut: "nouveautes", raison: `${nouveaux.length} nouveau(x) lien(s)`, nouveaux };
   }));
+  // Le budget de recherches ciblées ne change pas : au-delà de couverture_max, un organisme à chercher attend une prochaine édition.
+  let budget = max;
+  return res.map((v) => (v.statut !== "a_chercher" ? v : budget-- > 0 ? v : { ...v, statut: "reporte" as const, raison: `${v.raison} ; recherche reportée (budget de ${max} par édition)` }));
 }

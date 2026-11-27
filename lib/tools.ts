@@ -674,7 +674,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
     "echo_verifier_organismes",
     {
       title: "Contrôler les organismes sans flux (empreinte de page)",
-      description: "Lit côté serveur la page des organismes à vérifier aujourd'hui (couverture.a_verifier) et la compare au dernier passage, sans IA : `inchange` = rien de nouveau, organisme marqué vérifié, PAS de recherche web ; `nouveautes` = nouveaux liens à traiter comme candidats (dater et résumer avec echo_lire_pages), organisme marqué vérifié ; `a_chercher` = première lecture ou page illisible : faire la recherche web ciblée habituelle. À appeler une fois par édition, avant les recherches de couverture.",
+      description: "Lit côté serveur la page des organismes à vérifier aujourd'hui (couverture.a_verifier) et la compare au dernier passage, sans IA : `inchange` = rien de nouveau, organisme marqué vérifié, PAS de recherche web ; `nouveautes` = nouveaux liens à traiter comme candidats (dater et résumer avec echo_lire_pages), organisme marqué vérifié ; `a_chercher` = première lecture ou page illisible : faire la recherche web ciblée habituelle ; `reporte` = rien à faire aujourd'hui (budget de recherches atteint). À appeler une fois par édition, avant les recherches de couverture.",
       inputSchema: z.object({}),
     },
     async () => {
@@ -682,7 +682,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       if (!rows.length) return text({ erreur: "Aucune configuration publiée pour ce client." });
       const res = await verifierOrganismes(tenant.id, rows[0].data);
       return text({ organismes: res, a_chercher: res.filter((x) => x.statut === "a_chercher").map((x) => x.nom),
-        regle: "Recherche web ciblée seulement pour les organismes de `a_chercher` (dans la limite de collecte.couverture_max). Les organismes `inchange` et `nouveautes` sont déjà marqués vérifiés : ne pas les repasser dans organismes_verifies." });
+        regle: "Recherche web ciblée seulement pour les organismes de `a_chercher` (le budget collecte.couverture_max est déjà appliqué), aucune pour `reporte`. Les organismes `inchange` et `nouveautes` sont déjà marqués vérifiés : ne pas les repasser dans organismes_verifies." });
     },
   );
 
