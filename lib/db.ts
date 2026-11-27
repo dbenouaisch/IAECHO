@@ -287,6 +287,17 @@ async function migrate(): Promise<void> {
   )`;
   await q`CREATE INDEX IF NOT EXISTS compositions_tenant_date ON compositions (tenant_id, created_at DESC)`;
 
+  // Idées d'amélioration des performances (produit, super-administrateur).
+  await q`CREATE TABLE IF NOT EXISTS idees (
+    id bigserial PRIMARY KEY,
+    titre text NOT NULL,
+    detail text,
+    origine text NOT NULL DEFAULT 'manuel',
+    statut text NOT NULL DEFAULT 'a_etudier',
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`;
+  await (await import("./idees")).semer().catch((e) => console.error("idees", e));
+
   await q`ALTER TABLE dossiers ADD COLUMN IF NOT EXISTS themes text[] NOT NULL DEFAULT '{}'`;
   await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS paquets text[] NOT NULL DEFAULT '{}'`;
 

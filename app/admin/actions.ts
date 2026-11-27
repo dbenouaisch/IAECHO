@@ -573,3 +573,30 @@ export async function statutAction(f: FormData) {
   const r = str(f, "retour");
   redirect(r.startsWith(`/admin/${t.slug}/actions`) ? r : `/admin/${t.slug}/actions`);
 }
+
+/* ——— Idées d'amélioration des performances (super-administrateur) ——— */
+
+export async function ajouterIdee(f: FormData) {
+  await requireSuper();
+  const titre = str(f, "titre").slice(0, 200);
+  if (titre) await sql()`INSERT INTO idees (titre, detail, origine) VALUES (${titre}, ${str(f, "detail").slice(0, 2000) || null}, 'manuel')`;
+  revalidatePath("/admin", "layout");
+  redirect(sur(str(f, "back")) + "#idees");
+}
+
+export async function statutIdee(f: FormData) {
+  await requireSuper();
+  const statut = str(f, "statut");
+  const id = Number(str(f, "id"));
+  if (["a_etudier", "retenue", "ecartee", "faite"].includes(statut) && Number.isInteger(id)) await sql()`UPDATE idees SET statut = ${statut} WHERE id = ${id}`;
+  revalidatePath("/admin", "layout");
+  redirect(sur(str(f, "back")) + "#idees");
+}
+
+export async function supprimerIdee(f: FormData) {
+  await requireSuper();
+  const id = Number(str(f, "id"));
+  if (Number.isInteger(id)) await sql()`DELETE FROM idees WHERE id = ${id}`;
+  revalidatePath("/admin", "layout");
+  redirect(sur(str(f, "back")) + "#idees");
+}
