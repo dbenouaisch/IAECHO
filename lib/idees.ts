@@ -16,6 +16,8 @@ const DEPART: { titre: string; detail: string }[] = [
     detail: "Aujourd'hui Claude recopie le HTML complet de chaque mail dans Gmail. Un envoi par le serveur (boîte d'envoi dédiée) supprimerait ce coût à chaque destinataire." },
   { titre: "API Claude par client pour la commercialisation",
     detail: "Le serveur appelle lui-même l'API Claude pour chaque client : crédits API mensuels du forfait Max, traitement par lots (moitié prix) et mise en cache des consignes et du dossier d'entreprise." },
+  { titre: "Calculer côté serveur les notes et la sélection par lecteur",
+    detail: "Nouvel outil echo_calculer_selections : Claude ne donne qu'une note de base (1 à 5), des sujets et l'impact ; le serveur applique les avis du lecteur, les avis collectifs et les lectures (bornés à ±1), les seuils par thème, le format « essentiel », le tri et le plafond, et rend ajustements_lecteurs et les rejets pour le journal. Apport : sélection reproductible et testable, journal exact, moins de jetons. Précautions : rapprocher les avis sur les sujets (pas sur la seule source, sinon un avis pénalise toute une source), laisser Claude protéger un article important, y ajouter la déduplication par lecteur. Prérequis : enregistrer source et sujets dans avis_liens, ajouter un outil de tests. Peu d'effet tant qu'il y a peu d'avis et aucun lecteur exploitable." },
 ];
 
 export async function semer() {
