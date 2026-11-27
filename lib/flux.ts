@@ -230,6 +230,20 @@ export async function decouvrirFlux(domaine: string): Promise<{ url: string | nu
   return { url: null, raison: "aucun flux lisible trouvé" };
 }
 
+/** Lecture d'une API JSON publique (mêmes garde-fous que les pages : adresse, robots.txt, taille, délai). */
+export async function lireJson(raw: string): Promise<{ statut: "ok" | "illisible" | "robots" | "refuse"; erreur?: string; data?: unknown }> {
+  const u = adresseAutorisee(raw);
+  if (!u) return { statut: "refuse", erreur: "Adresse non autorisée" };
+  if (!(await robotsAutorise(u, new Map()))) return { statut: "robots", erreur: "Lecture interdite par robots.txt" };
+  try {
+    const r = await lire(u, "application/json");
+    if (!r.ok) return { statut: "illisible", erreur: `HTTP ${r.status}` };
+    return { statut: "ok", data: JSON.parse(r.texte) };
+  } catch (e) {
+    return { statut: "illisible", erreur: (e as Error).name === "AbortError" ? "Délai dépassé" : String((e as Error).message).slice(0, 200) };
+  }
+}
+
 export type LiensPage = { url: string; statut: "ok" | "illisible" | "robots" | "refuse"; erreur?: string; liens: { titre: string; url: string }[] };
 
 /**

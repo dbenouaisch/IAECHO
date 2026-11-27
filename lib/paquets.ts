@@ -1,6 +1,7 @@
 import { sql } from "./db";
 import { completerVeille, type Complement } from "./completer";
 import veilleIdealAudition from "@/seed/ideal-audition-veille.json";
+import primairesIdealAudition from "@/seed/ideal-audition-primaires.json";
 
 /**
  * Paquets de veille : compléments (organismes, sources) fournis avec le code pour un client, comme les fichiers seed.
@@ -8,6 +9,7 @@ import veilleIdealAudition from "@/seed/ideal-audition-veille.json";
  */
 const PAQUETS: { slug: string; paquet: Complement & { id: string; note?: string } }[] = [
   { slug: "ideal-audition", paquet: veilleIdealAudition as Complement & { id: string; note?: string } },
+  { slug: "ideal-audition", paquet: primairesIdealAudition as Complement & { id: string; note?: string } },
 ];
 
 export async function appliquerPaquets(): Promise<void> {

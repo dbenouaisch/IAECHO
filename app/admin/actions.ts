@@ -60,6 +60,7 @@ export async function saveEntreprise(f: FormData) {
     const projets = garder("projets", "projet").sort((a, b) => (a.echeance || "9999").localeCompare(b.echeance || "9999"));
     c.entreprise = { ...c.entreprise, implantations, calendrier, projets,
       concurrents: garder("concurrents", "nom"), fournisseurs: garder("fournisseurs", "nom"), partenaires: garder("partenaires", "nom"), chiffres_cles: garder("chiffres_cles", "indicateur"),
+      pages: garder("pages", "url").filter((x) => /^https?:\/\//i.test(x.url)),
       emetteurs: garder("emetteurs", "nom").map((x) => ({ ...x, site: x.site.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/.*$/, "").toLowerCase() })) };
   }, `/admin/${str(f, "slug")}/entreprise`);
 }

@@ -7,9 +7,9 @@ import CarteImplantations from "../../CarteImplantations";
 export const dynamic = "force-dynamic";
 
 type Imp = { nom: string; adresse?: string; cp?: string; ville?: string };
-type Cle = "implantations" | "concurrents" | "fournisseurs" | "partenaires" | "chiffres_cles" | "projets" | "calendrier" | "emetteurs";
+type Cle = "implantations" | "concurrents" | "fournisseurs" | "partenaires" | "chiffres_cles" | "projets" | "calendrier" | "emetteurs" | "pages";
 
-/** Les sept tableaux du dossier, tous construits pareil : titre, compteur, aide, tableau triable et modifiable. Générique pour tout client. */
+/** Les tableaux du dossier, tous construits pareil : titre, compteur, aide, tableau triable et modifiable. Générique pour tout client. */
 const SECTIONS: { cle: Cle; ico: string; titre: string; ligne: string; aide: string; renvoi?: string; tri?: string; colonnes: Colonne[] }[] = [
   { cle: "implantations", ico: "📍", titre: "Implantations", ligne: "implantation", tri: "cp", renvoi: "implantations",
     aide: "Vos sites. Claude rapproche chaque signal local (ouverture d'un concurrent, décision régionale) du site le plus proche.",
@@ -35,6 +35,9 @@ const SECTIONS: { cle: Cle; ico: string; titre: string; ligne: string; aide: str
   { cle: "emetteurs", ico: "🏛️", titre: "Organismes à surveiller", ligne: "organisme", tri: "categorie",
     aide: "Ceux qui produisent les règles et les prises de position de votre secteur : autorités, administrations, syndicats, financeurs. Echo vérifie que chacun a été consulté récemment (7 jours si l'importance est haute, 30 jours sinon) et lance une recherche ciblée sur ceux restés silencieux.",
     colonnes: [{ cle: "nom", libelle: "Nom", requis: true, largeur: "40%", placeholder: "Autorité de santé" }, { cle: "site", libelle: "Site", largeur: "22%", placeholder: "exemple.gouv.fr", demi: true }, { cle: "categorie", libelle: "Catégorie", largeur: "18%", placeholder: "Autorité", options: ["Législation", "Assurance maladie", "Autorité", "Syndicat", "Rapports publics", "Complémentaires", "Europe", "Entreprise", "Patients", "Presse", "Autre"], demi: true }, { cle: "importance", libelle: "Importance", largeur: "130px", placeholder: "Normale", options: ["Haute", "Normale"], demi: true }] },
+  { cle: "pages", ico: "🔎", titre: "Pages surveillées", ligne: "page", tri: "type",
+    aide: "Pages lues chaque matin par le serveur, sans recherche web : page d'offres ou d'actualités d'un concurrent, dossier législatif d'une assemblée, page d'une autorité sans flux. Echo compare leurs liens au passage précédent et signale les nouveaux. Le premier passage sert de point de départ.",
+    colonnes: [{ cle: "nom", libelle: "Nom", requis: true, largeur: "30%", placeholder: "Offres du concurrent A" }, { cle: "url", libelle: "Adresse", requis: true, largeur: "44%", placeholder: "https://www.exemple.fr/actualites" }, { cle: "type", libelle: "Type", placeholder: "Concurrent", options: ["Concurrent", "Dossier législatif", "Autorité", "Fournisseur", "Autre"], demi: true }] },
 ];
 
 export default async function Entreprise({ params }: { params: Promise<{ slug: string }> }) {

@@ -298,6 +298,15 @@ async function migrate(): Promise<void> {
   )`;
   await (await import("./idees")).semer().catch((e) => console.error("idees", e));
 
+  // Sources primaires lues sans IA (registre des entreprises, pages surveillées) : ce qui a déjà été vu ou signalé.
+  await q`CREATE TABLE IF NOT EXISTS primaires_etat (
+    tenant_id int NOT NULL REFERENCES tenants(id),
+    cle text NOT NULL,
+    valeurs text[] NOT NULL DEFAULT '{}',
+    maj timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, cle)
+  )`;
+
   await q`ALTER TABLE dossiers ADD COLUMN IF NOT EXISTS themes text[] NOT NULL DEFAULT '{}'`;
   await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS paquets text[] NOT NULL DEFAULT '{}'`;
 
