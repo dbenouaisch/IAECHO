@@ -227,3 +227,37 @@ export async function decouvrirFlux(domaine: string): Promise<{ url: string | nu
   }
   return { url: null, raison: "aucun flux lisible trouvé" };
 }
+
+export type LiensPage = { url: string; statut: "ok" | "illisible" | "robots" | "refuse"; erreur?: string; liens: { titre: string; url: string }[] };
+
+/**
+ * Liens « article » d'une page (page d'accueil ou page d'actualités d'un organisme) : liens du même site dont le texte
+ * ressemble à un titre. Sert à repérer, sans IA, ce qui est nouveau sur un site qui n'a pas de flux.
+ */
+export async function lireLiens(raw: string): Promise<LiensPage> {
+  const u = adresseAutorisee(raw);
+  if (!u) return { url: raw, statut: "refuse", erreur: "Adresse non autorisée", liens: [] };
+  if (!(await robotsAutorise(u, new Map()))) return { url: raw, statut: "robots", erreur: "Lecture interdite par robots.txt", liens: [] };
+  try {
+    const r = await lire(u, "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5");
+    if (!r.ok) return { url: raw, statut: "illisible", erreur: `HTTP ${r.status}`, liens: [] };
+    const hote = u.hostname.replace(/^www\./, "");
+    const corps = r.texte.replace(/<(script|style|noscript|header|footer|nav)[\s\S]*?<\/\1>/gi, " ");
+    const vus = new Set<string>();
+    const liens: { titre: string; url: string }[] = [];
+    for (const m of corps.matchAll(/<a\s[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+      let href: string;
+      try { href = new URL(decoder(m[1]), u).toString().split("#")[0]; } catch { continue; }
+      const h = (() => { try { return new URL(href).hostname.replace(/^www\./, ""); } catch { return ""; } })();
+      if (!h || !(h === hote || h.endsWith("." + hote) || hote.endsWith("." + h))) continue;
+      const titre = sansBalises(m[2]).slice(0, 250);
+      if (titre.length < 25 || titre.split(" ").length < 4 || vus.has(href)) continue;
+      vus.add(href);
+      liens.push({ titre, url: href });
+      if (liens.length >= 120) break;
+    }
+    return { url: raw, statut: "ok", liens };
+  } catch (e) {
+    return { url: raw, statut: "illisible", erreur: (e as Error).name === "AbortError" ? "Délai dépassé" : String((e as Error).message).slice(0, 200), liens: [] };
+  }
+}

@@ -13,6 +13,9 @@ import { profils as profilsLecture, seuils as seuilsAppris } from "./lectures";
 import { decouvrir, fluxALire, noterLecture, qualites, domaine, recherches as bilanRecherches } from "./apprentissage";
 import { aVerifier, couverture, marquerVerifies, vocabulaire, DELAI } from "./couverture";
 import { decouvrirFlux } from "./flux";
+import { dejaEnvoyes, prefiltrer, vocabulaireClient, type Ecarte } from "./prefiltre";
+import { verifierOrganismes } from "./empreintes";
+import { enregistrerComposition, reprendreEdition, confirmerReprise } from "./reprise";
 import { completerVeille } from "./completer";
 import { cleDe } from "./emergence";
 import { aSignaler, etat as etatMemoire, marquerEmises, memoriser, noterAnalyses, phrase, LIBELLE } from "./emergence";
@@ -21,7 +24,8 @@ import { ajouterActions, recommandationsRecentes, RAPPEL, listeActions, listeDos
 type McpServer = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
 
 const text = (data: unknown) => ({
-  content: [{ type: "text" as const, text: typeof data === "string" ? data : JSON.stringify(data, null, 2) }],
+  // JSON compact : les réponses du connecteur sont lues par Claude à chaque édition, l'indentation ne fait que coûter.
+  content: [{ type: "text" as const, text: typeof data === "string" ? data : JSON.stringify(data) }],
 });
 
 const article = z.object({
@@ -38,6 +42,36 @@ const article = z.object({
   dossier: z.string().optional().describe("Nom du dossier suivi auquel ce signal se rattache"),
   proximite: z.string().optional().describe("Implantation du client concernée, ex. « centre de Boulogne-Billancourt (92) »"),
 });
+
+const entreeMail = z.object({
+  mode: z.enum(["test", "reel"]),
+  destinataire_email: z.string().email(),
+  prenom: z.string().optional(),
+  essentiel: z.array(z.object({ sujet: z.string().optional(), texte: z.string() })).max(8).default([]),
+  articles: z.array(z.object({
+    theme: z.string().describe("Nom du thème (tel que dans la configuration)"),
+    titre: z.string(),
+    url: z.string().optional(),
+    source: z.string().optional(),
+    date: z.string().optional().describe("Date lisible, ex. « 20 novembre »"),
+    score: z.number().int().min(1).max(5).optional(),
+    impact_type: z.enum(["opportunite", "info", "risque"]).optional(),
+    impact_niveau: z.enum(["fort", "moyen", "faible"]).optional(),
+    resume: z.string().optional().describe("2 à 3 phrases"),
+    pour_entreprise: z.string().optional().describe("Ce que ça change pour l'entreprise (1 phrase)"),
+    action: z.string().optional().describe("Action suggérée courte"),
+    confirmations: z.number().int().min(1).max(10).optional().describe("Nombre de sources qui confirment"),
+    proximite: z.string().optional().describe("Implantation concernée, ex. « centre de Boulogne-Billancourt »"),
+    dossier: z.string().optional().describe("Dossier suivi auquel le signal se rattache"),
+  })).max(40).default([]),
+  decisions: z.array(z.object({ titre: z.string(), responsable: z.string().optional(), echeance: z.string().optional().describe("Date lisible ou AAAA-MM-JJ"), enjeu: z.string().optional() })).max(6).optional().describe("Actions recommandées, affichées dans le bloc « À faire cette semaine » après l'essentiel"),
+  dossiers: z.array(z.object({ nom: z.string(), etat: z.string(), echeance: z.string().optional() })).max(8).optional().describe("Jour du récap : état des dossiers suivis"),
+  recap: z.object({ tendances: z.array(z.string()).optional(), echeances: z.array(z.string()).optional() }).optional(),
+  tendances_analyses: z.array(z.object({ nom: z.string(), analyse: z.string() })).max(5).optional().describe("Une phrase d'analyse par tendance émergente signalée dans echo_lire_configuration (tendances_emergentes.a_signaler)"),
+  rien_de_nouveau: z.string().optional().describe("Texte affiché si aucun article (mail « rien de nouveau »)"),
+  chiffres_test: z.string().optional().describe("Mode test : collectés, retenus, écartés par raison"),
+});
+type EntreeMail = z.infer<typeof entreeMail>;
 
 /** Outils exposés au connecteur Claude. Chaque appel est limité au client du jeton. */
 export function registerTools(server: McpServer, tenant: Tenant) {
@@ -79,7 +113,8 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         ...(cible ? { envoi_immediat: {
           destinataires: cible,
           deja_recu_aujourdhui: recuAujourdhui,
-          consigne: "Envoi immédiat demandé depuis la console : n'envoyer qu'à ces destinataires (la liste des destinataires ci-dessous est déjà limitée à eux). La déduplication se fait PAR DESTINATAIRE : un article déjà envoyé aujourd'hui à d'autres lecteurs mais pas à l'un d'eux est nouveau pour lui."
+          reprise_possible: sansRien.length ? sansRien : undefined,
+          consigne: (sansRien.length ? `Pour ${sansRien.join(", ")}, qui n'a encore rien reçu aujourd'hui : utiliser echo_reprendre_edition (édition du jour reprise telle quelle, sans collecte ni analyse), envoyer, puis confirmer. Si l'outil répond qu'il n'y a pas d'édition à reprendre, faire l'édition complète pour lui. ` : "") + "Envoi immédiat demandé depuis la console : n'envoyer qu'à ces destinataires (la liste des destinataires ci-dessous est déjà limitée à eux). La déduplication se fait PAR DESTINATAIRE : un article déjà envoyé aujourd'hui à d'autres lecteurs mais pas à l'un d'eux est nouveau pour lui."
             + (sansRien.length ? ` ${sansRien.join(", ")} n'a encore rien reçu aujourd'hui : lui envoyer l'édition du jour complète (articles du jour déjà parus dans l'historique, destinés à d'autres, plus les nouveautés), jamais « rien à envoyer » pour ce motif.` : ""),
         } } : {}),
         tendances_emergentes: {
@@ -108,7 +143,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
           return {
             principe: `Organismes à surveiller du dossier d'entreprise. Un organisme sans flux et sans contenu lu depuis ${DELAI.haute} jours (importance haute) ou ${DELAI.normale} jours (normale) est à vérifier.`,
             a_verifier: aVerifier(c, max).map((x) => ({ nom: x.nom, site: x.site, categorie: x.categorie, importance: x.importance, dernier_contenu_il_y_a_jours: x.jours })),
-            consigne: "Pour chaque organisme de `a_verifier` : UNE recherche web ciblée (son nom + le sujet du client, + « communiqué », « publication » ou le mois en cours), en plus du budget des thèmes. Un résultat jamais rencontré et publié depuis moins de 14 jours compte comme nouveau. Puis passer leurs noms dans `organismes_verifies` de echo_memoriser_collecte, même si rien n'a été trouvé.",
+            consigne: "D'abord appeler echo_verifier_organismes (contrôle sans IA par empreinte de page) : il dit quels organismes n'ont rien de nouveau (pas de recherche), lesquels ont de nouveaux liens (candidats) et lesquels restent à chercher. Pour chaque organisme resté `a_chercher` : UNE recherche web ciblée (son nom + le sujet du client, + « communiqué », « publication » ou le mois en cours), en plus du budget des thèmes. Un résultat jamais rencontré et publié depuis moins de 14 jours compte comme nouveau. Puis passer leurs noms dans `organismes_verifies` de echo_memoriser_collecte, même si rien n'a été trouvé.",
             couverts: c.filter((x) => !x.a_verifier).length, total: c.length,
           };
         })(),
@@ -380,17 +415,40 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         r.articles = r.articles.filter((a) => !a.date || new Date(a.date) >= depuis || (dejaLues.has(r.url) && !connus.has(cleDe(a)))).map((a) => (a.date && new Date(a.date) < depuis ? { ...a, jamais_vu: true } : a));
       }
       await noterLecture(tenant.id, lus).catch((e) => console.error("noterLecture", e));
+      // Mémoire de collecte : tout ce qui est lu est retenu, même ce qui ne sera pas envoyé (avant le tri du serveur).
+      await memoriser(tenant.id, "flux", toutLu);
+      // Tri côté serveur : ce qui ne demande aucun jugement ne passe pas par Claude.
+      const cfg = rows[0].data as Record<string, any>;
+      const ecartes: Ecarte[] = [];
+      if (cfg?.collecte?.prefiltre_serveur !== false) {
+        const cible = await cibleEnCours(tenant.id);
+        const lecteurs = cible ?? ((cfg.destinataires ?? []) as Record<string, any>[]).filter((d) => d.actif !== false && d.email).map((d) => String(d.email).trim().toLowerCase());
+        const jours = Number(cfg?.analyse?.anti_repetition_jours) || 7;
+        const [voc, envoyes] = [vocabulaireClient(cfg), await dejaEnvoyes(tenant.id, lecteurs, jours).catch(() => new Set<string>())];
+        for (const r of lus) {
+          const s = sources.find((x) => x.url === r.url);
+          if (!s || r.statut !== "ok") continue;
+          const t = prefiltrer(r.articles, { nom: s.nom, filtre: s.apprise ? "pertinent" : s.filtre, exclure: s.exclure }, voc, envoyes);
+          r.articles = t.garde;
+          ecartes.push(...t.ecartes);
+        }
+      }
+      for (const r of lus) r.articles = r.articles.map((a) => ({ ...a, extrait: a.extrait.slice(0, 280) }));
       const res = new Map(lus.map((r) => [r.url, r]));
       const qual = await qualites(tenant.id).catch(() => new Map());
-      // Mémoire de collecte : tout ce qui est lu est retenu, même ce qui ne sera pas envoyé.
-      await memoriser(tenant.id, "flux", toutLu);
+      const parRaison = ecartes.reduce<Record<string, number>>((m, e) => ({ ...m, [e.raison]: (m[e.raison] ?? 0) + 1 }), {});
       return text({
         fenetre_heures: heures,
         depuis: depuis.toISOString(),
-        sources: sources.map((x) => ({ nom: x.nom, filtre: x.filtre, exclure: x.exclure, ...("theme" in x && x.theme ? { theme_suggere: x.theme } : {}), ...(x.apprise ? { apprise: true } : {}), qualite_30j: qual.get(domaine(x.url)) ?? null, ...res.get(x.url) })),
+        sources: sources.map((x) => { const r = res.get(x.url); return { nom: x.nom, filtre: x.filtre, ...(x.exclure.length ? { exclure: x.exclure } : {}), ...("theme" in x && x.theme ? { theme_suggere: x.theme } : {}), ...(x.apprise ? { apprise: true } : {}), qualite_30j: qual.get(domaine(x.url)) ?? null, statut: r?.statut, ...(r?.erreur ? { erreur: r.erreur } : {}), articles: r?.articles ?? [] }; }),
         en_pause: en_pause.map((x) => ({ nom: x.nom, url: x.url, raison: "illisible plusieurs fois de suite : relu automatiquement dans 7 jours" })),
         illisibles: [...res.values()].filter((r) => r.statut !== "ok").map((r) => ({ url: r.url, statut: r.statut, erreur: r.erreur })),
-        note: "Classer chaque article dans le thème (section du mail) qui lui correspond le mieux. Filtre « tout » : tous les articles sont candidats. Filtre « pertinent » : ne garder que les articles en rapport avec une recherche d'un thème. Écarter un article qui contient un mot de `exclure`. Dédoublonner par URL. Un article sans date (date null) est à vérifier avec echo_lire_pages. Un article `jamais_vu: true` est plus ancien que la fenêtre mais Echo ne l'avait encore jamais rencontré : il compte comme nouveau (ne pas l'écarter pour « trop ancien »).",
+        ...(ecartes.length ? { tri_serveur: {
+          principe: "Déjà écartés par le serveur (et mémorisés pour les tendances) : mot exclu de la source, déjà envoyé à tous les lecteurs visés, ou source « pertinent » sans aucun mot-clé des recherches ni entité du dossier d'entreprise. Si l'un de ces titres est manifestement important pour l'entreprise malgré tout, le reprendre (echo_lire_pages pour le dater et le résumer) ; sinon ne rien en faire. Les compter dans le journal (rejets : mot_exclu, doublon_historique, hors_theme).",
+          par_raison: parRaison,
+          titres: ecartes.slice(0, 60).map((e) => `${e.titre} (${e.source}, ${e.raison})`),
+        } } : {}),
+        note: "Classer chaque article dans le thème (section du mail) qui lui correspond le mieux. Filtre « tout » : tous les articles sont candidats. Filtre « pertinent » : ne garder que les articles en rapport avec une recherche d'un thème. Dédoublonner par URL. Un article sans date (date null) est à vérifier avec echo_lire_pages. Un article `jamais_vu: true` est plus ancien que la fenêtre mais Echo ne l'avait encore jamais rencontré : il compte comme nouveau (ne pas l'écarter pour « trop ancien »).",
       });
     },
   );
@@ -470,100 +528,77 @@ export function registerTools(server: McpServer, tenant: Tenant) {
     async (inp) => text(await completerVeille(tenant.id, inp)),
   );
 
+  /** Mise en page d'un mail (outil echo_composer_mail et reprise de l'édition pour un envoi immédiat). */
+  const composer = async (inp: EntreeMail) => {
+    const rows = (await sql()`SELECT data FROM configs WHERE tenant_id = ${tenant.id} AND statut = 'publie' ORDER BY version DESC LIMIT 1`) as { data: Record<string, any> }[];
+    if (!rows.length) return text({ erreur: "Aucune configuration publiée pour ce client." });
+    const cfg = rows[0].data;
+    const email = inp.destinataire_email.trim().toLowerCase();
+    if (inp.mode === "reel") {
+      const cible = await cibleEnCours(tenant.id);
+      if (cible) {
+        if (!cible.includes(email)) return text({ erreur: `Envoi immédiat en cours limité à : ${cible.join(", ")}. Ne pas envoyer à ${email}.` });
+      } else {
+        const ok = (cfg.destinataires ?? []).some((d: any) => d.actif !== false && String(d.email || "").trim().toLowerCase() === email);
+        if (!ok) return text({ erreur: `En mode réel, ${email} doit être un destinataire actif de la configuration publiée.` });
+      }
+    }
+    const prio: Record<string, number> = { haute: 0, normale: 1, basse: 2 };
+    const ordreThemes = [...(cfg.themes ?? [])]
+      .map((t: any, i: number) => ({ nom: String(t.nom), r: (prio[String(t.priorite)] ?? 1) * 1000 + i }))
+      .sort((a, b) => a.r - b.r).map((t) => t.nom);
+    const liens = inp.articles.length ? await creerLiens(tenant.id, inp.mode, email, inp.articles.map((a) => ({ titre: a.titre, url: a.url, theme: a.theme, source: a.source, score: a.score }))) : [];
+    if (inp.tendances_analyses?.length) await noterAnalyses(tenant.id, inp.tendances_analyses);
+    const tendances = (await aSignaler(tenant.id, cfg)).map((t) => ({ nom: t.nom, type: LIBELLE[t.type], constat: phrase(t), analyse: t.analyse ?? null,
+      villes: t.villes.length ? `${t.villes.map((v) => v.ville).join(", ")} (${t.villes.reduce((n, v) => n + v.sites, 0)} de vos sites)` : null,
+      articles: t.articles.slice(0, 3).map((a) => ({ titre: a.titre, url: a.url ?? undefined, source: a.source ?? undefined })) }));
+    // Les liens des tendances passent aussi par Echo, pour que leurs ouvertures comptent.
+    for (const t of tendances) {
+      const l = await creerLiens(tenant.id, inp.mode, email, t.articles.map((a) => ({ titre: a.titre, url: a.url, theme: "Tendances émergentes", source: a.source })), "tendance");
+      t.articles = t.articles.map((a, i) => ({ ...a, url: l[i]?.lire ?? a.url }));
+    }
+    // Dossiers suivis : un lecteur ne voit que ceux de ses thèmes, et chacun une seule fois même s'il relève de plusieurs thèmes.
+    let dossiersLecteur = (inp.dossiers ?? []).filter((d, i, l) => l.findIndex((x) => x.nom.trim().toLowerCase() === d.nom.trim().toLowerCase()) === i);
+    const dest = (cfg.destinataires ?? []).find((d: any) => String(d.email || "").trim().toLowerCase() === email);
+    if (dossiersLecteur.length && dest && Array.isArray(dest.themes)) {
+      const siens = new Set(vue(cfg).themes.filter((t) => dest.themes.includes(t.id)).map((t) => t.nom));
+      const [td, ids] = await Promise.all([themesDossiers(tenant.id, cfg), sql()`SELECT id, lower(nom) AS nom FROM dossiers WHERE tenant_id = ${tenant.id}`]) as [Awaited<ReturnType<typeof themesDossiers>>, { id: number; nom: string }[]];
+      dossiersLecteur = dossiersLecteur.filter((d) => { const id = ids.find((x) => x.nom === d.nom.trim().toLowerCase())?.id; const noms = id ? td.get(Number(id))?.noms ?? [] : []; return !noms.length || noms.some((n) => siens.has(n)); });
+    }
+    const now = new Date();
+    const dateLongue = now.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    const dateObjet = now.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" });
+    const r = rendreMail({
+      entreprise: String(cfg.entreprise?.nom || tenant.nom),
+      identite: cfg.identite ?? {},
+      ordreThemes,
+      mode: inp.mode,
+      prenom: inp.prenom,
+      dateLongue,
+      dateObjet,
+      essentiel: inp.essentiel,
+      recap: inp.recap ?? null,
+      decisions: inp.decisions ?? [],
+      dossiers: dossiersLecteur,
+      tendances,
+      articles: inp.articles.map((a, i) => ({ ...a, lien_utile: liens[i]?.utile, lien_hors_sujet: liens[i]?.hors_sujet, lien_lire: liens[i]?.lire })),
+      rien_de_nouveau: inp.rien_de_nouveau ?? null,
+      chiffres_test: inp.mode === "test" ? inp.chiffres_test ?? null : null,
+      contact: cfg.alertes?.email ?? null,
+    });
+    if (inp.mode === "reel") await enregistrerComposition(tenant.id, email, { essentiel: inp.essentiel, articles: inp.articles, decisions: inp.decisions, dossiers: inp.dossiers, recap: inp.recap }).catch((e) => console.error("composition", e));
+    return text({ a: email, objet: r.objet, html: r.html, texte: r.texte, consigne: "Envoyer avec Gmail send_message : to = a, subject = objet, htmlBody = html, body = texte, sans rien modifier." });
+};
+
   server.registerTool(
     "echo_composer_mail",
     {
       title: "Composer le mail d'un destinataire",
       description:
         "Met en page le bulletin d'un destinataire avec le gabarit Echo (charte du client, en-tête, vue d'ensemble, essentiel numéroté, sommaire, cartes d'articles avec codes d'impact, boutons Utile / Hors sujet, semaine en bref, pied). Crée aussi les liens de retour. Renvoie objet, html et texte : les passer TELS QUELS à Gmail send_message (subject, htmlBody, body). Un appel par destinataire.",
-      inputSchema: z.object({
-        mode: z.enum(["test", "reel"]),
-        destinataire_email: z.string().email(),
-        prenom: z.string().optional(),
-        essentiel: z.array(z.object({ sujet: z.string().optional(), texte: z.string() })).max(8).default([]),
-        articles: z.array(z.object({
-          theme: z.string().describe("Nom du thème (tel que dans la configuration)"),
-          titre: z.string(),
-          url: z.string().optional(),
-          source: z.string().optional(),
-          date: z.string().optional().describe("Date lisible, ex. « 20 novembre »"),
-          score: z.number().int().min(1).max(5).optional(),
-          impact_type: z.enum(["opportunite", "info", "risque"]).optional(),
-          impact_niveau: z.enum(["fort", "moyen", "faible"]).optional(),
-          resume: z.string().optional().describe("2 à 3 phrases"),
-          pour_entreprise: z.string().optional().describe("Ce que ça change pour l'entreprise (1 phrase)"),
-          action: z.string().optional().describe("Action suggérée courte"),
-          confirmations: z.number().int().min(1).max(10).optional().describe("Nombre de sources qui confirment"),
-          proximite: z.string().optional().describe("Implantation concernée, ex. « centre de Boulogne-Billancourt »"),
-          dossier: z.string().optional().describe("Dossier suivi auquel le signal se rattache"),
-        })).max(40).default([]),
-        decisions: z.array(z.object({ titre: z.string(), responsable: z.string().optional(), echeance: z.string().optional().describe("Date lisible ou AAAA-MM-JJ"), enjeu: z.string().optional() })).max(6).optional().describe("Actions recommandées, affichées dans le bloc « À faire cette semaine » après l'essentiel"),
-        dossiers: z.array(z.object({ nom: z.string(), etat: z.string(), echeance: z.string().optional() })).max(8).optional().describe("Jour du récap : état des dossiers suivis"),
-        recap: z.object({ tendances: z.array(z.string()).optional(), echeances: z.array(z.string()).optional() }).optional(),
-        tendances_analyses: z.array(z.object({ nom: z.string(), analyse: z.string() })).max(5).optional().describe("Une phrase d'analyse par tendance émergente signalée dans echo_lire_configuration (tendances_emergentes.a_signaler)"),
-        rien_de_nouveau: z.string().optional().describe("Texte affiché si aucun article (mail « rien de nouveau »)"),
-        chiffres_test: z.string().optional().describe("Mode test : collectés, retenus, écartés par raison"),
-      }),
+      inputSchema: entreeMail,
     },
-    async (inp) => {
-      const rows = (await sql()`SELECT data FROM configs WHERE tenant_id = ${tenant.id} AND statut = 'publie' ORDER BY version DESC LIMIT 1`) as { data: Record<string, any> }[];
-      if (!rows.length) return text({ erreur: "Aucune configuration publiée pour ce client." });
-      const cfg = rows[0].data;
-      const email = inp.destinataire_email.trim().toLowerCase();
-      if (inp.mode === "reel") {
-        const cible = await cibleEnCours(tenant.id);
-        if (cible) {
-          if (!cible.includes(email)) return text({ erreur: `Envoi immédiat en cours limité à : ${cible.join(", ")}. Ne pas envoyer à ${email}.` });
-        } else {
-          const ok = (cfg.destinataires ?? []).some((d: any) => d.actif !== false && String(d.email || "").trim().toLowerCase() === email);
-          if (!ok) return text({ erreur: `En mode réel, ${email} doit être un destinataire actif de la configuration publiée.` });
-        }
-      }
-      const prio: Record<string, number> = { haute: 0, normale: 1, basse: 2 };
-      const ordreThemes = [...(cfg.themes ?? [])]
-        .map((t: any, i: number) => ({ nom: String(t.nom), r: (prio[String(t.priorite)] ?? 1) * 1000 + i }))
-        .sort((a, b) => a.r - b.r).map((t) => t.nom);
-      const liens = inp.articles.length ? await creerLiens(tenant.id, inp.mode, email, inp.articles.map((a) => ({ titre: a.titre, url: a.url, theme: a.theme, source: a.source, score: a.score }))) : [];
-      if (inp.tendances_analyses?.length) await noterAnalyses(tenant.id, inp.tendances_analyses);
-      const tendances = (await aSignaler(tenant.id, cfg)).map((t) => ({ nom: t.nom, type: LIBELLE[t.type], constat: phrase(t), analyse: t.analyse ?? null,
-        villes: t.villes.length ? `${t.villes.map((v) => v.ville).join(", ")} (${t.villes.reduce((n, v) => n + v.sites, 0)} de vos sites)` : null,
-        articles: t.articles.slice(0, 3).map((a) => ({ titre: a.titre, url: a.url ?? undefined, source: a.source ?? undefined })) }));
-      // Les liens des tendances passent aussi par Echo, pour que leurs ouvertures comptent.
-      for (const t of tendances) {
-        const l = await creerLiens(tenant.id, inp.mode, email, t.articles.map((a) => ({ titre: a.titre, url: a.url, theme: "Tendances émergentes", source: a.source })), "tendance");
-        t.articles = t.articles.map((a, i) => ({ ...a, url: l[i]?.lire ?? a.url }));
-      }
-      // Dossiers suivis : un lecteur ne voit que ceux de ses thèmes, et chacun une seule fois même s'il relève de plusieurs thèmes.
-      let dossiersLecteur = (inp.dossiers ?? []).filter((d, i, l) => l.findIndex((x) => x.nom.trim().toLowerCase() === d.nom.trim().toLowerCase()) === i);
-      const dest = (cfg.destinataires ?? []).find((d: any) => String(d.email || "").trim().toLowerCase() === email);
-      if (dossiersLecteur.length && dest && Array.isArray(dest.themes)) {
-        const siens = new Set(vue(cfg).themes.filter((t) => dest.themes.includes(t.id)).map((t) => t.nom));
-        const [td, ids] = await Promise.all([themesDossiers(tenant.id, cfg), sql()`SELECT id, lower(nom) AS nom FROM dossiers WHERE tenant_id = ${tenant.id}`]) as [Awaited<ReturnType<typeof themesDossiers>>, { id: number; nom: string }[]];
-        dossiersLecteur = dossiersLecteur.filter((d) => { const id = ids.find((x) => x.nom === d.nom.trim().toLowerCase())?.id; const noms = id ? td.get(Number(id))?.noms ?? [] : []; return !noms.length || noms.some((n) => siens.has(n)); });
-      }
-      const now = new Date();
-      const dateLongue = now.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", year: "numeric" });
-      const dateObjet = now.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" });
-      const r = rendreMail({
-        entreprise: String(cfg.entreprise?.nom || tenant.nom),
-        identite: cfg.identite ?? {},
-        ordreThemes,
-        mode: inp.mode,
-        prenom: inp.prenom,
-        dateLongue,
-        dateObjet,
-        essentiel: inp.essentiel,
-        recap: inp.recap ?? null,
-        decisions: inp.decisions ?? [],
-        dossiers: dossiersLecteur,
-        tendances,
-        articles: inp.articles.map((a, i) => ({ ...a, lien_utile: liens[i]?.utile, lien_hors_sujet: liens[i]?.hors_sujet, lien_lire: liens[i]?.lire })),
-        rien_de_nouveau: inp.rien_de_nouveau ?? null,
-        chiffres_test: inp.mode === "test" ? inp.chiffres_test ?? null : null,
-        contact: cfg.alertes?.email ?? null,
-      });
-      return text({ a: email, objet: r.objet, html: r.html, texte: r.texte, consigne: "Envoyer avec Gmail send_message : to = a, subject = objet, htmlBody = html, body = texte, sans rien modifier." });
-    },
+    async (inp) => composer(inp),
   );
 
   server.registerTool(
@@ -633,5 +668,43 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       }),
     },
     async ({ actions }) => text(await ajouterActions(tenant.id, actions)),
+  );
+  server.registerTool(
+    "echo_verifier_organismes",
+    {
+      title: "Contrôler les organismes sans flux (empreinte de page)",
+      description: "Lit côté serveur la page des organismes à vérifier aujourd'hui (couverture.a_verifier) et la compare au dernier passage, sans IA : `inchange` = rien de nouveau, organisme marqué vérifié, PAS de recherche web ; `nouveautes` = nouveaux liens à traiter comme candidats (dater et résumer avec echo_lire_pages), organisme marqué vérifié ; `a_chercher` = première lecture ou page illisible : faire la recherche web ciblée habituelle. À appeler une fois par édition, avant les recherches de couverture.",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      const rows = (await sql()`SELECT data FROM configs WHERE tenant_id = ${tenant.id} AND statut = 'publie' ORDER BY version DESC LIMIT 1`) as { data: Record<string, any> }[];
+      if (!rows.length) return text({ erreur: "Aucune configuration publiée pour ce client." });
+      const res = await verifierOrganismes(tenant.id, rows[0].data);
+      return text({ organismes: res, a_chercher: res.filter((x) => x.statut === "a_chercher").map((x) => x.nom),
+        regle: "Recherche web ciblée seulement pour les organismes de `a_chercher` (dans la limite de collecte.couverture_max). Les organismes `inchange` et `nouveautes` sont déjà marqués vérifiés : ne pas les repasser dans organismes_verifies." });
+    },
+  );
+
+  server.registerTool(
+    "echo_reprendre_edition",
+    {
+      title: "Reprendre l'édition du jour pour un destinataire",
+      description: "Envoi immédiat à un destinataire qui n'a encore rien reçu aujourd'hui : met en page, sans nouvelle collecte ni analyse, les articles de l'édition du jour qui relèvent de ses thèmes, avec l'essentiel déjà rédigé. Renvoie objet, html et texte à envoyer tels quels avec Gmail. Après l'envoi réussi, rappeler l'outil avec confirmer = true pour l'inscrire dans l'historique.",
+      inputSchema: z.object({ destinataire_email: z.string().email(), prenom: z.string().optional(), confirmer: z.boolean().default(false) }),
+    },
+    async ({ destinataire_email, prenom, confirmer }) => {
+      const rows = (await sql()`SELECT data FROM configs WHERE tenant_id = ${tenant.id} AND statut = 'publie' ORDER BY version DESC LIMIT 1`) as { data: Record<string, any> }[];
+      if (!rows.length) return text({ erreur: "Aucune configuration publiée pour ce client." });
+      const email = destinataire_email.trim().toLowerCase();
+      const r = await reprendreEdition(tenant.id, rows[0].data, email);
+      if ("erreur" in r) return text(r);
+      if (r.deja_recu && !confirmer) return text({ erreur: `${email} a déjà reçu ${r.deja_recu} article(s) aujourd'hui : faire une édition normale (nouveautés seulement) pour lui.` });
+      if (!r.donnees.articles.length) return text({ erreur: "Aucun article de l'édition du jour ne relève de ses thèmes : faire une édition normale pour lui." });
+      if (confirmer) return text({ inscrit: true, articles: await confirmerReprise(tenant.id, email, r.donnees.articles) });
+      const out = await composer({ mode: "reel", destinataire_email: email, prenom, essentiel: r.donnees.essentiel, articles: r.donnees.articles as EntreeMail["articles"], decisions: r.donnees.decisions as EntreeMail["decisions"], dossiers: r.donnees.dossiers as EntreeMail["dossiers"], recap: r.donnees.recap as EntreeMail["recap"] });
+      const mail = JSON.parse(out.content[0].text) as Record<string, unknown>;
+      if (mail.erreur) return out;
+      return text({ ...mail, articles: r.donnees.articles.length, essentiel_repris_de: r.lecteur_modele, apres_envoi: "Après l'envoi Gmail réussi : rappeler echo_reprendre_edition avec confirmer = true, puis echo_journaliser_execution." });
+    },
   );
 }

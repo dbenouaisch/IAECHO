@@ -274,6 +274,19 @@ async function migrate(): Promise<void> {
     PRIMARY KEY (tenant_id, nom)
   )`;
 
+  // Empreinte de la page des organismes sans flux (contrôle sans IA) et mails composés (reprise de l'édition pour un envoi immédiat).
+  await q`ALTER TABLE emetteurs_etat ADD COLUMN IF NOT EXISTS empreinte text`;
+  await q`ALTER TABLE emetteurs_etat ADD COLUMN IF NOT EXISTS liens text[]`;
+  await q`ALTER TABLE emetteurs_etat ADD COLUMN IF NOT EXISTS lu_le timestamptz`;
+  await q`CREATE TABLE IF NOT EXISTS compositions (
+    id bigserial PRIMARY KEY,
+    tenant_id int NOT NULL REFERENCES tenants(id),
+    email text NOT NULL,
+    donnees jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`;
+  await q`CREATE INDEX IF NOT EXISTS compositions_tenant_date ON compositions (tenant_id, created_at DESC)`;
+
   await q`ALTER TABLE dossiers ADD COLUMN IF NOT EXISTS themes text[] NOT NULL DEFAULT '{}'`;
   await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS paquets text[] NOT NULL DEFAULT '{}'`;
 

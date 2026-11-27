@@ -35,7 +35,7 @@ export async function envoyerMaintenant(tenantId: number, par: string, emails?: 
         "anthropic-beta": "experimental-cc-routine-2026-04-01",
         "content-type": "application/json",
       },
-      body: JSON.stringify({ text: `Envoi immédiat demandé depuis la console Echo par ${par}.${cible} Produire et envoyer l'édition du jour comme prévu par la tâche (mode réel), aux destinataires que renvoie echo_lire_configuration. Si un destinataire a déjà reçu l'édition du jour, ne lui envoyer que les articles nouveaux depuis, ou rien.` }),
+      body: JSON.stringify({ text: `Envoi immédiat demandé depuis la console Echo par ${par}.${cible} Produire et envoyer l'édition du jour comme prévu par la tâche (mode réel), aux destinataires que renvoie echo_lire_configuration. Un destinataire qui n'a encore rien reçu aujourd'hui reçoit l'édition du jour reprise avec echo_reprendre_edition (sans nouvelle collecte). Si un destinataire a déjà reçu l'édition du jour, ne lui envoyer que les articles nouveaux depuis, ou rien.` }),
       signal: AbortSignal.timeout(20000),
     });
     const corps = (await res.json().catch(() => ({}))) as { claude_code_session_url?: string; error?: { message?: string } };
