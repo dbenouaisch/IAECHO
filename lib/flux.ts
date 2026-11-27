@@ -40,7 +40,9 @@ async function lire(url: URL, accept: string): Promise<{ ok: boolean; status: nu
     const buf = new Uint8Array(recu);
     let o = 0;
     for (const p of parts) { buf.set(p.subarray(0, Math.min(p.length, recu - o)), o); o += p.length; if (o >= recu) break; }
-    const charset = /charset=([\w-]+)/i.exec(type)?.[1]?.toLowerCase();
+    // Jeu de caractères : en-tête HTTP, sinon déclaration du document (<?xml encoding="ISO-8859-1"?> ou <meta charset>).
+    const tete = new TextDecoder("latin1").decode(buf.subarray(0, 2048));
+    const charset = (/charset=([\w-]+)/i.exec(type)?.[1] ?? /<\?xml[^>]*encoding=["']([\w-]+)["']/i.exec(tete)?.[1] ?? /<meta[^>]+charset=["']?([\w-]+)/i.exec(tete)?.[1])?.toLowerCase();
     let texte: string;
     try { texte = new TextDecoder(charset || "utf-8").decode(buf); } catch { texte = new TextDecoder("utf-8").decode(buf); }
     return { ok: r.ok, status: r.status, texte, type };
