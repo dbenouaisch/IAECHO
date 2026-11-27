@@ -5,6 +5,7 @@ import { ensureSchema, sql } from "@/lib/db";
 import { tokenEnvName } from "@/lib/tenants";
 import MobileNav from "../MobileNav";
 import Pitch from "../Pitch";
+import Idees from "../Idees";
 import { pitchGenerique, rapportGenerique } from "@/lib/pitch";
 import { accesClient, basculerClient, creerClient, deconnecterClient, definirAcces, logout, oublierSecret, renouvelerJeton, retirerAccesClient, revoquerJeton } from "../actions";
 import Copier from "../Copier";
@@ -66,6 +67,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
         <div className="brand"><div className="logo">E</div><div><div style={{ fontFamily: "Raleway,Arial", fontWeight: 800, fontSize: 19 }}>Echo</div><div style={{ fontSize: 12, color: "#C9CED9" }}>Super-administrateur</div></div></div>
         <nav style={{ display: "flex", flexDirection: "column", gap: 2 }}>
           <Link href="/admin/clients" className="on">Clients</Link>
+          <a href="#idees">Idées d&apos;amélioration</a>
           {clients.map((c) => <Link key={c.slug} href={`/admin/${c.slug}`}>→ {c.nom}</Link>)}
           {clients[0] && <Link href={`/admin/${clients[0].slug}/appareils`}>Appareils connectés</Link>}
         </nav>
@@ -225,6 +227,8 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
             <p className="muted" style={{ margin: 0 }}>Crée l&apos;espace du client avec une configuration de départ en brouillon (sans thèmes ni destinataires) et génère son jeton de connecteur, affiché une seule fois.</p>
             <div><button className="btn p" type="submit">Créer le client</button></div>
           </form>
+
+          <Idees />
         </div></div>
       </main>
     </div>
