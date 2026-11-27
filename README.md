@@ -30,6 +30,7 @@ Un seul déploiement sert tous les clients. Chaque client a son espace (`tenants
 | `echo_lire_executions` | Derniers comptes rendus d'exécution (diagnostic, qualité) |
 | `echo_importer_configuration` | Nouvelle version de la configuration, en brouillon ou publiée |
 | `echo_importer_historique` | Reprise d'articles déjà envoyés par un ancien système, avec leur date |
+| `echo_surveiller_sources` | Sources primaires lues sans IA : établissements des concurrents créés ou fermés récemment (registre SIRENE, API publique recherche-entreprises, sans clé) et nouveaux liens des pages surveillées du dossier d'entreprise |
 
 ## Mise en service (première fois)
 

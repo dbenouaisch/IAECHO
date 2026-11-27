@@ -19,6 +19,7 @@ export const COLS = {
   projets: ["projet", "echeance", "responsable", "detail"],
   calendrier: ["date", "libelle"],
   emetteurs: ["nom", "site", "categorie", "importance"],
+  pages: ["nom", "url", "type"],
 } as const;
 
 export function dossier(e: Cfg) {

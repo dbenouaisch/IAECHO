@@ -1,0 +1,12 @@
+{
+  "id": "sources-primaires-2026-11",
+  "note": "Pages surveillées sans recherche web (adresses vérifiées le 27 novembre 2026 depuis le serveur)",
+  "pages": [
+    { "nom": "Dossier législatif PLFSS 2027 (Assemblée nationale)", "url": "https://www.assemblee-nationale.fr/dyn/17/dossiers/PLFSS_2027", "type": "Dossier législatif" },
+    { "nom": "Dossier législatif PLFSS 2027 (Sénat)", "url": "https://www.senat.fr/dossier-legislatif/plfss2027.html", "type": "Dossier législatif" },
+    { "nom": "PPL n° 983 Ordre des audioprothésistes (Assemblée nationale)", "url": "https://www.assemblee-nationale.fr/dyn/17/textes/l17b0983_proposition-loi", "type": "Dossier législatif" },
+    { "nom": "VivaSon : actualités", "url": "https://www.vivason.fr/actualites", "type": "Concurrent" },
+    { "nom": "Krys : univers audition", "url": "https://www.krys.com/audition", "type": "Concurrent" },
+    { "nom": "Optical Center : audition", "url": "https://www.optical-center.fr/audition", "type": "Concurrent" }
+  ]
+}

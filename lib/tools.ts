@@ -15,6 +15,7 @@ import { aVerifier, couverture, marquerVerifies, vocabulaire, DELAI } from "./co
 import { decouvrirFlux } from "./flux";
 import { dejaEnvoyes, prefiltrer, vocabulaireClient, type Ecarte } from "./prefiltre";
 import { verifierOrganismes } from "./empreintes";
+import { surveillerPrimaires } from "./primaires";
 import { enregistrerComposition, reprendreEdition, confirmerReprise } from "./reprise";
 import { completerVeille } from "./completer";
 import { cleDe } from "./emergence";
@@ -683,6 +684,22 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       const res = await verifierOrganismes(tenant.id, rows[0].data);
       return text({ organismes: res, a_chercher: res.filter((x) => x.statut === "a_chercher").map((x) => x.nom),
         regle: "Recherche web ciblée seulement pour les organismes de `a_chercher` (dans la limite de collecte.couverture_max). Les organismes `inchange` et `nouveautes` sont déjà marqués vérifiés : ne pas les repasser dans organismes_verifies." });
+    },
+  );
+
+  server.registerTool(
+    "echo_surveiller_sources",
+    {
+      title: "Lire les sources primaires (registre des entreprises, pages surveillées)",
+      description: "Sans IA ni recherche web, côté serveur : (1) `registre` : établissements créés ou fermés récemment sous le nom d'un concurrent du dossier d'entreprise (base SIRENE via l'API publique recherche-entreprises), avec la proximité des implantations du client ; (2) `pages` : nouveaux liens apparus sur les pages surveillées du dossier d'entreprise (offres ou actualités de concurrents, dossiers législatifs). Chaque nouveauté n'est rendue qu'une fois. À appeler une fois par édition, après echo_lire_flux.",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      const rows = (await sql()`SELECT data FROM configs WHERE tenant_id = ${tenant.id} AND statut = 'publie' ORDER BY version DESC LIMIT 1`) as { data: Record<string, any> }[];
+      if (!rows.length) return text({ erreur: "Aucune configuration publiée pour ce client." });
+      const res = await surveillerPrimaires(tenant.id, rows[0].data);
+      return text({ ...res,
+        regle: "Registre : chaque mouvement est un fait daté et officiel (source = fiche de l'annuaire des entreprises). Une ouverture d'un concurrent près d'une implantation (proximite non vide) est au moins « risque · moyen ». Vérifier avant d'affirmer : un nouvel établissement peut être un transfert ou un changement d'adresse ; le dire « à confirmer » si rien d'autre ne le confirme. Pages : les liens `nouveaux` sont des candidats comme les articles de flux (les dater et résumer avec echo_lire_pages). `premiere_lecture` = point de départ enregistré, rien à signaler." });
     },
   );
 
