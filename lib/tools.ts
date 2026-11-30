@@ -21,6 +21,7 @@ import { enregistrerComposition, reprendreEdition, confirmerReprise } from "./re
 import { completerVeille } from "./completer";
 import { cleDe } from "./emergence";
 import { aSignaler, etat as etatMemoire, marquerEmises, memoriser, noterAnalyses, phrase, LIBELLE } from "./emergence";
+import { proposerSuggestion } from "./consignes";
 import { ajouterActions, recommandationsRecentes, RAPPEL, listeActions, listeDossiers, majDossier, themesDossiers, etapes as etapesDossier, prochainesEcheances, agenda as agendaDossiers, quand } from "./decision";
 
 type McpServer = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
@@ -298,6 +299,20 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       await saveWorking(tenant.id, data, `Recherche « ${r.nom} » complétée par Claude`);
       return text({ recherche: `${t.nom} › ${r.nom}`, brouillon: isDraft ? "brouillon existant complété" : `nouveau brouillon créé depuis la v${v.version} publiée`, ajoute, priorite: { avant, apres: r.priorite }, a_faire: "Publier depuis la console pour appliquer." });
     },
+  );
+
+  server.registerTool(
+    "echo_proposer_consigne",
+    {
+      title: "Proposer d'améliorer une consigne",
+      description: "Propose au client une phrase à ajouter à l'une de ses consignes, quand les retours des lecteurs montrent une erreur de tri qui se répète : au moins 2 « hors sujet » sur un même type d'article en 14 jours, ou un type d'article jugé « utile » que les consignes ne couvrent pas. Le client l'accepte ou l'ignore dans la console ; rien ne change sans lui. Une ou deux par semaine au plus, jamais pour un cas isolé. À appeler en fin d'édition, après le journal.",
+      inputSchema: z.object({
+        cle: z.string().max(40).describe("Consigne visée : criteres_pertinence (le plus souvent), contexte_entreprise, analyse_article, essentiel_du_jour, recherche_web, ou la clé d'une consigne personnalisée"),
+        texte: z.string().min(8).max(400).describe("La phrase à ajouter, à l'impératif, précise et générale (« Écarter les études cliniques sans lien direct avec l'audition ou l'appareillage. »), jamais le titre d'un article"),
+        raison: z.string().max(300).describe("Le constat qui la justifie, chiffré (« 4 « hors sujet » sur des études cliniques en 7 jours, par 2 lecteurs »)"),
+      }),
+    },
+    async (inp) => text(await proposerSuggestion(tenant.id, inp)),
   );
 
   server.registerTool(

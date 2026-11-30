@@ -11,6 +11,7 @@ import { chiffrer, dechiffrer, hashPassword, randomPassword, randomToken, sha256
 import { envoyerMaintenant, URL_ROUTINE } from "@/lib/routine";
 import { ajouterActions, ajouterEcheance, changerStatutAction, majDossier, modifierDossier as modifierDossierDb, prioriteOk, retirerEcheance } from "@/lib/decision";
 import { ensureSchema, sql } from "@/lib/db";
+import { ajouterPhrase, cleDe, titreDe, traiterSuggestion } from "@/lib/consignes";
 import { restaurer } from "@/lib/sauvegarde";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -198,10 +199,30 @@ export async function saveConsignes(f: FormData) {
     const out: Cfg = {};
     // Un champ vidé supprime la consigne (les fiches essentielles s'affichent même vides).
     for (const [k, v] of f.entries()) if (k.startsWith("c_") && String(v).trim()) out[k.slice(2)] = String(v).trim();
-    const nk = str(f, "nouvelle_cle").toLowerCase().replace(/[^a-z0-9_]/g, "_");
-    if (nk && str(f, "nouvelle_valeur")) out[nk] = str(f, "nouvelle_valeur");
+    // Nouvelle consigne : un titre en clair (ou, pour les anciens formulaires, un nom court).
+    const nk = cleDe(str(f, "nouvelle_titre") || str(f, "nouvelle_cle"));
+    if (nk && str(f, "nouvelle_valeur")) {
+      out[nk] = ajouterPhrase(out[nk], str(f, "nouvelle_valeur"));
+      if (str(f, "nouvelle_titre")) c.consignes_titres = { ...(c.consignes_titres ?? {}), [nk]: str(f, "nouvelle_titre").slice(0, 80) };
+    }
     c.consignes = out;
-  });
+    // Les titres des consignes supprimées disparaissent avec elles.
+    if (c.consignes_titres) c.consignes_titres = Object.fromEntries(Object.entries(c.consignes_titres).filter(([k]) => k in out));
+  }, `/admin/${str(f, "slug")}/consignes?ok=1`);
+}
+/** Suggestion d'Echo acceptée : la phrase est ajoutée à la consigne, dans le brouillon. */
+export async function accepterSuggestion(f: FormData) {
+  const t = await tenantFrom(f);
+  const s = await traiterSuggestion(t.id, Number(str(f, "id")), "acceptee");
+  if (s) await mutate(f, `Suggestion d'Echo ajoutée à « ${titreDe(s.cle, (await working(t.id)).v?.data)} »`, (c) => { c.consignes = { ...(c.consignes ?? {}), [s.cle]: ajouterPhrase(c.consignes?.[s.cle], s.texte) }; });
+  revalidatePath(`/admin/${t.slug}`, "layout");
+  redirect(`/admin/${t.slug}/consignes?ajout=${encodeURIComponent(s?.cle ?? "")}#c-${s?.cle ?? ""}`);
+}
+export async function ignorerSuggestion(f: FormData) {
+  const t = await tenantFrom(f);
+  await traiterSuggestion(t.id, Number(str(f, "id")), "ignoree");
+  revalidatePath(`/admin/${t.slug}/consignes`);
+  redirect(`/admin/${t.slug}/consignes`);
 }
 
 async function tenantFrom(f: FormData) {

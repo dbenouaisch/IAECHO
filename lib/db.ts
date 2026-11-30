@@ -320,6 +320,19 @@ async function migrate(): Promise<void> {
   await q`ALTER TABLE dossiers DROP CONSTRAINT IF EXISTS dossiers_statut_check`;
   await q`ALTER TABLE dossiers ADD CONSTRAINT dossiers_statut_check CHECK (statut IN ('ouvert','clos','propose','refuse'))`;
 
+  // Suggestions de consignes proposées par Echo à partir des retours des lecteurs (acceptées ou ignorées dans la console).
+  await q`CREATE TABLE IF NOT EXISTS consigne_suggestions (
+    id bigserial PRIMARY KEY,
+    tenant_id int NOT NULL REFERENCES tenants(id),
+    cle text NOT NULL,
+    texte text NOT NULL,
+    raison text,
+    statut text NOT NULL DEFAULT 'proposee',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    traite_le timestamptz
+  )`;
+  await q`CREATE INDEX IF NOT EXISTS consigne_suggestions_tenant ON consigne_suggestions (tenant_id, statut, created_at DESC)`;
+
   for (const s of SEEDS) {
     const rows = (await q`INSERT INTO tenants (slug, nom) VALUES (${s.slug}, ${s.nom})
       ON CONFLICT (slug) DO NOTHING RETURNING id`) as { id: number }[];
