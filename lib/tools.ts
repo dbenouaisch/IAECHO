@@ -68,6 +68,11 @@ const entreeMail = z.object({
   })).max(40).default([]),
   decisions: z.array(z.object({ titre: z.string(), responsable: z.string().optional(), echeance: z.string().optional().describe("Date lisible ou AAAA-MM-JJ"), enjeu: z.string().optional() })).max(6).optional().describe("Actions recommandées, affichées dans le bloc « À faire cette semaine » après l'essentiel"),
   dossiers: z.array(z.object({ nom: z.string(), etat: z.string(), echeance: z.string().optional() })).max(8).optional().describe("Jour du récap : état des dossiers suivis"),
+  suivis: z.array(z.object({
+    dossier: z.string().describe("Nom exact du dossier suivi"),
+    fait: z.string().describe("Le fait nouveau, en une phrase, sans redire le contexte"),
+    url: z.string().optional(), source: z.string().optional(), date: z.string().optional().describe("Date lisible, ex. « 27 novembre »"),
+  })).max(8).optional().describe("« Ça avance » : la suite d'un dossier déjà suivi qui n'est pas un tournant (calendrier, réactions, précisions). Une ligne au lieu d'une carte d'article. Un tournant (vote, publication au JO, décision, clôture, changement d'impact) reste un article."),
   recap: z.object({ tendances: z.array(z.string()).optional(), echeances: z.array(z.string()).optional() }).optional(),
   tendances_analyses: z.array(z.object({ nom: z.string(), analyse: z.string() })).max(5).optional().describe("Une phrase d'analyse par tendance émergente signalée dans echo_lire_configuration (tendances_emergentes.a_signaler)"),
   rien_de_nouveau: z.string().optional().describe("Texte affiché si aucun article (mail « rien de nouveau »)"),
@@ -565,13 +570,19 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       t.articles = t.articles.map((a, i) => ({ ...a, url: l[i]?.lire ?? a.url }));
     }
     // Dossiers suivis : un lecteur ne voit que ceux de ses thèmes, et chacun une seule fois même s'il relève de plusieurs thèmes.
-    let dossiersLecteur = (inp.dossiers ?? []).filter((d, i, l) => l.findIndex((x) => x.nom.trim().toLowerCase() === d.nom.trim().toLowerCase()) === i);
+    // Dossiers suivis : un lecteur ne voit que ceux de ses thèmes, et chacun une seule fois même s'il relève de plusieurs thèmes.
     const dest = (cfg.destinataires ?? []).find((d: any) => String(d.email || "").trim().toLowerCase() === email);
-    if (dossiersLecteur.length && dest && Array.isArray(dest.themes)) {
+    let pourLui = (_nom: string) => true;
+    if (((inp.dossiers?.length ?? 0) + (inp.suivis?.length ?? 0)) && dest && Array.isArray(dest.themes)) {
       const siens = new Set(vue(cfg).themes.filter((t) => dest.themes.includes(t.id)).map((t) => t.nom));
       const [td, ids] = await Promise.all([themesDossiers(tenant.id, cfg), sql()`SELECT id, lower(nom) AS nom FROM dossiers WHERE tenant_id = ${tenant.id}`]) as [Awaited<ReturnType<typeof themesDossiers>>, { id: number; nom: string }[]];
-      dossiersLecteur = dossiersLecteur.filter((d) => { const id = ids.find((x) => x.nom === d.nom.trim().toLowerCase())?.id; const noms = id ? td.get(Number(id))?.noms ?? [] : []; return !noms.length || noms.some((n) => siens.has(n)); });
+      pourLui = (nom) => { const id = ids.find((x) => x.nom === nom.trim().toLowerCase())?.id; const noms = id ? td.get(Number(id))?.noms ?? [] : []; return !noms.length || noms.some((n) => siens.has(n)); };
     }
+    const dossiersLecteur = (inp.dossiers ?? []).filter((d, i, l) => l.findIndex((x) => x.nom.trim().toLowerCase() === d.nom.trim().toLowerCase()) === i).filter((d) => pourLui(d.nom));
+    // « Ça avance » : une ligne par fait nouveau d'un dossier, doublons retirés ; le lien passe par Echo pour compter les lectures.
+    const suivisBruts = (inp.suivis ?? []).filter((x, i, l) => l.findIndex((y) => y.dossier.trim().toLowerCase() === x.dossier.trim().toLowerCase() && y.fait.trim() === x.fait.trim()) === i).filter((x) => pourLui(x.dossier));
+    const liensSuivis = suivisBruts.length ? await creerLiens(tenant.id, inp.mode, email, suivisBruts.map((x) => ({ titre: `${x.dossier} : ${x.fait}`, url: x.url, theme: "Dossiers suivis", source: x.source })), "suivi") : [];
+    const suivisLecteur = suivisBruts.map((x, i) => ({ ...x, lien: liensSuivis[i]?.lire ?? x.url }));
     const now = new Date();
     const dateLongue = now.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", year: "numeric" });
     const dateObjet = now.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" });
@@ -588,13 +599,14 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       recap: inp.recap ?? null,
       decisions: inp.decisions ?? [],
       dossiers: dossiersLecteur,
+      suivis: suivisLecteur,
       tendances,
       articles: inp.articles.map((a, i) => ({ ...a, lien_utile: liens[i]?.utile, lien_hors_sujet: liens[i]?.hors_sujet, lien_lire: liens[i]?.lire })),
       rien_de_nouveau: inp.rien_de_nouveau ?? null,
       chiffres_test: inp.mode === "test" ? inp.chiffres_test ?? null : null,
       contact: cfg.alertes?.email ?? null,
     });
-    if (inp.mode === "reel") await enregistrerComposition(tenant.id, email, { essentiel: inp.essentiel, articles: inp.articles, decisions: inp.decisions, dossiers: inp.dossiers, recap: inp.recap }).catch((e) => console.error("composition", e));
+    if (inp.mode === "reel") await enregistrerComposition(tenant.id, email, { essentiel: inp.essentiel, articles: inp.articles, decisions: inp.decisions, dossiers: inp.dossiers, suivis: inp.suivis, recap: inp.recap }).catch((e) => console.error("composition", e));
     return text({ a: email, objet: r.objet, html: r.html, texte: r.texte,
       ...(dd.retires.length ? { doublons_retires: dd.retires } : {}),
       consigne: "Envoyer avec Gmail send_message : to = a, subject = objet, htmlBody = html, body = texte, sans rien modifier." + (dd.retires.length ? " Des doublons ont été retirés du mail (doublons_retires) : ne pas les archiver, les compter en doublon_edition dans le journal." : "") });
@@ -727,7 +739,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       if (r.deja_recu && !confirmer) return text({ erreur: `${email} a déjà reçu ${r.deja_recu} article(s) aujourd'hui : faire une édition normale (nouveautés seulement) pour lui.` });
       if (!r.donnees.articles.length) return text({ erreur: "Aucun article de l'édition du jour ne relève de ses thèmes : faire une édition normale pour lui." });
       if (confirmer) return text({ inscrit: true, articles: await confirmerReprise(tenant.id, email, r.donnees.articles) });
-      const out = await composer({ mode: "reel", destinataire_email: email, prenom, essentiel: r.donnees.essentiel, articles: r.donnees.articles as EntreeMail["articles"], decisions: r.donnees.decisions as EntreeMail["decisions"], dossiers: r.donnees.dossiers as EntreeMail["dossiers"], recap: r.donnees.recap as EntreeMail["recap"] });
+      const out = await composer({ mode: "reel", destinataire_email: email, prenom, essentiel: r.donnees.essentiel, articles: r.donnees.articles as EntreeMail["articles"], decisions: r.donnees.decisions as EntreeMail["decisions"], dossiers: r.donnees.dossiers as EntreeMail["dossiers"], suivis: r.donnees.suivis as EntreeMail["suivis"], recap: r.donnees.recap as EntreeMail["recap"] });
       const mail = JSON.parse(out.content[0].text) as Record<string, unknown>;
       if (mail.erreur) return out;
       return text({ ...mail, articles: r.donnees.articles.length, essentiel_repris_de: r.lecteur_modele, apres_envoi: "Après l'envoi Gmail réussi : rappeler echo_reprendre_edition avec confirmer = true, puis echo_journaliser_execution." });

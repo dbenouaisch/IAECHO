@@ -17,7 +17,7 @@ export async function creerLiens(
   mode: string,
   email: string,
   articles: { titre: string; url?: string; theme?: string; source?: string; score?: number }[],
-  origine: "article" | "tendance" = "article",
+  origine: "article" | "tendance" | "suivi" = "article",
 ) {
   const q = sql();
   const base = publicBase();

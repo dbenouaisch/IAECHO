@@ -13,6 +13,7 @@ type Composition = {
   articles?: Record<string, any>[];
   decisions?: Record<string, any>[];
   dossiers?: Record<string, any>[];
+  suivis?: Record<string, any>[];
   recap?: Record<string, any>;
 };
 

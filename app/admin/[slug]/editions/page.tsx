@@ -17,7 +17,7 @@ const STATUT: Record<string, [string, string]> = { succes: ["ok", "Envoyée"], e
 const REJETS: Record<string, string> = {
   trop_ancien: "trop anciens", doublon_historique: "déjà envoyés", doublon_edition: "doublons", mot_exclu: "mot exclu",
   note_insuffisante: "note insuffisante", plafond: "au-delà du plafond", hors_sujet: "hors sujet", hors_theme: "hors thème",
-  hors_france: "hors de France", hors_mots_cles: "sans mot-clé", date_inconnue_non_verifiable: "date invérifiable",
+  hors_france: "hors de France", hors_mots_cles: "sans mot-clé", doublon_sujet: "suite déjà connue", date_inconnue_non_verifiable: "date invérifiable",
 };
 // Teintes des écartés : du plus foncé au plus clair, dans l'ordre d'importance.
 const GRIS = ["#8E97AE", "#A6AEC1", "#BCC2D1", "#CFD4DF", "#DDE1E9", "#E8EBF0"];
