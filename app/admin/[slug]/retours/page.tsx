@@ -1,4 +1,5 @@
 import Link from "next/link";
+import EnTete from "../editions/EnTete";
 import { CONVERGENCE, preferences, recents, statsParTheme } from "@/lib/avis";
 import { type Cfg, tenantBySlug, working } from "@/lib/config";
 import { regrouper } from "@/lib/themes";
@@ -41,15 +42,11 @@ export default async function Retours({ params, searchParams }: { params: Promis
 
   return (
     <>
-      <div className="row seg period" role="tablist" aria-label="Éditions et retours">
-        <Link role="tab" aria-selected={false} className="btn s" href={`/admin/${slug}/editions`}>Éditions</Link>
-        <Link role="tab" aria-selected={false} className="btn s" href={`/admin/${slug}/editions?vue=articles`}>Articles envoyés</Link>
-        <Link role="tab" aria-selected={true} className="btn s p" href={base}>Retours des lecteurs</Link>
-      </div>
-      <div className="row between">
-        <h1>Retours des lecteurs</h1>
-        <div className="row seg period">{[7, 30, 90].map((j) => <Link key={j} className={`btn s ${j === jours ? "p" : ""}`} href={`${base}?jours=${j}`}>{j} jours</Link>)}</div>
-      </div>
+      <EnTete slug={slug} actif="retours" droite={
+        <nav className="onglets petit" aria-label="Période">
+          {[7, 30, 90].map((j) => <Link key={j} className={j === jours ? "on" : ""} aria-current={j === jours ? "true" : undefined} href={`${base}?jours=${j}`}>{j} jours</Link>)}
+        </nav>
+      } />
       <p className="muted" style={{ margin: 0 }}>Chaque article du mail porte deux liens « Utile » et « Hors sujet ». Echo lit ces retours à chaque édition et ajuste la notation <strong>lecteur par lecteur</strong> : un « hors sujet » ne retire l&apos;article que du mail de celui qui l&apos;a donné. Il ne s&apos;applique à tous que si {CONVERGENCE} lecteurs ou plus vont dans le même sens, ou si l&apos;avis vient de la console (page Éditions).</p>
 
       <div className="grid kpis">
