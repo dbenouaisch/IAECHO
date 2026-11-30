@@ -111,8 +111,13 @@ export function rendreMail(d: DonneesMail): { html: string; texte: string; objet
   // « Pour vous » : les actions du lecteur, les plus importantes d'abord (impact, puis note), cinq au plus.
   const pourVous = role ? [...articles].filter((a) => String(a.action ?? "").trim())
     .sort((a, b) => (rangNiveau[a.impact_niveau ?? ""] ?? 3) - (rangNiveau[b.impact_niveau ?? ""] ?? 3) || (b.score ?? 0) - (a.score ?? 0)).slice(0, 5) : [];
+  // Rôle renseigné : rien n'est retiré. Les articles sans action pour ce rôle passent dans « Panorama du secteur », en fin de mail.
+  const aUneAction = (a: ArticleMail) => !!String(a.action ?? "").trim();
+  const avecPanorama = !!role && articles.some(aUneAction) && articles.some((a) => !aUneAction(a));
+  const principaux = avecPanorama ? articles.filter(aUneAction) : articles;
+  const panorama = avecPanorama ? articles.filter((a) => !aUneAction(a)) : [];
   const themes: string[] = [];
-  articles.forEach((a) => { if (!themes.includes(a.theme)) themes.push(a.theme); });
+  principaux.forEach((a) => { if (!themes.includes(a.theme)) themes.push(a.theme); });
   const compte = (k: string) => articles.filter((a) => impactDe(a.impact_type)[2] === IMPACTS[k][2]).length;
   const nbO = compte("opportunite"), nbI = compte("info"), nbR = compte("risque");
   const minutes = Math.max(1, Math.round((articles.reduce((n, a) => n + String(a.resume || "").split(/\s+/).length + 40, 0) + d.essentiel.length * 30) / 220));
@@ -161,7 +166,7 @@ ${avis}`), "card")}</tr>`)}</td></tr>`;
   const sommaire = articles.length >= 4
     ? `<tr><td style="padding:0 0 18px 0;">${tab(`<tr>${cell("#F3F4F7", "border-radius:10px;padding:12px 16px;",
         `<div style="${fT}font-size:12px;line-height:16px;font-weight:800;color:${B};text-transform:uppercase;letter-spacing:1px;padding-bottom:4px;">Au sommaire</div>
-${themes.map((th) => { const k = articles.filter((a) => a.theme === th).length; return `<div style="${fX}font-size:14px;line-height:21px;color:${T};">${esc(th)} <span style="color:#8A93A5;">· ${k}</span></div>`; }).join("")}`)}</tr>`)}</td></tr>` : "";
+${themes.map((th) => { const k = principaux.filter((a) => a.theme === th).length; return `<div style="${fX}font-size:14px;line-height:21px;color:${T};">${esc(th)} <span style="color:#8A93A5;">· ${k}</span></div>`; }).join("")}${panorama.length ? `<div style="${fX}font-size:14px;line-height:21px;color:#6B7486;">Panorama du secteur <span style="color:#8A93A5;">· ${panorama.length}</span></div>` : ""}`)}</tr>`)}</td></tr>` : "";
 
   const essentiel = d.essentiel.length
     ? `<tr><td style="padding:0 0 18px 0;">${tab(`<tr><td style="border-left:3px solid ${A};padding:2px 0 2px 14px;">
@@ -198,11 +203,28 @@ ${d.dossiers.map((x) => `<div style="${fX}font-size:14px;line-height:21px;color:
   let corps = "";
   let n = 0;
   for (const th of themes) {
-    const liste = articles.filter((a) => a.theme === th);
+    const liste = principaux.filter((a) => a.theme === th);
     corps += `<tr><td style="padding:8px 0 10px 0;">${tab(`<tr>
 <td style="${fT}font-size:14px;line-height:19px;font-weight:800;color:${Al};text-transform:uppercase;letter-spacing:.6px;border-bottom:2px solid ${A};padding-bottom:6px;">${esc(th)}</td>
 <td align="right" valign="bottom" style="${fX}font-size:12px;line-height:19px;color:#8A93A5;border-bottom:2px solid ${A};padding-bottom:6px;padding-left:8px;white-space:nowrap;">${liste.length}&nbsp;info${liste.length > 1 ? "s" : ""}</td></tr>`)}</td></tr>`;
     for (const a of liste) corps += carte(a, n++);
+  }
+  if (panorama.length) {
+    corps += `<tr><td style="padding:14px 0 4px 0;">${tab(`<tr>
+<td style="${fT}font-size:14px;line-height:19px;font-weight:800;color:${B};text-transform:uppercase;letter-spacing:.6px;border-bottom:2px solid #C9CED9;padding-bottom:6px;">Panorama du secteur</td>
+<td align="right" valign="bottom" style="${fX}font-size:12px;line-height:19px;color:#8A93A5;border-bottom:2px solid #C9CED9;padding-bottom:6px;padding-left:8px;white-space:nowrap;">${panorama.length}&nbsp;info${panorama.length > 1 ? "s" : ""}</td></tr>`)}</td></tr>
+<tr><td style="padding:6px 0 10px 0;${fX}font-size:13px;line-height:19px;color:#6B7486;">Pour information&nbsp;: l'actualité du jour hors de votre périmètre (${esc(role)}), sans action attendue de votre part.</td></tr>
+<tr><td style="padding:0 0 14px 0;">${tab(`<tr>${cell("#FFFFFF", "border:1px solid #E3E6EB;border-radius:10px;padding:4px 18px;", tab(panorama.map((a, k) => {
+      const i = n++;
+      const meta = [a.theme, a.source, a.date].filter(Boolean).map(esc).join(" · ");
+      return `<tr><td style="padding:12px 0;${k ? "border-top:1px solid #EEF0F4;" : ""}">
+<div style="line-height:17px;padding-bottom:4px;">${badge(a)}</div>
+<div style="${fX}font-size:15px;line-height:21px;font-weight:700;"><a id="a${i}" href="${urlSure(a.lien_lire ?? a.url)}" style="color:${H};text-decoration:none;">${esc(a.titre)}</a></div>
+${meta ? `<div style="${fX}font-size:12px;line-height:17px;color:#8A93A5;padding-top:2px;">${meta}</div>` : ""}
+${a.resume ? `<div style="${fX}font-size:14px;line-height:21px;color:${T};padding-top:6px;">${esc(a.resume)}</div>` : ""}
+${a.lien_utile && a.lien_hors_sujet ? `<div style="${fX}font-size:12px;line-height:18px;padding-top:6px;"><a href="${urlSure(a.lien_utile)}" style="color:#1A6B43;text-decoration:none;font-weight:700;">👍&nbsp;Utile</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${urlSure(a.lien_hors_sujet)}" style="color:#6B7486;text-decoration:none;font-weight:700;">Hors&nbsp;sujet</a></div>` : ""}
+</td></tr>`;
+    }).join("")))}</tr>`)}</td></tr>`;
   }
   if (!articles.length) {
     corps = `<tr><td style="padding:4px 0 18px 0;${fX}font-size:15px;line-height:23px;color:${T};">${esc(d.rien_de_nouveau || `Rien de notable sur vos thèmes pour cette période. ${agent} revient vers vous à la prochaine édition.`)}</td></tr>`;
@@ -252,13 +274,24 @@ ${d.chiffres_test ? `<tr><td style="padding:0 0 16px 0;">${tab(`<tr>${cell("#F7F
   if (d.tendances?.length) { L.push("TENDANCES ÉMERGENTES"); d.tendances.forEach((x) => { L.push(`- ${x.nom} (${x.type}) : ${x.constat}.${x.analyse ? " " + x.analyse : ""}${x.villes ? ` Villes où vous êtes présent citées : ${x.villes}.` : ""}`); x.articles.forEach((a) => L.push(`  ${a.titre}${a.url ? " — " + a.url : ""}`)); }); L.push(""); }
   for (const th of themes) {
     L.push(th.toUpperCase(), "");
-    for (const a of articles.filter((x) => x.theme === th)) {
+    for (const a of principaux.filter((x) => x.theme === th)) {
       L.push(`[${impactDe(a.impact_type)[2]}${a.impact_niveau ? " · " + a.impact_niveau : ""}] ${a.titre}`);
       if (a.source || a.date) L.push([a.source, a.date].filter(Boolean).join(" · "));
       if (a.url) L.push(a.lien_lire ?? a.url);
       if (a.resume) L.push(a.resume);
       if (a.pour_entreprise) L.push(`Enjeu pour ${d.entreprise} : ${a.pour_entreprise}`);
       if (a.action) L.push(`À faire : ${a.action}`);
+      if (a.lien_utile) L.push(`Utile : ${a.lien_utile}`, `Hors sujet : ${a.lien_hors_sujet}`);
+      L.push("");
+    }
+  }
+  if (panorama.length) {
+    L.push("PANORAMA DU SECTEUR", `Pour information : l'actualité du jour hors de votre périmètre (${role}), sans action attendue de votre part.`, "");
+    for (const a of panorama) {
+      L.push(`[${impactDe(a.impact_type)[2]}${a.impact_niveau ? " · " + a.impact_niveau : ""}] ${a.titre}`);
+      const m = [a.theme, a.source, a.date].filter(Boolean).join(" · "); if (m) L.push(m);
+      if (a.url) L.push(a.lien_lire ?? a.url);
+      if (a.resume) L.push(a.resume);
       if (a.lien_utile) L.push(`Utile : ${a.lien_utile}`, `Hors sujet : ${a.lien_hors_sujet}`);
       L.push("");
     }
