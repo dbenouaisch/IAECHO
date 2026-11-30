@@ -29,9 +29,22 @@ export default async function Themes({ params, searchParams }: { params: Promise
   for (const th of themes) for (const r of th.recherches) for (const m of r.mots_cles) { const k = m.trim().toLowerCase(); if (!(compte.get(k) ?? []).includes(r)) compte.set(k, [...(compte.get(k) ?? []), r]); }
   const precs = (r: R) => new Set(r.precision.map((p) => p.trim().toLowerCase()).filter(Boolean));
   const seRecouvrent = (a: R, b: R) => { const pa = precs(a), pb = precs(b); return !pa.size || !pb.size || [...pa].some((p) => pb.has(p)); };
-  const partages = [...compte.entries()]
-    .map(([m, l]) => [m, l.filter((a) => l.some((b) => b !== a && seRecouvrent(a, b))).map((r) => r.nom)] as [string, string[]])
-    .filter(([, l]) => l.length > 1);
+  // Regroupe les mots-clés partagés par paire de recherches : une ligne par paire, pas une par mot.
+  const themeDe = new Map<R, string>();
+  for (const th of themes) for (const r of th.recherches) themeDe.set(r, th.id);
+  const paires = new Map<string, { a: R; b: R; mots: string[] }>();
+  for (const [k, l] of compte) for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
+    const [a, b] = [l[i], l[j]];
+    if (!seRecouvrent(a, b)) continue;
+    const cle = [a.id, b.id].sort().join("|");
+    const mot = a.mots_cles.find((m) => m.trim().toLowerCase() === k) ?? k;
+    const pr = paires.get(cle) ?? { a, b, mots: [] };
+    if (!pr.mots.includes(mot)) pr.mots.push(mot);
+    paires.set(cle, pr);
+  }
+  const partages = [...paires.values()].sort((x, y) => y.mots.length - x.mots.length);
+  // La recherche à corriger en premier : celle qui n'a pas de précision (sinon la seconde).
+  const aCorriger = (x: { a: R; b: R }) => (!x.a.precision.length ? x.a : x.b);
   const sansRien = sources.length === 0 ? themes.filter((x) => x.actif && !x.recherches.some((r) => r.actif && (r.mots_cles.length || r.auto))) : [];
 
   const editTheme = id === "nouveau" ? { id: "", nom: "", actif: true, priorite: "normale" as const, fenetre_jours: 0 } : themes.find((x) => x.id === id) ?? null;
@@ -41,19 +54,42 @@ export default async function Themes({ params, searchParams }: { params: Promise
   return (
     <>
       <div className="row between"><h1>Thèmes et recherches</h1><Link className="btn p" href={`${base}?id=nouveau`}>+ Ajouter un thème</Link></div>
-      <p className="muted" style={{ margin: 0 }}>Un <strong>thème</strong> est une section du mail. Une <strong>recherche</strong> est ce qu&apos;Echo cherche sur le web pour l&apos;alimenter. Les <strong>sources</strong> sont les flux lus chaque matin : Echo range chaque article dans le thème qui lui correspond. {themes.filter((x) => x.actif).length} thème{themes.filter((x) => x.actif).length > 1 ? "s" : ""}, {nbRecherches} recherche{nbRecherches > 1 ? "s" : ""}, {sources.length} source{sources.length > 1 ? "s" : ""}.</p>
+      <p className="muted" style={{ margin: 0 }}>Un <strong>thème</strong> est une section du mail. Une <strong>recherche</strong> est ce qu&apos;Echo cherche sur le web pour l&apos;alimenter. {themes.filter((x) => x.actif).length} thème{themes.filter((x) => x.actif).length > 1 ? "s" : ""}, {nbRecherches} recherche{nbRecherches > 1 ? "s" : ""}.</p>
       {!estNouveau(cfg) && themes.length > 0 && <section className="banner">Cette configuration utilise l&apos;ancien format (un thème = ses mots-clés et ses flux). Elle est affichée dans le nouveau ; elle y passera au premier enregistrement, sans rien perdre.</section>}
 
-      {(st.illisibles.size > 0 || partages.length > 0 || sansRien.length > 0) && (
-        <section className="card" style={{ borderLeft: "4px solid var(--warn)" }}>
-          <h2 style={{ margin: 0 }}>À vérifier</h2>
-          <ul style={{ margin: "8px 0 0", paddingLeft: 18, fontSize: 14, lineHeight: 1.6 }}>
-            {st.illisibles.size > 0 && <li><strong>{st.illisibles.size} flux illisible{st.illisibles.size > 1 ? "s" : ""}</strong> au dernier passage : {[...st.illisibles].join(", ")}. Vérifiez l&apos;adresse ou remplacez la source.</li>}
-            {sansRien.map((x) => <li key={x.id}><strong>{x.nom}</strong> n&apos;a ni recherche active ni source : rien ne sera collecté.</li>)}
-            {partages.slice(0, 5).map(([m, l]) => <li key={m}>Le mot-clé <strong>« {m} »</strong> est dans les recherches {[...new Set(l)].join(" et ")}, sans précision qui les distingue : elles risquent de ramener les mêmes pages et d&apos;user deux recherches pour rien. Retirez-le de l&apos;une, ou donnez-leur des précisions différentes. (Les doublons sont de toute façon retirés du mail.)</li>)}
-          </ul>
-        </section>
-      )}
+      {(st.illisibles.size > 0 || partages.length > 0 || sansRien.length > 0) && (() => {
+        const n = (st.illisibles.size > 0 ? 1 : 0) + sansRien.length + partages.length;
+        return (
+          <details className="averif" open={n <= 2}>
+            <summary>
+              <span className="averif-ico" aria-hidden="true">!</span>
+              <span className="averif-t"><strong>{n} point{n > 1 ? "s" : ""} à vérifier</strong><span className="muted"> · sans effet sur le contenu du mail, mais du budget de recherche gaspillé</span></span>
+              <svg className="averif-chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+            </summary>
+            <ul className="averif-l">
+              {partages.map((x) => {
+                const r = aCorriger(x);
+                return (
+                  <li key={`${x.a.id}|${x.b.id}`}>
+                    <div className="averif-c">
+                      <div><strong>{x.a.nom}</strong> <span className="muted">et</span> <strong>{x.b.nom}</strong> <span className="muted">partagent {x.mots.length} mot{x.mots.length > 1 ? "s" : ""}-clé{x.mots.length > 1 ? "s" : ""} sans précision qui les distingue</span></div>
+                      <div className="chips">{x.mots.map((m) => <span key={m}>{m}</span>)}</div>
+                    </div>
+                    <Link className="btn s" href={`${base}?t=${themeDe.get(r)}&r=${r.id}`}>Corriger « {r.nom} »</Link>
+                  </li>
+                );
+              })}
+              {sansRien.map((x) => (
+                <li key={x.id}><div className="averif-c"><div><strong>{x.nom}</strong> <span className="muted">n&apos;a ni recherche active ni source : rien ne sera collecté.</span></div></div><Link className="btn s" href={`${base}?t=${x.id}&r=nouvelle`}>Ajouter une recherche</Link></li>
+              ))}
+              {st.illisibles.size > 0 && (
+                <li><div className="averif-c"><div><strong>{st.illisibles.size} flux illisible{st.illisibles.size > 1 ? "s" : ""}</strong> <span className="muted">au dernier passage</span></div><div className="chips">{[...st.illisibles].map((f) => <span key={f}>{f}</span>)}</div></div><Link className="btn s" href={`/admin/${slug}/sources`}>Voir les sources</Link></li>
+              )}
+            </ul>
+            <p className="averif-n muted">Une recherche sans précision ramène les mêmes pages que toute autre qui partage ses mots-clés. Retirez le mot de l&apos;une, ou donnez-lui des précisions. Les doublons ne passent de toute façon jamais dans le mail.</p>
+          </details>
+        );
+      })()}
 
       {editTheme && (
         <form action={saveTheme} className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
