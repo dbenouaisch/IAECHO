@@ -1,4 +1,5 @@
 import { sql } from "./db";
+import { nbProposes } from "./decision";
 import { controles } from "./references";
 import { regrouper, vue } from "./themes";
 import { published } from "./config";
@@ -124,6 +125,8 @@ export async function pilotage(tenantId: number, slug: string): Promise<Pilotage
   verifs.push(t0.token_hash || process.env[tokenEnvName(slug)] ? { ok: true, niveau: "ok", libelle: "Connecteur Claude relié" } : { ok: false, niveau: "ko", libelle: "Aucun jeton de connecteur", detail: "Claude ne peut pas lire la configuration." });
   if (derExec?.statut === "echec") verifs.push({ ok: false, niveau: "ko", libelle: "Dernière exécution en échec", detail: derExec.erreur ?? derExec.resume ?? undefined, lien: `${base}/editions` });
   if (derExec && Date.now() - new Date(derExec.created_at).getTime() > 4 * 864e5 && cfg.planning?.actif !== false) verifs.push({ ok: false, niveau: "warn", libelle: "Aucune exécution depuis plus de 4 jours", lien: `${base}/editions` });
+  const proposes = await nbProposes(tenantId).catch(() => 0);
+  if (proposes) verifs.push({ ok: false, niveau: "warn", libelle: `${proposes} dossier${proposes > 1 ? "s" : ""} proposé${proposes > 1 ? "s" : ""} par Echo à valider`, detail: "Acceptez-les pour qu'ils entrent dans l'agenda du mail, ou refusez-les.", lien: `${base}/dossiers` });
 
   const d0 = dernier[0];
   return {

@@ -1,115 +1,157 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { published, tenantBySlug } from "@/lib/config";
 import { vue } from "@/lib/themes";
-import { etapes, listeDossiers, prochainesEcheances, themesDossiers } from "@/lib/decision";
-import { sql } from "@/lib/db";
-import { clôturerDossier, creerDossier, ajouterEtape, saveThemesDossier } from "../../actions";
+import { agenda, aujourdhui, listeDossiers, themesDossiers, type Dossier } from "@/lib/decision";
+import { creerDossier, statutDossier } from "../../actions";
+import { ecart, fmt, jourNum, jourSem, libelleJ, moisC, tonJ } from "./temps";
 
 export const dynamic = "force-dynamic";
 
-const fmtD = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "short", year: "numeric" });
-const fmt = (d: string) => new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "short" });
-const joursAvant = (d: string) => Math.round((new Date(d + "T12:00:00").getTime() - Date.now()) / 864e5);
+const prochaine = (d: Dossier, auj: string) => (d.echeances ?? []).filter((e) => e.date >= auj).sort((a, b) => a.date.localeCompare(b.date))[0] ?? null;
 
-export default async function Dossiers({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ id?: string; clos?: string }> }) {
+export default async function Dossiers({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ id?: string; vue?: string; clos?: string; refuse?: string }> }) {
   const { slug } = await params;
   const sp = await searchParams;
-  const t = (await tenantBySlug(slug))!;
-  const [dossiers, ech] = await Promise.all([listeDossiers(t.id, sp.clos ? undefined : "ouvert"), prochainesEcheances(t.id, 45)]);
-  const ouvert = sp.id ? dossiers.find((d) => String(d.id) === sp.id) ?? null : null;
-  const [et, arts] = ouvert ? await Promise.all([etapes(ouvert.id, 40), sql()`SELECT titre, url, source, date_envoi FROM historique WHERE dossier_id = ${ouvert.id} ORDER BY date_envoi DESC LIMIT 20` as unknown as Promise<{ titre: string; url: string | null; source: string | null; date_envoi: string }[]>]) : [[], []];
   const base = `/admin/${slug}/dossiers`;
-  // Thèmes de chaque dossier : choisis ici, sinon déduits de ses articles.
-  const cfg = (await published(t.id))?.data ?? {};
+  if (sp.id && /^\d+$/.test(sp.id)) redirect(`${base}/${sp.id}`);
+  const t = (await tenantBySlug(slug))!;
+  const voirClos = sp.vue === "clos" || !!sp.clos;
+  const auj = aujourdhui();
+  const [tous, ag, cfgP] = await Promise.all([listeDossiers(t.id, ["ouvert", "propose", "clos"]), agenda(t.id, 45), published(t.id)]);
+  const cfg = cfgP?.data ?? {};
   const td = await themesDossiers(t.id, cfg);
-  const themesCfg = vue(cfg).themes;
+  const proposes = tous.filter((d) => d.statut === "propose");
+  const enCours = tous.filter((d) => d.statut === "ouvert");
+  const clos = tous.filter((d) => d.statut === "clos");
+  const liste = voirClos ? clos : enCours;
+
   const nomsDe = (id: number) => td.get(Number(id))?.noms ?? [];
   const SANS = "Sans thème pour l'instant";
   const ordre = [...vue(cfg).themes.map((x) => x.nom), SANS];
-  const groupes = [...new Set(dossiers.flatMap((d) => (nomsDe(d.id).length ? nomsDe(d.id) : [SANS])))].sort((x, y) => (ordre.indexOf(x) + 1 || 99) - (ordre.indexOf(y) + 1 || 99));
+  const groupeDe = (d: Dossier) => (nomsDe(d.id).length ? nomsDe(d.id)[0] : SANS);
+  const groupes = [...new Set(liste.map(groupeDe))].sort((x, y) => (ordre.indexOf(x) + 1 || 99) - (ordre.indexOf(y) + 1 || 99));
+  const rangP = { haute: 0, normale: 1, basse: 2 } as const;
+  const trie = (l: Dossier[]) => [...l].sort((a, b) => rangP[a.priorite] - rangP[b.priorite] || (prochaine(a, auj)?.date ?? "9999").localeCompare(prochaine(b, auj)?.date ?? "9999"));
 
   return (
     <>
-      <div className="row between"><h1>Dossiers suivis</h1><Link className={`btn s ${sp.clos ? "p" : ""}`} href={sp.clos ? base : `${base}?clos=1`}>{sp.clos ? "Masquer les dossiers clos" : "Voir les dossiers clos"}</Link></div>
-      <p className="muted" style={{ margin: 0 }}>Les sujets qui vivent dans le temps : une loi en discussion, un concurrent, une réforme. Echo les ouvre, cherche chaque matin leur prochaine étape, tient la chronologie et les échéances, et les clôt quand le sujet est terminé : rien à tenir à jour. Ils sont classés par thème (un dossier peut en avoir plusieurs, modifiables en l&apos;ouvrant), et chaque lecteur ne retrouve dans son récap que les dossiers de ses thèmes, une seule fois.</p>
+      <header className="ed-tete">
+        <div className="ed-tete-l">
+          <h1>Dossiers suivis</h1>
+          <p className="muted">Les sujets qui durent : une loi, une réforme, un rachat. Echo cherche chaque matin leur prochaine étape, tient l&apos;agenda et vous dit ce qui se joue pour vous.</p>
+        </div>
+        <div className="ed-tete-r">
+          <nav className="onglets" aria-label="Vues">
+            <Link href={base} className={!voirClos ? "on" : ""} aria-current={!voirClos ? "page" : undefined}>En cours <span className="onglet-n">{enCours.length}</span></Link>
+            <Link href={`${base}?vue=clos`} className={voirClos ? "on" : ""} aria-current={voirClos ? "page" : undefined}>Clos <span className="onglet-n">{clos.length}</span></Link>
+          </nav>
+        </div>
+      </header>
 
-      {ech.length > 0 && (
-        <section className="card" style={{ borderLeft: "4px solid var(--accent)" }}>
-          <h2 style={{ margin: 0 }}>Échéances à venir</h2>
-          <ul className="ech">
-            {ech.map((e, i) => { const j = joursAvant(e.date); return (
-              <li key={i}><span className={`tag ${j < 0 ? "" : j <= 3 ? "ko" : j <= 10 ? "warn" : "ok"}`}>{j < 0 ? "passée" : j === 0 ? "aujourd'hui" : j === 1 ? "demain" : `J-${j}`}</span><strong>{fmtD(e.date)}</strong> {e.libelle} <Link href={`${base}?id=${e.dossier_id}`} className="muted">· {e.dossier}</Link></li>
-            ); })}
+      {sp.refuse && <p className="dos-flash" role="status">Dossier refusé : Echo ne le proposera plus. Ses articles importants continueront d&apos;arriver dans le mail.</p>}
+
+      {!voirClos && proposes.length > 0 && (
+        <section className="dos-prop" aria-labelledby="prop-t">
+          <div className="dos-prop-h">
+            <span className="dos-prop-ico" aria-hidden="true">✦</span>
+            <div>
+              <h2 id="prop-t">Echo propose de suivre {proposes.length > 1 ? `${proposes.length} nouveaux dossiers` : "un nouveau dossier"}</h2>
+              <p className="muted">Une fois acceptés, ils entrent dans l&apos;agenda du mail et dans le récap de la semaine. Refusés, Echo ne les propose plus.</p>
+            </div>
+          </div>
+          <ul className="dos-prop-l">
+            {proposes.map((d) => (
+              <li key={d.id}>
+                <div className="dos-prop-c">
+                  <Link href={`${base}/${d.id}`} className="dos-prop-nom">{d.nom}</Link>
+                  {(d.enjeu || d.description) && <p>{d.enjeu || d.description}</p>}
+                  <span className="muted">Proposé le {fmt(d.created_at)}{d.nb_etapes ? ` · ${d.nb_etapes} étape${d.nb_etapes > 1 ? "s" : ""}` : ""}{nomsDe(d.id).length ? ` · ${nomsDe(d.id).join(", ")}` : ""}</span>
+                </div>
+                <div className="dos-prop-a">
+                  <form action={statutDossier}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={d.id} /><input type="hidden" name="statut" value="ouvert" /><input type="hidden" name="retour" value="liste" /><button className="btn s p" type="submit">Suivre</button></form>
+                  <form action={statutDossier}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={d.id} /><input type="hidden" name="statut" value="refuse" /><button className="btn s" type="submit">Refuser</button></form>
+                </div>
+              </li>
+            ))}
           </ul>
         </section>
       )}
 
-      {ouvert && (
-        <section className="card dossier-detail">
-          <div className="row between"><div><h2 style={{ margin: 0 }}>{ouvert.nom} <span className={`tag ${ouvert.statut === "ouvert" ? "ok" : ""}`}>{ouvert.statut}</span></h2>{ouvert.description && <p className="muted" style={{ margin: "4px 0 0" }}>{ouvert.description}</p>}</div><Link href={base}>Fermer</Link></div>
-          {ouvert.etat && <p className="dossier-etat"><strong>Où en est-on :</strong> {ouvert.etat}</p>}
-          {ouvert.echeances.length > 0 && <p style={{ margin: 0, fontSize: 14 }}><strong>Échéances :</strong> {ouvert.echeances.map((e) => `${fmtD(e.date)} · ${e.libelle}`).join(" — ")}</p>}
-          <details className="pli">
-            <summary><strong>Thèmes</strong> <span className="muted">{nomsDe(ouvert.id).join(", ") || "aucun pour l'instant : visible par tous les lecteurs"}{!td.get(Number(ouvert.id))?.choisis && nomsDe(ouvert.id).length ? " (déduit des articles)" : ""}</span></summary>
-          <form action={saveThemesDossier} style={{ margin: "8px 0 0" }}>
-            <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={ouvert.id} />
-            <div className="row" style={{ gap: "6px 16px", margin: "8px 0" }}>
-              {themesCfg.map((x) => <label key={x.id} style={{ display: "flex", gap: 6, alignItems: "center", fontWeight: 400 }}><input type="checkbox" name="themes" value={x.id} defaultChecked={nomsDe(ouvert.id).includes(x.nom)} style={{ width: "auto" }} />{x.nom}</label>)}
-            </div>
-            <div className="row" style={{ alignItems: "center" }}><button className="btn s" type="submit">Enregistrer les thèmes</button><span className="muted" style={{ fontSize: 12.5 }}>Seuls les lecteurs abonnés à l&apos;un de ces thèmes voient ce dossier, une seule fois. Aucun coché : le thème est déduit des articles.</span></div>
-          </form>
-          </details>
-          <details className="pli">
-            <summary><strong>Chronologie</strong> <span className="muted">{et.length} étape{et.length > 1 ? "s" : ""}{arts.length ? `, ${arts.length} article${arts.length > 1 ? "s" : ""}` : ""}</span></summary>
-          <ol className="timeline">
-            {et.map((x) => <li key={x.id}><span className="tl-date">{fmtD(x.date)}</span><span>{x.texte}{x.url && <> <a href={x.url} target="_blank" rel="noreferrer">source</a></>}</span></li>)}
-            {!et.length && <li className="muted">Aucune étape pour l&apos;instant.</li>}
-          </ol>
-          {arts.length > 0 && <><h3 style={{ margin: "12px 0 6px", fontSize: 15 }}>Articles rattachés</h3><ul className="edition-arts">{arts.map((a, i) => <li key={i}><span className="muted">{fmt(a.date_envoi)}</span>{a.url ? <a href={a.url} target="_blank" rel="noreferrer">{a.titre}</a> : a.titre}{a.source && <span className="muted">· {a.source}</span>}</li>)}</ul></>}
-          <form action={ajouterEtape} className="row" style={{ marginTop: 12, alignItems: "flex-end" }}>
-            <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={ouvert.id} />
-            <div style={{ flex: "1 1 260px" }}><label htmlFor="texte">Ajouter une étape</label><input id="texte" name="texte" type="text" required placeholder="Ce qui s'est passé, en une phrase" /></div>
-            <div><label htmlFor="date">Date</label><input id="date" name="date" type="date" defaultValue={new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" })} /></div>
-            <button className="btn s" type="submit">Ajouter</button>
-          </form>
-          </details>
-          <form action={clôturerDossier} className="row" style={{ marginTop: 10 }}>
-            <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={ouvert.id} /><input type="hidden" name="statut" value={ouvert.statut === "ouvert" ? "clos" : "ouvert"} />
-            <button className={`btn s ${ouvert.statut === "ouvert" ? "d" : ""}`} type="submit">{ouvert.statut === "ouvert" ? "Clore ce dossier" : "Rouvrir ce dossier"}</button>
-          </form>
+      {!voirClos && ag.length > 0 && (
+        <section className="card dos-agenda" aria-labelledby="ag-t">
+          <div className="dos-sec-h"><h2 id="ag-t">Agenda</h2><span className="muted">45 prochains jours · aussi dans le mail, à 7 jours</span></div>
+          <ul>
+            {ag.map((e, i) => {
+              const j = ecart(e.date, auj);
+              return (
+                <li key={i} className={e.attente ? "attente" : ""}>
+                  <span className="dos-date" aria-hidden="true"><span className="j">{jourNum(e.date)}</span><span className="m">{moisC(e.date)}</span></span>
+                  <div className="dos-agenda-c">
+                    <span className="dos-agenda-l">{e.priorite === "haute" && <span className="dos-point" title="Dossier prioritaire" aria-label="Prioritaire" />}{e.libelle}</span>
+                    <span className="muted"><span className="sr">{jourSem(e.date)} {jourNum(e.date)} {moisC(e.date)} · </span><Link href={`${base}/${e.dossier_id}`}>{e.dossier}</Link></span>
+                  </div>
+                  <span className={`dos-j ${e.attente ? "attente" : tonJ(j)}`}>{e.attente ? "issue attendue" : libelleJ(j)}</span>
+                </li>
+              );
+            })}
+          </ul>
         </section>
       )}
 
-      {groupes.map((g) => (
-        <section key={g} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <h2 style={{ margin: "6px 0 0", fontSize: 17 }}>{g} <span className="tag" style={{ marginLeft: 6 }}>{dossiers.filter((d) => (nomsDe(d.id).length ? nomsDe(d.id) : [SANS]).includes(g)).length}</span></h2>
-          {g === SANS && <p className="muted" style={{ margin: 0, fontSize: 13 }}>Le thème se déduit des articles rattachés : il apparaîtra dès le premier article. D&apos;ici là, ces dossiers figurent dans le récap de tous les lecteurs.</p>}
-      <div className="grid dossiers">
-        {dossiers.filter((d) => (nomsDe(d.id).length ? nomsDe(d.id) : [SANS]).includes(g)).map((d) => (
-          <Link key={d.id} href={`${base}?id=${d.id}`} className={`card dossier-card${d.statut === "clos" ? " clos" : ""}`}>
-            <div className="row between"><strong style={{ fontSize: 16 }}>{d.nom}</strong><span className="muted" style={{ fontSize: 12 }}>maj {fmt(d.updated_at)}</span></div>
-            {d.etat ? <p style={{ margin: 0, fontSize: 14 }}>{d.etat}</p> : d.derniere_etape ? <p className="muted" style={{ margin: 0, fontSize: 14 }}>{d.derniere_etape}</p> : <p className="muted" style={{ margin: 0, fontSize: 14 }}>{d.description}</p>}
-            <div className="row" style={{ gap: 8, fontSize: 12 }}>
-              {nomsDe(d.id).filter((n) => n !== g).map((n) => <span key={n} className="tag">aussi : {n}</span>)}
-              <span className="tag">{d.nb_etapes ?? 0} étape{(d.nb_etapes ?? 0) > 1 ? "s" : ""}</span>
-              {d.echeances[0] && <span className={`tag ${joursAvant(d.echeances[0].date) <= 10 ? "warn" : "ok"}`}>prochaine : {fmtD(d.echeances[0].date)}</span>}
+      {groupes.map((g) => {
+        const l = trie(liste.filter((d) => groupeDe(d) === g));
+        return (
+          <section key={g} className="dos-groupe" aria-label={g}>
+            <h2 className="dos-groupe-t">{g} <span className="onglet-n">{l.length}</span></h2>
+            {g === SANS && <p className="muted" style={{ margin: 0 }}>Le thème se déduit des articles rattachés. D&apos;ici là, ces dossiers figurent dans le récap de tous les lecteurs.</p>}
+            <div className="dos-grille">
+              {l.map((d) => {
+                const p = prochaine(d, auj);
+                const j = p ? ecart(p.date, auj) : null;
+                const autres = nomsDe(d.id).slice(1);
+                return (
+                  <Link key={d.id} href={`${base}/${d.id}`} className={`dos-carte p-${d.priorite}${d.statut === "clos" ? " clos" : ""}`}>
+                    <div className="dos-carte-h">
+                      {d.priorite === "haute" ? <span className="dos-prio haute">Prioritaire</span> : d.priorite === "basse" ? <span className="dos-prio basse">Veille légère</span> : <span />}
+                      <span className="muted">maj {fmt(d.updated_at)}</span>
+                    </div>
+                    <h3>{d.nom}</h3>
+                    {(d.etat || d.derniere_etape || d.description) && <p className="dos-etat">{d.etat || d.derniere_etape || d.description}</p>}
+                    {d.enjeu ? <div className="dos-enjeu"><span><strong>Pour vous</strong> {d.enjeu}</span></div> : <p className="dos-enjeu vide">L&apos;enjeu pour vous sera rédigé par Echo à la prochaine édition.</p>}
+                    <div className="dos-carte-b">
+                      {p && j !== null && <span className={`dos-j ${tonJ(j)}`} title={p.libelle}>{libelleJ(j)} · {p.libelle}</span>}
+                      <span className={`dos-pos ${d.position ? "ok" : ""}`}>{d.position ? "✓ Position définie" : "Position à définir"}</span>
+                      {autres.map((n) => <span key={n} className="dos-chip">aussi : {n}</span>)}
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
-          </Link>
-        ))}
-      </div>
-        </section>
-      ))}
-      {!dossiers.length && <div className="empty"><div className="empty-ico" aria-hidden="true">📂</div><strong>Aucun dossier ouvert</strong><span>Echo en ouvre quand un sujet revient plusieurs fois ; vous pouvez aussi en créer un ci-dessous.</span></div>}
+          </section>
+        );
+      })}
 
-      <form action={creerDossier} className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <input type="hidden" name="slug" value={slug} />
-        <h2 style={{ margin: 0 }}>Ouvrir un dossier</h2>
-        <div className="fields two">
-          <div className="field"><label htmlFor="nom">Nom</label><input id="nom" name="nom" type="text" required placeholder="Réforme de la profession" /></div>
-          <div className="field"><label htmlFor="description">Pourquoi il compte pour vous</label><input id="description" name="description" type="text" placeholder="Changerait les règles d'installation et de publicité" /></div>
+      {!liste.length && (
+        <div className="empty"><div className="empty-ico" aria-hidden="true">📂</div>
+          <strong>{voirClos ? "Aucun dossier clos" : "Aucun dossier en cours"}</strong>
+          <span>{voirClos ? "Les dossiers terminés apparaîtront ici." : "Echo en propose quand un sujet revient plusieurs fois ; vous pouvez aussi en ouvrir un ci-dessous."}</span>
         </div>
-        <div><button className="btn p" type="submit">Ouvrir</button></div>
-      </form>
+      )}
+
+      {!voirClos && (
+        <details className="card dos-nouveau">
+          <summary><span className="dos-plus" aria-hidden="true">+</span> Ouvrir un dossier</summary>
+          <form action={creerDossier} className="dos-nouveau-f">
+            <input type="hidden" name="slug" value={slug} />
+            <div className="fields two">
+              <div className="field"><label htmlFor="nom">Nom</label><input id="nom" name="nom" type="text" required placeholder="Réforme de la profession" /></div>
+              <div className="field"><label htmlFor="description">Pourquoi il compte pour vous</label><input id="description" name="description" type="text" placeholder="Changerait les règles d'installation et de publicité" /></div>
+            </div>
+            <div className="row" style={{ alignItems: "center" }}><button className="btn p" type="submit">Ouvrir et suivre</button><span className="muted">Echo cherchera sa prochaine étape dès demain matin.</span></div>
+          </form>
+        </details>
+      )}
     </>
   );
 }

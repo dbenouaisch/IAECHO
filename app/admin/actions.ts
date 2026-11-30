@@ -9,7 +9,7 @@ import { convertir, fenetre } from "@/lib/themes";
 import { type Cfg, configParDefaut, discardDraft, publishDraft, restoreVersion, saveWorking, tenantBySlug, working } from "@/lib/config";
 import { chiffrer, dechiffrer, hashPassword, randomPassword, randomToken, sha256 } from "@/lib/crypto";
 import { envoyerMaintenant, URL_ROUTINE } from "@/lib/routine";
-import { ajouterActions, changerStatutAction, majDossier } from "@/lib/decision";
+import { ajouterActions, ajouterEcheance, changerStatutAction, majDossier, modifierDossier as modifierDossierDb, prioriteOk, retirerEcheance } from "@/lib/decision";
 import { ensureSchema, sql } from "@/lib/db";
 import { restaurer } from "@/lib/sauvegarde";
 
@@ -507,27 +507,76 @@ export async function envoyerEdition(f: FormData) {
 }
 
 /* ——— Dossiers suivis et actions (console) ——— */
+const versDossier = (slug: string, id: number | string, ancre = "") => `/admin/${slug}/dossiers/${id}${ancre}`;
+const revalDossiers = (slug: string) => { revalidatePath(`/admin/${slug}/dossiers`, "layout"); revalidatePath(`/admin/${slug}`); };
+async function dossierDe(f: FormData) {
+  const t = await tenantFrom(f);
+  const id = Number(str(f, "id"));
+  const d = (await sql()`SELECT id, nom FROM dossiers WHERE id = ${id} AND tenant_id = ${t.id}`) as { id: number; nom: string }[];
+  if (!d.length) redirect(`/admin/${t.slug}/dossiers`);
+  return { t, id, nom: d[0].nom };
+}
 export async function creerDossier(f: FormData) {
   const t = await tenantFrom(f);
   const nom = str(f, "nom");
-  if (nom) { const id = await majDossier(t.id, { nom, description: str(f, "description") || undefined }); revalidatePath(`/admin/${t.slug}/dossiers`); redirect(`/admin/${t.slug}/dossiers?id=${id}`); }
-  redirect(`/admin/${t.slug}/dossiers`);
+  if (!nom) redirect(`/admin/${t.slug}/dossiers`);
+  const r = await majDossier(t.id, { nom, description: str(f, "description") || undefined, origine: "console" });
+  // Recréer dans la console un sujet refusé ou clos le remet en suivi.
+  if (r.statut !== "ouvert") await modifierDossierDb(t.id, r.id, { statut: "ouvert" });
+  revalDossiers(t.slug);
+  redirect(versDossier(t.slug, r.id));
 }
 export async function ajouterEtape(f: FormData) {
-  const t = await tenantFrom(f);
-  const id = Number(str(f, "id"));
-  const d = (await sql()`SELECT nom FROM dossiers WHERE id = ${id} AND tenant_id = ${t.id}`) as { nom: string }[];
-  if (d.length && str(f, "texte")) await majDossier(t.id, { nom: d[0].nom, etape: { texte: str(f, "texte"), date: str(f, "date") || undefined } });
-  revalidatePath(`/admin/${t.slug}/dossiers`);
-  redirect(`/admin/${t.slug}/dossiers?id=${id}`);
+  const { t, id, nom } = await dossierDe(f);
+  if (str(f, "texte")) await majDossier(t.id, { nom, etape: { texte: str(f, "texte"), date: str(f, "date") || undefined, url: /^https?:\/\//.test(str(f, "url")) ? str(f, "url") : undefined } });
+  revalDossiers(t.slug);
+  redirect(versDossier(t.slug, id, "#chronologie"));
 }
-export async function clôturerDossier(f: FormData) {
-  const t = await tenantFrom(f);
-  const id = Number(str(f, "id"));
-  const statut = str(f, "statut") === "clos" ? "clos" : "ouvert";
-  await sql()`UPDATE dossiers SET statut = ${statut}, updated_at = now() WHERE id = ${id} AND tenant_id = ${t.id}`;
-  revalidatePath(`/admin/${t.slug}/dossiers`);
-  redirect(`/admin/${t.slug}/dossiers${statut === "clos" ? "" : `?id=${id}`}`);
+/** Suivre (accepter une proposition, rouvrir), clore ou refuser un dossier. */
+export async function statutDossier(f: FormData) {
+  const { t, id } = await dossierDe(f);
+  const v = str(f, "statut");
+  const statut = v === "clos" ? "clos" : v === "refuse" ? "refuse" : "ouvert";
+  await modifierDossierDb(t.id, id, { statut });
+  revalDossiers(t.slug);
+  redirect(str(f, "retour") === "liste" || statut === "refuse" ? `/admin/${t.slug}/dossiers${statut === "refuse" ? "?refuse=1" : ""}` : versDossier(t.slug, id));
+}
+export async function reglagesDossier(f: FormData) {
+  const { t, id } = await dossierDe(f);
+  const r = await modifierDossierDb(t.id, id, {
+    nom: str(f, "nom") || undefined,
+    description: str(f, "description"),
+    priorite: prioriteOk(str(f, "priorite")),
+    themes: f.getAll("themes").map(String).filter(Boolean),
+  });
+  revalDossiers(t.slug);
+  redirect(versDossier(t.slug, id, r.ok ? "?ok=reglages" : `?erreur=${encodeURIComponent(r.erreur)}`));
+}
+export async function positionDossier(f: FormData) {
+  const { t, id } = await dossierDe(f);
+  await modifierDossierDb(t.id, id, { position: str(f, "position") });
+  revalDossiers(t.slug);
+  redirect(versDossier(t.slug, id, "?ok=position"));
+}
+export async function prioriteDossier(f: FormData) {
+  const { t, id } = await dossierDe(f);
+  await modifierDossierDb(t.id, id, { priorite: prioriteOk(str(f, "priorite")) });
+  revalDossiers(t.slug);
+  redirect(versDossier(t.slug, id));
+}
+export async function echeanceDossier(f: FormData) {
+  const { t, id } = await dossierDe(f);
+  if (str(f, "retirer")) await retirerEcheance(t.id, id, str(f, "retirer"));
+  else await ajouterEcheance(t.id, id, { date: str(f, "date"), libelle: str(f, "libelle") });
+  revalDossiers(t.slug);
+  redirect(versDossier(t.slug, id, "#echeances"));
+}
+/** Thèmes d'un dossier suivi : aucun coché = déduits des articles rattachés. */
+export async function saveThemesDossier(f: FormData) {
+  const { t, id } = await dossierDe(f);
+  await modifierDossierDb(t.id, id, { themes: f.getAll("themes").map(String).filter(Boolean) });
+  revalDossiers(t.slug);
+  redirect(versDossier(t.slug, id));
 }
 /** Retours des lecteurs : corriger un avis (utile ↔ hors sujet), l'effacer, ou effacer tous les avis d'un lecteur. Echo n'en tient plus compte dès l'édition suivante. */
 export async function modifierAvis(f: FormData) {
@@ -551,15 +600,6 @@ export async function supprimerAvisLecteur(f: FormData) {
   redirect(`/admin/${t.slug}/retours?jours=${str(f, "jours") || 30}`);
 }
 
-/** Thèmes d'un dossier suivi : aucun coché = déduits des articles rattachés. */
-export async function saveThemesDossier(f: FormData) {
-  const t = await tenantFrom(f);
-  const id = Number(str(f, "id"));
-  const themes = f.getAll("themes").map(String).filter(Boolean).slice(0, 20);
-  await sql()`UPDATE dossiers SET themes = ${themes}::text[] WHERE id = ${id} AND tenant_id = ${t.id}`;
-  revalidatePath(`/admin/${t.slug}/dossiers`);
-  redirect(`/admin/${t.slug}/dossiers?id=${id}`);
-}
 export async function creerAction(f: FormData) {
   const t = await tenantFrom(f);
   if (str(f, "titre")) await ajouterActions(t.id, [{ titre: str(f, "titre"), responsable: str(f, "responsable") || undefined, echeance: str(f, "echeance") || undefined, enjeu: str(f, "enjeu") || undefined }]);

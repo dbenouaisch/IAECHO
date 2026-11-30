@@ -49,6 +49,8 @@ export type DonneesMail = {
   dossiers?: { nom: string; etat: string; echeance?: string }[];
   /** « Ça avance » : faits nouveaux de dossiers suivis, une ligne chacun. */
   suivis?: { dossier: string; fait: string; lien?: string; url?: string; source?: string; date?: string }[];
+  /** « À l'agenda » : échéances des dossiers suivis à 7 jours et issues encore attendues (calculé par le serveur). */
+  agenda?: { quand: string; libelle: string; dossier: string; attente?: boolean; prioritaire?: boolean }[];
   tendances?: { nom: string; type: string; constat: string; analyse?: string | null; villes?: string | null; articles: { titre: string; url?: string; source?: string }[] }[];
 };
 
@@ -188,6 +190,18 @@ ${pourVous.map((a, i) => `<div style="padding:8px 0;${i ? "border-top:1px solid 
 <div style="${fX}font-size:12px;line-height:17px;color:#6B7486;padding-bottom:4px;">Les dossiers que vous suivez : seulement ce qui est nouveau.</div>
 ${d.suivis.map((x, i) => `<div style="padding:8px 0;${i ? "border-top:1px solid #E3E6EB;" : ""}${fX}font-size:15px;line-height:22px;color:${T};"><strong style="color:${B};">${esc(x.dossier)}</strong>&nbsp;: ${esc(x.fait)}${(x.lien ?? x.url) ? ` <a href="${urlSure(x.lien ?? x.url)}" style="color:${Al};text-decoration:underline;white-space:nowrap;">${esc([x.source, x.date].filter(Boolean).join(", ") || "Lire")}</a>` : x.source || x.date ? ` <span style="color:#8A93A5;font-size:13px;">${esc([x.source, x.date].filter(Boolean).join(", "))}</span>` : ""}</div>`).join("")}`)}</tr>`)}</td></tr>` : "";
 
+  const agendaBloc = d.agenda?.length
+    ? `<tr><td style="padding:0 0 18px 0;">${tab(`<tr>${cell("#FFFFFF", "border:1px solid #E3E6EB;border-radius:10px;padding:14px 16px;",
+        `<div style="${fT}font-size:17px;line-height:22px;font-weight:800;color:${B};padding-bottom:2px;">À l'agenda</div>
+<div style="${fX}font-size:12px;line-height:17px;color:#6B7486;padding-bottom:4px;">Les échéances de vos dossiers suivis dans les 7 prochains jours.</div>
+${tab(d.agenda.map((x, i) => {
+          const pill = x.attente
+            ? `background-color:#EEF0F4;color:#4A5468;`
+            : /^(Aujourd|Demain)/.test(x.quand) ? `background-color:${teinte(A, 0.85)};color:${Al};` : `background-color:#EEF0F4;color:${B};`;
+          return `<tr><td valign="top" width="112" style="padding:9px 10px 9px 0;${i ? "border-top:1px solid #EEF0F4;" : ""}"><span style="display:inline-block;padding:3px 9px;border-radius:999px;${pill}${fX}font-size:12px;line-height:17px;font-weight:700;">${esc(x.quand)}</span></td>
+<td valign="top" style="padding:9px 0;${i ? "border-top:1px solid #EEF0F4;" : ""}${fX}font-size:15px;line-height:22px;color:${T};">${x.prioritaire ? `<span style="color:${A};font-weight:800;">●</span>&nbsp;` : ""}${esc(x.libelle)}${x.attente ? ` <span style="color:#6B7486;">: résultat pas encore connu.</span>` : ""}<div style="font-size:12.5px;line-height:18px;color:#8A93A5;">${esc(x.dossier)}</div></td></tr>`;
+        }).join(""))}`)}</tr>`)}</td></tr>` : "";
+
   const decisions = d.decisions?.length
     ? `<tr><td style="padding:0 0 18px 0;">${tab(`<tr>${cell(B, `border-radius:10px;padding:16px 18px;${fX}font-size:15px;line-height:22px;color:#FFFFFF;`,
         `<div style="${fT}font-size:17px;line-height:22px;font-weight:800;color:${A};padding-bottom:8px;">À faire cette semaine</div>
@@ -268,7 +282,7 @@ ${d.mode === "test" ? `<tr>${cell("#FFF4D6", `color:#7A5300;${fX}font-size:12px;
 <tr><td colspan="2" bgcolor="${B}" style="background-color:${B};padding-top:6px;${fX}font-size:13px;line-height:18px;color:#D3D8E2;">${esc(I.sous_titre || "Veille")} · <strong style="color:#FFFFFF;">${esc(dateCap)}</strong></td></tr>`), "head")}</tr>
 <tr>${cell("#FFFFFF", "padding:18px 22px 6px 22px;", tab(`
 <tr><td style="${fX}font-size:16px;line-height:22px;color:${T};padding:0 0 12px 0;">Bonjour${d.prenom ? " " + esc(d.prenom) : ""},</td></tr>
-${vueEnsemble}${essentiel}${pourVousBloc}${suivisBloc}${decisions}${tendancesBloc}${sommaire}${corps}${dossiersBloc}${recap}
+${vueEnsemble}${essentiel}${pourVousBloc}${suivisBloc}${agendaBloc}${decisions}${tendancesBloc}${sommaire}${corps}${dossiersBloc}${recap}
 ${d.chiffres_test ? `<tr><td style="padding:0 0 16px 0;">${tab(`<tr>${cell("#F7F8FA", `border-radius:8px;padding:10px 14px;${fX}font-size:12px;line-height:18px;color:#6B7486;`, `<strong>Chiffres du test&nbsp;:</strong> ${esc(d.chiffres_test)}`)}</tr>`)}</td></tr>` : ""}`), "pad")}</tr>
 <tr>${cell(B, `padding:16px 22px;${fX}font-size:12px;line-height:18px;color:#C9CED9;`,
 `<strong style="color:#FFFFFF;">${esc(agent)}</strong> · veille automatisée pour ${esc(d.entreprise)} à partir de sources publiques. Vérifiez l'article avant toute décision.${articles.some((a) => a.lien_utile) ? `<br>Vos clics « Utile » et « Hors sujet » affinent les prochaines éditions.` : ""}${articles.some((a) => a.lien_lire) ? `<br>Pour adapter ce bulletin à vos centres d'intérêt, ${esc(agent)} note les articles que vous ouvrez&nbsp;; ces données ne servent qu'à votre veille.` : ""}${d.contact ? `<br>Une remarque&nbsp;? <a href="mailto:${esc(d.contact)}" style="color:${A};">${esc(d.contact)}</a>` : ""}`, "pad")}</tr>
@@ -279,6 +293,7 @@ ${d.chiffres_test ? `<tr><td style="padding:0 0 16px 0;">${tab(`<tr>${cell("#F7F
   if (d.essentiel.length) { L.push("L'ESSENTIEL DU JOUR"); d.essentiel.forEach((p, i) => L.push(`${i + 1}. ${p.sujet ? p.sujet + " : " : ""}${p.texte}`)); L.push(""); }
   if (pourVous.length) { L.push(`POUR VOUS (${role})`); pourVous.forEach((a, i) => L.push(`${i + 1}. ${a.action} — ${a.titre}`)); L.push(""); }
   if (d.suivis?.length) { L.push("ÇA AVANCE"); d.suivis.forEach((x) => L.push(`- ${x.dossier} : ${x.fait}${x.source || x.date ? ` (${[x.source, x.date].filter(Boolean).join(", ")})` : ""}${(x.lien ?? x.url) ? " " + (x.lien ?? x.url) : ""}`)); L.push(""); }
+  if (d.agenda?.length) { L.push("À L'AGENDA (7 JOURS)"); d.agenda.forEach((x) => L.push(`- ${x.quand} : ${x.libelle}${x.attente ? " (résultat pas encore connu)" : ""} — ${x.dossier}`)); L.push(""); }
   if (d.decisions?.length) { L.push("À FAIRE CETTE SEMAINE"); d.decisions.forEach((x, i) => L.push(`${i + 1}. ${x.titre}${x.responsable ? ` — ${x.responsable}` : ""}${x.echeance ? ` — ${x.echeance}` : ""}`)); L.push(""); }
   if (d.tendances?.length) { L.push("TENDANCES ÉMERGENTES"); d.tendances.forEach((x) => { L.push(`- ${x.nom} (${x.type}) : ${x.constat}.${x.analyse ? " " + x.analyse : ""}${x.villes ? ` Villes où vous êtes présent citées : ${x.villes}.` : ""}`); x.articles.forEach((a) => L.push(`  ${a.titre}${a.url ? " — " + a.url : ""}`)); }); L.push(""); }
   for (const th of themes) {

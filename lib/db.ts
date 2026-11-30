@@ -310,6 +310,16 @@ async function migrate(): Promise<void> {
   await q`ALTER TABLE dossiers ADD COLUMN IF NOT EXISTS themes text[] NOT NULL DEFAULT '{}'`;
   await q`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS paquets text[] NOT NULL DEFAULT '{}'`;
 
+  // Dossiers suivis v2 : enjeu et scénarios (écrits par Echo), position de l'entreprise et priorité (console), dossiers proposés par Echo à valider.
+  await q`ALTER TABLE dossiers ADD COLUMN IF NOT EXISTS enjeu text`;
+  await q`ALTER TABLE dossiers ADD COLUMN IF NOT EXISTS scenarios jsonb NOT NULL DEFAULT '[]'::jsonb`;
+  await q`ALTER TABLE dossiers ADD COLUMN IF NOT EXISTS position text`;
+  await q`ALTER TABLE dossiers ADD COLUMN IF NOT EXISTS position_maj timestamptz`;
+  await q`ALTER TABLE dossiers ADD COLUMN IF NOT EXISTS priorite text NOT NULL DEFAULT 'normale'`;
+  await q`ALTER TABLE dossiers ADD COLUMN IF NOT EXISTS origine text NOT NULL DEFAULT 'echo'`;
+  await q`ALTER TABLE dossiers DROP CONSTRAINT IF EXISTS dossiers_statut_check`;
+  await q`ALTER TABLE dossiers ADD CONSTRAINT dossiers_statut_check CHECK (statut IN ('ouvert','clos','propose','refuse'))`;
+
   for (const s of SEEDS) {
     const rows = (await q`INSERT INTO tenants (slug, nom) VALUES (${s.slug}, ${s.nom})
       ON CONFLICT (slug) DO NOTHING RETURNING id`) as { id: number }[];

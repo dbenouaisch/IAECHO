@@ -21,7 +21,7 @@ import { enregistrerComposition, reprendreEdition, confirmerReprise } from "./re
 import { completerVeille } from "./completer";
 import { cleDe } from "./emergence";
 import { aSignaler, etat as etatMemoire, marquerEmises, memoriser, noterAnalyses, phrase, LIBELLE } from "./emergence";
-import { ajouterActions, recommandationsRecentes, RAPPEL, listeActions, listeDossiers, majDossier, themesDossiers, etapes as etapesDossier, prochainesEcheances } from "./decision";
+import { ajouterActions, recommandationsRecentes, RAPPEL, listeActions, listeDossiers, majDossier, themesDossiers, etapes as etapesDossier, prochainesEcheances, agenda as agendaDossiers, quand } from "./decision";
 
 type McpServer = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
 
@@ -570,10 +570,9 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       t.articles = t.articles.map((a, i) => ({ ...a, url: l[i]?.lire ?? a.url }));
     }
     // Dossiers suivis : un lecteur ne voit que ceux de ses thèmes, et chacun une seule fois même s'il relève de plusieurs thèmes.
-    // Dossiers suivis : un lecteur ne voit que ceux de ses thèmes, et chacun une seule fois même s'il relève de plusieurs thèmes.
     const dest = (cfg.destinataires ?? []).find((d: any) => String(d.email || "").trim().toLowerCase() === email);
     let pourLui = (_nom: string) => true;
-    if (((inp.dossiers?.length ?? 0) + (inp.suivis?.length ?? 0)) && dest && Array.isArray(dest.themes)) {
+    if (dest && Array.isArray(dest.themes)) {
       const siens = new Set(vue(cfg).themes.filter((t) => dest.themes.includes(t.id)).map((t) => t.nom));
       const [td, ids] = await Promise.all([themesDossiers(tenant.id, cfg), sql()`SELECT id, lower(nom) AS nom FROM dossiers WHERE tenant_id = ${tenant.id}`]) as [Awaited<ReturnType<typeof themesDossiers>>, { id: number; nom: string }[]];
       pourLui = (nom) => { const id = ids.find((x) => x.nom === nom.trim().toLowerCase())?.id; const noms = id ? td.get(Number(id))?.noms ?? [] : []; return !noms.length || noms.some((n) => siens.has(n)); };
@@ -583,6 +582,12 @@ export function registerTools(server: McpServer, tenant: Tenant) {
     const suivisBruts = (inp.suivis ?? []).filter((x, i, l) => l.findIndex((y) => y.dossier.trim().toLowerCase() === x.dossier.trim().toLowerCase() && y.fait.trim() === x.fait.trim()) === i).filter((x) => pourLui(x.dossier));
     const liensSuivis = suivisBruts.length ? await creerLiens(tenant.id, inp.mode, email, suivisBruts.map((x) => ({ titre: `${x.dossier} : ${x.fait}`, url: x.url, theme: "Dossiers suivis", source: x.source })), "suivi") : [];
     const suivisLecteur = suivisBruts.map((x, i) => ({ ...x, lien: liensSuivis[i]?.lire ?? x.url }));
+    // « À l'agenda » : échéances des dossiers suivis du lecteur à 7 jours, et issues encore attendues (sauf si le mail du jour en parle déjà).
+    const traites = new Set([...inp.articles.map((a) => a.dossier), ...suivisBruts.map((x) => x.dossier)].filter(Boolean).map((x) => String(x).trim().toLowerCase()));
+    const agendaLecteur = (await agendaDossiers(tenant.id, 7).catch(() => []))
+      .filter((x) => pourLui(x.dossier) && !(x.attente && traites.has(x.dossier.trim().toLowerCase())))
+      .slice(0, 6)
+      .map((x) => ({ quand: x.attente ? `Prévu ${quand(x.date).toLowerCase()}` : quand(x.date), libelle: x.libelle, dossier: x.dossier, attente: x.attente, prioritaire: x.priorite === "haute" }));
     const now = new Date();
     const dateLongue = now.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", year: "numeric" });
     const dateObjet = now.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" });
@@ -600,6 +605,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       decisions: inp.decisions ?? [],
       dossiers: dossiersLecteur,
       suivis: suivisLecteur,
+      agenda: agendaLecteur,
       tendances,
       articles: inp.articles.map((a, i) => ({ ...a, lien_utile: liens[i]?.utile, lien_hors_sujet: liens[i]?.hors_sujet, lien_lire: liens[i]?.lire })),
       rien_de_nouveau: inp.rien_de_nouveau ?? null,
@@ -631,11 +637,35 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       inputSchema: z.object({ inclure_clos: z.boolean().default(false), etapes_par_dossier: z.number().int().min(0).max(20).default(5) }),
     },
     async ({ inclure_clos, etapes_par_dossier }) => {
-      const dossiers = await listeDossiers(tenant.id, inclure_clos ? undefined : "ouvert");
-      const out = [];
-      for (const d of dossiers) out.push({ id: d.id, nom: d.nom, statut: d.statut, description: d.description, etat: d.etat, echeances: d.echeances, maj: d.updated_at, etapes: etapes_par_dossier ? await etapesDossier(d.id, etapes_par_dossier) : [] });
-      return text({ dossiers: out, prochaines_echeances: await prochainesEcheances(tenant.id, 30),
-        suivi: "Suivi actif : pour chaque dossier ouvert (les plus anciennement mis à jour d'abord, dans la limite de `collecte.suivi_dossiers_max`, 5 si absent), faire UNE recherche web ciblée sur sa prochaine étape attendue (vote, publication, décret d'application, décision, date annoncée) à partir de son nom, de son état et de ses échéances. Ces recherches s'ajoutent au budget des recherches de thèmes. Un résultat jamais rencontré et publié depuis moins de 14 jours compte comme nouveau. S'il y a un fait nouveau : article dans le thème du dossier, puis echo_maj_dossier (étape datée, état, échéances avec toute date annoncée). Sinon ne rien écrire." });
+      const tous = await listeDossiers(tenant.id, inclure_clos ? ["ouvert", "propose", "clos", "refuse"] : ["ouvert", "propose", "refuse"]);
+      const fiche = async (d: (typeof tous)[number]) => ({ id: d.id, nom: d.nom, statut: d.statut, priorite: d.priorite, description: d.description, etat: d.etat,
+        enjeu: d.enjeu, scenarios: d.scenarios, notre_position: d.position, echeances: d.echeances, maj: d.updated_at,
+        etapes: etapes_par_dossier ? await etapesDossier(d.id, etapes_par_dossier) : [] });
+      const suivis = [], proposes = [], clos = [];
+      for (const d of tous) {
+        if (d.statut === "ouvert") suivis.push(await fiche(d));
+        else if (d.statut === "propose") proposes.push(await fiche(d));
+        else if (d.statut === "clos") clos.push(await fiche(d));
+      }
+      const refuses = tous.filter((d) => d.statut === "refuse").map((d) => d.nom);
+      const issues = (await agendaDossiers(tenant.id, 0)).filter((x) => x.attente).map((x) => ({ dossier: x.dossier, echeance: x.date, libelle: x.libelle }));
+      return text({
+        dossiers: suivis,
+        proposes,
+        ...(clos.length ? { clos } : {}),
+        refuses,
+        prochaines_echeances: await prochainesEcheances(tenant.id, 30),
+        issues_attendues: issues,
+        a_completer: suivis.concat(proposes).filter((d) => !d.enjeu || !(d.scenarios ?? []).length).map((d) => d.nom),
+        suivi: "Suivi actif : d'abord les `issues_attendues` (échéance passée dont le résultat n'est pas encore connu : chercher le résultat du vote, de la décision ou de la publication), puis chaque dossier suivi par priorité (haute, normale ; basse seulement s'il reste du budget), les plus anciennement mis à jour d'abord, dans la limite de `collecte.suivi_dossiers_max` (5 si absent) : UNE recherche web ciblée sur sa prochaine étape attendue. Ces recherches s'ajoutent au budget des thèmes. Un résultat jamais rencontré et publié depuis moins de 14 jours compte comme nouveau. Fait nouveau : article (tournant) ou ligne « Ça avance » (suite), puis echo_maj_dossier (étape datée, état, échéances avec toute date annoncée). Sinon ne rien écrire.",
+        regles: [
+          "`notre_position` est la position ou la décision de l'entreprise sur le dossier, écrite par le client : en tenir compte dans l'essentiel, l'action des articles et « À faire cette semaine » (ne pas recommander l'inverse sans fait nouveau, le signaler alors explicitement) ; ne pas la recopier telle quelle dans le mail.",
+          "`a_completer` : dossiers sans enjeu ni scénarios. À la fin de l'édition, les rédiger avec echo_maj_dossier (`enjeu` : ce qui se joue pour l'entreprise en une ou deux phrases, chiffré si le dossier d'entreprise le permet ; `scenarios` : 2 ou 3 issues possibles, chacune avec sa conséquence concrète pour l'entreprise). Les mettre à jour quand un tournant change la donne.",
+          "`proposes` : dossiers ouverts par Echo et pas encore acceptés par le client. Les mettre à jour normalement (étapes, état, échéances) ; leurs suites peuvent figurer dans « Ça avance ». Ils n'entrent dans l'agenda du mail qu'une fois acceptés.",
+          "`refuses` : sujets que le client ne veut pas suivre. Ne jamais rouvrir un dossier sur ces sujets ; leurs articles restent possibles s'ils sont importants, sans dossier.",
+          "L'agenda du mail (échéances à 7 jours et issues attendues) est ajouté par le serveur : ne pas le répéter dans l'essentiel, sauf si une échéance appelle une décision.",
+        ],
+      });
     },
   );
 
@@ -643,7 +673,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
     "echo_maj_dossier",
     {
       title: "Créer ou mettre à jour un dossier suivi",
-      description: "Crée le dossier s'il n'existe pas (par son nom), ajoute une étape datée (ce qui a bougé, avec l'article source), met à jour l'état en une phrase et la liste des échéances à venir. À appeler après l'envoi pour chaque dossier touché par un signal du jour. Ouvrir un nouveau dossier seulement pour un sujet qui va durer (plusieurs semaines) et compter pour l'entreprise.",
+      description: "Crée le dossier s'il n'existe pas (par son nom), ajoute une étape datée (ce qui a bougé, avec l'article source), met à jour l'état en une phrase, l'enjeu et les scénarios pour l'entreprise, et la liste des échéances à venir (les échéances passées et celles saisies par le client sont conservées par le serveur). À appeler après l'envoi pour chaque dossier touché par un signal du jour, et pour les dossiers `a_completer`. Ouvrir un nouveau dossier seulement pour un sujet qui va durer (plusieurs semaines) et compter pour l'entreprise : il arrive « proposé » et le client l'accepte ou le refuse dans la console.",
       inputSchema: z.object({
         nom: z.string().min(2).max(120),
         description: z.string().max(600).optional().describe("Pourquoi ce dossier compte pour l'entreprise (à la création)"),
@@ -652,6 +682,8 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         echeances: z.array(z.object({ date: z.string().describe("AAAA-MM-JJ"), libelle: z.string().max(200) })).max(12).optional().describe("Remplace la liste complète des échéances à venir"),
         statut: z.enum(["ouvert", "clos"]).optional(),
         themes: z.array(z.string()).max(5).optional().describe("À la création : noms des thèmes (sections du mail) dont relève le dossier. Un dossier peut relever de plusieurs thèmes."),
+        enjeu: z.string().max(500).optional().describe("Ce qui se joue pour l'entreprise, en une ou deux phrases, chiffré si possible (« la taxe de 3,6 % renchérirait vos achats d'aides auditives »). À la création, puis quand un tournant change la donne."),
+        scenarios: z.array(z.object({ cas: z.string().max(160).describe("L'issue possible : « Adoptée », « Rejetée », « Reportée à 2027 »"), consequence: z.string().max(300).describe("Ce que cette issue change concrètement pour l'entreprise") })).max(4).optional().describe("2 ou 3 issues possibles et leur conséquence pour l'entreprise. Remplace la liste."),
       }),
     },
     async (inp) => {
@@ -659,7 +691,9 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       const a = rows.length ? alias(rows[0].data) : (x: string) => x;
       const th = rows.length ? vue(rows[0].data).themes : [];
       const themes_ids = [...new Set((inp.themes ?? []).map((n) => th.find((t) => t.nom === a(n))?.id).filter(Boolean))] as string[];
-      return text({ id: await majDossier(tenant.id, { ...inp, themes_ids }), ok: true });
+      const r = await majDossier(tenant.id, { ...inp, themes_ids, origine: "echo" });
+      if (r.refuse) return text({ ok: false, id: r.id, statut: "refuse", message: "Le client a refusé de suivre ce sujet : ne pas le rouvrir ni le reproposer. Ses articles importants restent possibles, sans dossier." });
+      return text({ ok: true, id: r.id, statut: r.statut, ...(r.cree && r.statut === "propose" ? { message: "Nouveau dossier proposé au client : il le validera dans la console. D'ici là il est mis à jour normalement mais n'entre pas dans l'agenda du mail." } : {}) });
     },
   );
 
