@@ -49,80 +49,105 @@ export default async function Articles({ slug, sp }: { slug: string; sp: SP }) {
     if (v.impact) q.set("impact", v.impact);
     return `/admin/${slug}/editions?${q.toString()}`;
   };
-  const head = (col: Tri, label: string) => {
-    const actif = tri === col;
-    const prochain = actif && ordre === "desc" ? "asc" : "desc";
-    const fleche = actif ? (ordre === "desc" ? " ↓" : " ↑") : "";
-    return (
-      <th aria-sort={actif ? (ordre === "desc" ? "descending" : "ascending") : "none"}>
-        <Link href={url({ tri: col, ordre: prochain })} style={{ color: actif ? "#30395C" : "inherit", textDecoration: "none" }} title={`Trier par ${label.toLowerCase()}`}>
-          {label}{fleche}
-        </Link>
-      </th>
-    );
-  };
   const compte = (k: string) => tous.filter((r) => r.impact_type === k).length;
   const ici = url({});
   const nbPertinents = tous.filter((r) => r.avis === "utile").length;
   const nbNon = tous.filter((r) => r.avis === "hors_sujet").length;
+  const TRI_LIB: [Tri, string][] = [["date", "Date"], ["note", "Note"], ["impact", "Impact"], ["theme", "Thème"]];
+
+  // Tri par date : les articles sont regroupés par jour d'envoi.
+  const jourDe = (r: Row) => new Date(String(r.date_envoi)).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" });
+  const groupes: { titre: string | null; rows: Row[] }[] = [];
+  for (const r of rows) {
+    const titre = tri === "date" ? jourDe(r) : null;
+    const g = groupes[groupes.length - 1];
+    if (g && g.titre === titre) g.rows.push(r); else groupes.push({ titre, rows: [r] });
+  }
+
+  const pouce = "M7 10v11M7 10l4-8a2.5 2.5 0 0 1 2.5 2.5V9h5.2a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 17.3 21H7m0-11H4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3";
+  const Ico = ({ d, bas }: { d: string; bas?: boolean }) => (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={bas ? { transform: "rotate(180deg)" } : undefined}><path d={d} /></svg>
+  );
 
   return (
     <>
-      <p className="muted" style={{ margin: 0 }}>{tous.length} articles envoyés en édition réelle sur 30 jours. Echo s&apos;en sert pour ne pas renvoyer un même sujet. Notez chaque sujet <strong>Pertinent</strong> ou <strong>Pas pertinent</strong> : Echo en tient compte dès l&apos;édition suivante ({nbPertinents} pertinent{nbPertinents > 1 ? "s" : ""}, {nbNon} pas pertinent{nbNon > 1 ? "s" : ""}). <span className="desktop-only">Cliquez sur un en-tête de colonne pour trier.</span></p>
       {sp.vide && <section className="banner ok">Historique effacé. Attention : Echo pourra de nouveau envoyer des sujets déjà traités.</section>}
       {sp.erreur === "confirmation" && <section className="banner ko">Effacement annulé : tapez exactement « {slug} » pour confirmer.</section>}
-      <div className="filters">
-      <div className="row seg">
-        <span className="muted">Impact :</span>
-        <Link className={`btn s ${filtre === "" ? "p" : ""}`} href={url({ impact: "" })}>Tous ({tous.length})</Link>
-        {Object.entries(IMPACT).map(([k, [, l]]) => (
-          <Link key={k} className={`btn s ${filtre === k ? "p" : ""}`} href={url({ impact: k })}>{l} ({compte(k)})</Link>
-        ))}
+
+      <div className="art-resume">
+        <div><strong>{tous.length}</strong><span>articles envoyés en 30 jours</span></div>
+        <div><strong className="ok">{nbPertinents}</strong><span>jugés pertinents</span></div>
+        <div><strong className="ko">{nbNon}</strong><span>jugés hors sujet</span></div>
+        <p className="muted">Echo s&apos;en sert pour ne pas renvoyer un même sujet. Votre avis compte dès l&apos;édition suivante.</p>
       </div>
-      <div className="row mobile-only seg" role="group" aria-label="Trier">
-        <span className="muted">Trier :</span>
-        {([["date", "Date"], ["note", "Note"], ["impact", "Impact"], ["theme", "Thème"]] as [Tri, string][]).map(([col, label]) => {
-          const on = tri === col;
-          return (
-            <Link key={col} className={`btn s ${on ? "p" : ""}`} href={url({ tri: col, ordre: on && ordre === "desc" ? "asc" : "desc" })} aria-pressed={on}>
-              {label}{on ? (ordre === "desc" ? " ↓" : " ↑") : ""}
-            </Link>
-          );
-        })}
+
+      <div className="art-outils">
+        <nav className="onglets petit" aria-label="Filtrer par impact">
+          <Link className={filtre === "" ? "on" : ""} aria-current={filtre === "" ? "true" : undefined} href={url({ impact: "" })}>Tous <span className="n">{tous.length}</span></Link>
+          {Object.entries(IMPACT).map(([k, [, l]]) => (
+            <Link key={k} className={filtre === k ? "on" : ""} aria-current={filtre === k ? "true" : undefined} href={url({ impact: k })}>{l} <span className="n">{compte(k)}</span></Link>
+          ))}
+        </nav>
+        <nav className="art-tri" aria-label="Trier">
+          <span className="muted">Trier par</span>
+          {TRI_LIB.map(([col, label]) => {
+            const on = tri === col;
+            return (
+              <Link key={col} className={on ? "on" : ""} aria-current={on ? "true" : undefined} href={url({ tri: col, ordre: on && ordre === "desc" ? "asc" : "desc" })} title={on ? "Inverser l'ordre" : `Trier par ${label.toLowerCase()}`}>
+                {label}{on ? <span aria-label={ordre === "desc" ? "décroissant" : "croissant"}>{ordre === "desc" ? " ↓" : " ↑"}</span> : null}
+              </Link>
+            );
+          })}
+        </nav>
       </div>
-      </div>
-      <section className="card"><div className="scroll"><table className="cards">
-        <thead><tr>{head("date", "Date")}{head("theme", "Thème")}<th>Article</th>{head("note", "Note")}{head("impact", "Impact")}<th>Pertinence</th><th></th></tr></thead>
-        <tbody>{rows.map((r, i) => {
-          const im = IMPACT[String(r.impact_type)];
-          return (
-            <tr key={i}>
-              <td data-label="Date" style={{ whiteSpace: "nowrap" }}>{fmt(String(r.date_envoi))}</td>
-              <td data-label="Thème" data-wide="" className="muted">{r.theme}</td>
-              <td data-label="Article" data-titre="">{r.url ? <a href={String(r.url)} target="_blank" rel="noreferrer">{r.titre}</a> : r.titre}<div className="muted">{r.source}</div></td>
-              <td data-label="Note">{r.score ?? "—"}</td>
-              <td data-label="Impact" data-wide="" style={{ whiteSpace: "nowrap" }}>{im ? <span className={`tag ${im[0]}`}>{im[1]}{r.impact_niveau ? ` · ${r.impact_niveau}` : ""}</span> : "—"}</td>
-              <td data-label="Pertinence" data-wide="">
-                <div className="row vote" role="group" aria-label={`Pertinence de « ${r.titre} »`}>
-                  {([["utile", "👍 Pertinent", "on-ok"], ["hors_sujet", "👎 Pas pertinent", "on-ko"]] as const).map(([v, label, cls]) => (
-                    <form key={v} action={noterArticle}>
-                      <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={String(r.id)} />
-                      <input type="hidden" name="valeur" value={v} /><input type="hidden" name="retour" value={ici} />
-                      <button className={`btn s vote-btn ${r.avis === v ? cls : ""}`} type="submit" aria-pressed={r.avis === v} title={r.avis === v ? "Cliquer pour retirer la note" : undefined}>{label}</button>
+
+      {rows.length === 0 && <div className="empty"><strong>Aucun article pour ce filtre.</strong></div>}
+      {groupes.map((g, gi) => (
+        <section key={gi} className="art-groupe">
+          {g.titre && <h2 className="art-jour">{g.titre.charAt(0).toUpperCase() + g.titre.slice(1)}<span className="muted">{g.rows.length} article{g.rows.length > 1 ? "s" : ""}</span></h2>}
+          <ul className="art-liste">
+            {g.rows.map((r) => {
+              const im = IMPACT[String(r.impact_type)];
+              const n = Number(r.score ?? 0);
+              return (
+                <li key={String(r.id)} className={r.avis === "utile" ? "avis-ok" : r.avis === "hors_sujet" ? "avis-ko" : ""}>
+                  <div className="art-c">
+                    <div className="art-tags">
+                      {im && <span className={`ed-impact ${im[0]}`}>{im[1]}{r.impact_niveau ? <small>{String(r.impact_niveau)}</small> : null}</span>}
+                      {r.theme && <span className="art-theme">{String(r.theme)}</span>}
+                    </div>
+                    {r.url ? <a className="art-t" href={String(r.url)} target="_blank" rel="noreferrer">{String(r.titre)}</a> : <span className="art-t">{String(r.titre)}</span>}
+                    <div className="ed-art-m">
+                      {r.source && <span>{String(r.source)}</span>}
+                      {tri !== "date" && <span>{fmt(String(r.date_envoi))}</span>}
+                      {n > 0 && <span className="ed-note" aria-label={`Note ${n} sur 5`} title={`Note ${n}/5`}>{[1, 2, 3, 4, 5].map((i) => <i key={i} className={i <= n ? "on" : ""} />)}</span>}
+                    </div>
+                  </div>
+                  <div className="art-act">
+                    <div className="art-vote" role="group" aria-label={`Pertinence de « ${r.titre} »`}>
+                      {([["utile", "Pertinent", "ok", false], ["hors_sujet", "Hors sujet", "ko", true]] as const).map(([v, label, cls, bas]) => (
+                        <form key={v} action={noterArticle}>
+                          <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={String(r.id)} />
+                          <input type="hidden" name="valeur" value={v} /><input type="hidden" name="retour" value={ici} />
+                          <button className={`${cls}${r.avis === v ? " on" : ""}`} type="submit" aria-pressed={r.avis === v} title={r.avis === v ? "Cliquer pour retirer votre avis" : label}>
+                            <Ico d={pouce} bas={bas} /><span>{label}</span>
+                          </button>
+                        </form>
+                      ))}
+                    </div>
+                    <form action={supprimerArticle}>
+                      <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={String(r.id)} /><input type="hidden" name="retour" value={ici} />
+                      <button className="art-suppr" type="submit" aria-label={`Supprimer « ${r.titre} » de l'historique`} title="Supprimer de l'historique">
+                        <Ico d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M10 11v6M14 11v6" />
+                      </button>
                     </form>
-                  ))}
-                </div>
-              </td>
-              <td data-label="" data-actions="">
-                <form action={supprimerArticle}>
-                  <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={String(r.id)} /><input type="hidden" name="retour" value={ici} />
-                  <button className="btn s d" type="submit" aria-label={`Supprimer « ${r.titre} » de l'historique`} title="Supprimer de l'historique">Supprimer</button>
-                </form>
-              </td>
-            </tr>
-          );
-        })}{!rows.length && <tr><td data-vide="" colSpan={7} className="muted">Aucun article pour ce filtre.</td></tr>}</tbody>
-      </table></div></section>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
       {tous.length > 0 && (
         <details className="card danger">
           <summary><strong>Effacer tout l&apos;historique</strong> <span className="muted">({tous.length} articles)</span></summary>

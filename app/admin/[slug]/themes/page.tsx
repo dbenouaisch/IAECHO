@@ -63,7 +63,7 @@ export default async function Themes({ params, searchParams }: { params: Promise
           <details className="averif" open={n <= 2}>
             <summary>
               <span className="averif-ico" aria-hidden="true">!</span>
-              <span className="averif-t"><strong>{n} point{n > 1 ? "s" : ""} à vérifier</strong><span className="muted"> · sans effet sur le contenu du mail, mais du budget de recherche gaspillé</span></span>
+              <span className="averif-t"><strong>{n} point{n > 1 ? "s" : ""} à vérifier</strong>{partages.length > 0 && <span className="muted"> · sans effet sur le contenu du mail, mais du budget de recherche gaspillé</span>}</span>
               <svg className="averif-chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
             </summary>
             <ul className="averif-l">
@@ -86,7 +86,7 @@ export default async function Themes({ params, searchParams }: { params: Promise
                 <li><div className="averif-c"><div><strong>{st.illisibles.size} flux illisible{st.illisibles.size > 1 ? "s" : ""}</strong> <span className="muted">au dernier passage</span></div><div className="chips">{[...st.illisibles].map((f) => <span key={f}>{f}</span>)}</div></div><Link className="btn s" href={`/admin/${slug}/sources`}>Voir les sources</Link></li>
               )}
             </ul>
-            <p className="averif-n muted">Une recherche sans précision ramène les mêmes pages que toute autre qui partage ses mots-clés. Retirez le mot de l&apos;une, ou donnez-lui des précisions. Les doublons ne passent de toute façon jamais dans le mail.</p>
+            {partages.length > 0 && <p className="averif-n muted">Une recherche sans précision ramène les mêmes pages que toute autre qui partage ses mots-clés. Retirez le mot de l&apos;une, ou donnez-lui des précisions. Les doublons ne passent de toute façon jamais dans le mail.</p>}
           </details>
         );
       })()}
@@ -134,7 +134,7 @@ export default async function Themes({ params, searchParams }: { params: Promise
         return (
           <section key={x.id} id={`th-${x.id}`} className={`card theme${x.actif ? "" : " off"}`}>
             <header className="theme-h">
-              <form action={toggleTheme}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={x.id} /><button className={`switch${x.actif ? " on" : ""}`} type="submit" role="switch" aria-checked={x.actif} aria-label={`${x.nom} : ${x.actif ? "actif" : "inactif"}`}><span /></button></form>
+              <form action={toggleTheme}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={x.id} /><button className={`switch${x.actif ? " on" : ""}`} type="submit" role="switch" aria-checked={x.actif} aria-label={`${x.nom} : ${x.actif ? "actif" : "inactif"}`}><span className="knob" /></button></form>
               <div className="theme-t"><h2>{x.nom}</h2>
                 <div className="muted">{x.recherches.length} recherche{x.recherches.length > 1 ? "s" : ""} · {e ? <><strong>{e.n}</strong> article{e.n > 1 ? "s" : ""} en 30 j, dernier {fmtJ(e.dernier)}</> : "aucun article en 30 j"}</div></div>
               <div className="row" style={{ gap: 6 }}>
@@ -146,7 +146,7 @@ export default async function Themes({ params, searchParams }: { params: Promise
             <ul className="rech">
               {x.recherches.map((r) => (
                 <li key={r.id} className={r.actif ? "" : "off"}>
-                  <form action={toggleRecherche}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={r.id} /><button className={`switch sm${r.actif ? " on" : ""}`} type="submit" role="switch" aria-checked={r.actif} aria-label={`${r.nom} : ${r.actif ? "active" : "inactive"}`}><span /></button></form>
+                  <form action={toggleRecherche}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={r.id} /><button className={`switch sm${r.actif ? " on" : ""}`} type="submit" role="switch" aria-checked={r.actif} aria-label={`${r.nom} : ${r.actif ? "active" : "inactive"}`}><span className="knob" /></button></form>
                   <div className="rech-c">
                     <div className="rech-n"><strong>{r.nom}</strong>{r.priorite === "haute" && x.priorite !== "haute" && <span className="tag warn">haute</span>}</div>
                     <div className="chips">{r.auto && <span className="auto">+ {AUTO[r.auto] ?? r.auto} ({motsAuto(r, cfg).length})</span>}{r.mots_cles.slice(0, 8).map((m) => <span key={m}>{m}</span>)}{r.mots_cles.length > 8 && <span>+{r.mots_cles.length - 8}</span>}{!r.mots_cles.length && !r.auto && <span className="tag ko">aucun mot-clé</span>}</div>
