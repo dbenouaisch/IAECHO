@@ -30,7 +30,7 @@ function trier(rows: Row[], tri: Tri, ordre: "asc" | "desc") {
   });
 }
 
-export type SP = { vue?: string; tri?: string; ordre?: string; impact?: string; vide?: string; erreur?: string };
+export type SP = { vue?: string; par?: string; tri?: string; ordre?: string; impact?: string; vide?: string; erreur?: string };
 
 export default async function Articles({ slug, sp }: { slug: string; sp: SP }) {
   const tri: Tri = TRIS.includes(sp.tri as Tri) ? (sp.tri as Tri) : "date";

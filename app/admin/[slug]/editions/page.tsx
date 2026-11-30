@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { executions, published, tenantBySlug } from "@/lib/config";
 import { sql } from "@/lib/db";
 import Articles, { type SP } from "./Articles";
@@ -33,6 +34,29 @@ function Note({ n }: { n: number | null }) {
   );
 }
 
+type Par = "semaine" | "mois" | "annee";
+const PAR: [Par, string][] = [["semaine", "Semaine"], ["mois", "Mois"], ["annee", "Année"]];
+// Profondeur d'historique affichée pour chaque regroupement.
+const PROFONDEUR: Record<Par, { n: number; jours: number }> = { semaine: { n: 60, jours: 70 }, mois: { n: 200, jours: 190 }, annee: { n: 800, jours: 760 } };
+
+/** Date du jour à Paris, en AAAA-MM-JJ. */
+const jourParis = (d: string | Date) => new Date(d).toLocaleDateString("en-CA", TZ);
+const fmtJM = (iso: string, opt: Intl.DateTimeFormatOptions) => new Date(iso + "T12:00:00Z").toLocaleDateString("fr-FR", { timeZone: "UTC", ...opt });
+
+/** Clé et libellé du groupe (semaine du lundi au dimanche, mois, année) d'une édition. */
+function groupe(d: string, par: Par): { cle: string; titre: string } {
+  const j = jourParis(d);
+  if (par === "annee") return { cle: j.slice(0, 4), titre: j.slice(0, 4) };
+  if (par === "mois") return { cle: j.slice(0, 7), titre: maj(fmtJM(j.slice(0, 7) + "-15", { month: "long", year: "numeric" })) };
+  const u = new Date(j + "T12:00:00Z");
+  const lundi = new Date(u.getTime() - ((u.getUTCDay() + 6) % 7) * 864e5);
+  const dimanche = new Date(lundi.getTime() + 6 * 864e5);
+  const l = lundi.toISOString().slice(0, 10), dm = dimanche.toISOString().slice(0, 10);
+  const memeMois = l.slice(0, 7) === dm.slice(0, 7);
+  const titre = `Semaine du ${fmtJM(l, memeMois ? { day: "numeric" } : { day: "numeric", month: "long" })} au ${fmtJM(dm, { day: "numeric", month: "long", year: "numeric" })}`;
+  return { cle: l, titre };
+}
+
 export default async function Editions({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<SP> }) {
   const { slug } = await params;
   const sp = await searchParams;
@@ -42,10 +66,12 @@ export default async function Editions({ params, searchParams }: { params: Promi
     return (<><EnTete slug={slug} actif="articles" /><Articles slug={slug} sp={sp} /></>);
   }
 
+  const par: Par = sp.par === "mois" || sp.par === "annee" ? sp.par : "semaine";
+  const prof = PROFONDEUR[par];
   const [rows, arts, p] = await Promise.all([
-    executions(t.id, 40),
+    executions(t.id, prof.n),
     sql()`SELECT id, date_envoi, theme, titre, url, source, score, impact_type, impact_niveau, destinataires FROM historique
-      WHERE tenant_id = ${t.id} AND date_envoi > now() - interval '60 days' ORDER BY date_envoi DESC`.then((r) => r as unknown as Art[]),
+      WHERE tenant_id = ${t.id} AND date_envoi > now() - make_interval(days => ${prof.jours}) ORDER BY date_envoi DESC`.then((r) => r as unknown as Art[]),
     published(t.id),
   ]);
   const annuaire = new Map<string, string>(((p?.data?.destinataires ?? []) as { email?: string; nom?: string }[])
@@ -59,12 +85,39 @@ export default async function Editions({ params, searchParams }: { params: Promi
     return arts.filter((a) => { const d = new Date(a.date_envoi).getTime(); return d >= debut && d <= fin; });
   };
 
+  const groupes: { cle: string; titre: string; rows: typeof rows }[] = [];
+  for (const e of rows) {
+    const g = groupe(e.created_at, par);
+    const der = groupes[groupes.length - 1];
+    if (der && der.cle === g.cle) der.rows.push(e); else groupes.push({ ...g, rows: [e] });
+  }
+  const premier = rows[0]?.id;
+  const base = `/admin/${slug}/editions`;
+
   return (
     <>
-      <EnTete slug={slug} actif="editions" />
+      <EnTete slug={slug} actif="editions" droite={
+        <nav className="onglets petit" aria-label="Regrouper par">
+          {PAR.map(([k, l]) => <Link key={k} className={k === par ? "on" : ""} aria-current={k === par ? "true" : undefined} href={k === "semaine" ? base : `${base}?par=${k}`}>{l}</Link>)}
+        </nav>
+      } />
 
+      {groupes.map((g, gi) => {
+        const envoyees = g.rows.filter((e) => e.statut === "succes" && e.mode === "reel");
+        const nbArts = envoyees.reduce((n, e) => n + (e.articles_retenus ?? 0), 0);
+        const nbMails = envoyees.reduce((n, e) => n + (e.mails_envoyes ?? 0), 0);
+        const echecs = g.rows.filter((e) => e.statut === "echec").length;
+        return (
+      <details key={g.cle} className="ed-groupe" open={par === "semaine" || gi === 0}>
+        <summary className="ed-groupe-h">
+          <span>{g.titre}</span>
+          <span className="ed-groupe-s">
+            {envoyees.length} édition{envoyees.length > 1 ? "s" : ""} envoyée{envoyees.length > 1 ? "s" : ""} · {nbArts} article{nbArts > 1 ? "s" : ""} · {nbMails} mail{nbMails > 1 ? "s" : ""}
+            {echecs > 0 && <span className="ko"> · {echecs} échec{echecs > 1 ? "s" : ""}</span>}
+          </span>
+        </summary>
       <div className="ed-liste">
-        {rows.map((e, idx) => {
+        {g.rows.map((e) => {
           const liste = e.mode === "reel" ? articlesDe(e) : [];
           const dests = [...new Set(liste.flatMap((a) => a.destinataires ?? []))];
           const d = (e.details ?? {}) as Record<string, any>;
@@ -74,7 +127,7 @@ export default async function Editions({ params, searchParams }: { params: Promi
           const parImpact = { risque: 0, opportunite: 0, info: 0 } as Record<string, number>;
           for (const a of liste) parImpact[a.impact_type ?? "info"] = (parImpact[a.impact_type ?? "info"] ?? 0) + 1;
           return (
-            <details key={e.id} className={`ed ed-${cls}`} open={idx === 0}>
+            <details key={e.id} className={`ed ed-${cls}`} open={e.id === premier}>
               <summary>
                 <div className="ed-date" aria-hidden="true"><span className="j">{numJour(e.created_at)}</span><span className="m">{mois(e.created_at)}</span></div>
                 <div className="ed-main">
@@ -164,6 +217,9 @@ export default async function Editions({ params, searchParams }: { params: Promi
           );
         })}
       </div>
+      </details>
+        );
+      })}
       {!rows.length && <div className="empty"><div className="empty-ico" aria-hidden="true">📬</div><strong>Aucune édition pour l&apos;instant</strong><span>La première apparaîtra ici après le prochain passage d&apos;Echo.</span></div>}
     </>
   );
