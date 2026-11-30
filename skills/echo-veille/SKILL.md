@@ -98,7 +98,7 @@ Avec `consignes.contexte_entreprise`, `consignes.criteres_pertinence` et, si ell
 - **note** de 1 à 5 (5 = change une décision des dirigeants) ;
 - **résumé** de 2 à 3 phrases, rédigé avec tes propres mots (pas de citation de plus de quelques mots) ;
 - **impact** : type `opportunite` | `info` | `risque`, niveau `fort` | `moyen` | `faible`, centré sur l'entreprise du client ;
-- **action suggérée** courte, adaptée au rôle du lecteur si utile.
+- **action suggérée** courte, pour l'entreprise (elle sert aux lecteurs sans rôle). L'action propre à chaque rôle est écrite à l'étape 5.
 - **proximité** : si le fait concerne une ville, un département ou une zone où le client a une implantation (`entreprise.implantations`), le dire : « centre de Boulogne-Billancourt (92) ». Un concurrent nommé dans `entreprise.concurrents` qui ouvre, ferme, recrute ou change d'offre est toujours au moins « info · moyen », et « risque · fort » s'il est à proximité d'une implantation.
 - **dossier** : si le fait relève d'un dossier suivi (`echo_lire_dossiers`), le nommer ; s'il s'agit d'un sujet nouveau qui va durer plusieurs semaines et compter pour l'entreprise (projet de loi, réforme, mouvement d'un concurrent majeur), prévoir d'ouvrir un dossier à l'étape 7.
 - **chiffrer l'enjeu** quand `entreprise.chiffres_cles` le permet (« concerne environ 40 % de vos ventes »), sinon le qualifier.
@@ -111,7 +111,7 @@ Avec `consignes.contexte_entreprise`, `consignes.criteres_pertinence` et, si ell
 
 Un article entre dans le mail d'un destinataire si **sa note pour lui** ≥ le seuil de son thème : `apprentissage.seuils_par_theme[thème].seuil` s'il existe, sinon `analyse.score_min` (au plus `analyse.max_articles` par mail, triés par thème, priorité haute d'abord, puis par note). Un article retenu pour au moins un lecteur est « retenu » ; rejet `note_insuffisante` (aucun lecteur) ou `plafond` pour les autres. Dans le journal, `details.ajustements_lecteurs` = `{ "<e-mail>": { "retires": n, "ajoutes": n } }`.
 
-Si `analyse.essentiel_du_jour` : rédiger « L'essentiel du jour » selon `consignes.essentiel_du_jour`.
+Si `analyse.essentiel_du_jour` : rédiger « L'essentiel du jour » selon `consignes.essentiel_du_jour`. C'est l'essentiel commun, pour les lecteurs sans rôle ; un lecteur qui a un rôle reçoit le sien (étape 5).
 
 **À faire cette semaine** : parmi les signaux retenus, dégager 0 à 3 actions concrètes à recommander (pas « surveiller ») : titre à l'impératif, responsable sous forme de rôle (Direction, Réseau, Marketing, Finance, RH, Achats…), échéance si elle existe, enjeu chiffré ou qualifié. Ne pas répéter une recommandation renvoyée par `echo_lire_actions`, sauf si un fait nouveau la relance : la reformuler alors et ajouter dans `enjeu` « déjà signalé le <date> ». Personne ne tient de registre : ne jamais écrire qu'une action est « faite », « ouverte » ou « en retard ». Les jours calmes, aucune action : ne rien inventer.
 Toute autre consigne de `consignes` (ton, style, sujets à suivre…) s'applique à l'analyse et à la rédaction.
@@ -127,10 +127,16 @@ En mode `test`, ajouter en bas du mail une ligne « Chiffres du test » : collec
 
 Un mail par destinataire `actif` (en mode test : un mail par adresse de test, contenu = tous les thèmes, notes de base). Limiter aux thèmes du destinataire et aux articles retenus **pour lui** (note par destinataire) ; `score` = sa note à lui. Format `essentiel` : l'essentiel du jour + les articles d'impact fort seulement.
 
+**Lecteur qui a un rôle** (`destinataires[].role` non vide : « RH », « Relation ORL et Qualité », « DAF et contrôle de gestion »…) : son mail est écrit pour son métier, sans rien changer à la sélection, aux notes, aux résumés ni à « À faire cette semaine ».
+- `action` de chaque article : une action concrète que **ce rôle** peut mener (« RH » : l'équipe, le recrutement, la formation ; « Qualité » : procédures, conformité, prescripteurs ; « DAF » : coûts, chiffre d'affaires, conditions d'achat). Si ce rôle n'a rien à faire sur cet article, laisser `action` vide plutôt que de forcer. Ne jamais inventer de chiffre.
+- `essentiel` : son propre essentiel, 3 à 5 points tirés des mêmes faits, choisis et formulés pour ce rôle, le plus important pour lui d'abord. Un rôle concerné par rien de notable aujourd'hui reçoit un seul point : « Rien qui demande une décision de votre part aujourd'hui ».
+- Le serveur ouvre alors le mail sur un bloc « Pour vous » qui reprend ses actions, et range d'abord, dans chaque thème, les articles où il a une action : ne pas le refaire dans `essentiel`.
+- Rôle vide : action et essentiel communs, comme avant. En mode test, sans destinataire réel, garder l'essentiel commun.
+
 **La mise en page est faite par le serveur Echo** : pour chaque destinataire, appeler `echo_composer_mail` avec :
 - `mode`, `destinataire_email`, `prenom` (premier mot du nom du destinataire) ;
 - `essentiel` : liste de points `{ sujet (2 à 5 mots), texte (une phrase : ce que ça change et l'action ou l'échéance) }`, 3 à 5 au plus, le plus important d'abord ;
-- `articles` : pour chacun `theme` (nom exact du thème), `titre`, `url`, `source`, `date` lisible (« 20 novembre »), `score`, `impact_type` (`opportunite` | `info` | `risque`), `impact_niveau`, `resume` (2 à 3 phrases), `pour_entreprise` (une phrase), `action` (action suggérée courte), `confirmations` (nombre de sources), `proximite` (implantation concernée), `dossier` ;
+- `articles` : pour chacun `theme` (nom exact du thème), `titre`, `url`, `source`, `date` lisible (« 20 novembre »), `score`, `impact_type` (`opportunite` | `info` | `risque`), `impact_niveau`, `resume` (2 à 3 phrases), `pour_entreprise` (une phrase), `action` (action suggérée courte, celle du rôle du destinataire s'il en a un), `confirmations` (nombre de sources), `proximite` (implantation concernée), `dossier` ;
 - `tendances_analyses` : seulement si `tendances_emergentes.a_signaler` (réponse de `echo_lire_configuration`) n'est pas vide. Pour chaque tendance, relire ses articles et écrire `{ nom, analyse }` : **une phrase** qui dit ce que ces articles montrent ensemble et ce que cela change pour l'entreprise (citer les villes du client concernées s'il y en a). Ne rien affirmer que les articles ne disent pas. Si l'addition ne montre rien de réel (homonyme, même dépêche reprise par plusieurs sites), le dire en une phrase. Le bloc « Tendances émergentes » est mis en page par le serveur : ne pas le répéter dans `essentiel`, sauf si la tendance appelle une décision ;
 - `decisions` : les actions recommandées de l'étape 4 (titre, responsable, echeance lisible, enjeu), affichées dans le bloc « À faire cette semaine » ;
 - le jour du récap : `dossiers` = `[{ nom, etat, echeance }]` ;

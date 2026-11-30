@@ -35,6 +35,8 @@ export type DonneesMail = {
   ordreThemes: string[];
   mode: "test" | "reel";
   prenom?: string;
+  /** Rôle du lecteur (destinataires[].role) : s'il est renseigné, le mail ouvre sur « Pour vous » et range d'abord, dans chaque thème, les articles qui ont une action. */
+  role?: string | null;
   dateLongue: string; // « lundi 23 novembre 2026 »
   dateObjet: string; // « lundi 23 novembre »
   essentiel: { sujet?: string; texte: string }[];
@@ -102,8 +104,13 @@ export function rendreMail(d: DonneesMail): { html: string; texte: string; objet
 
   // Tri : thèmes dans l'ordre de la configuration (priorité), puis impact fort d'abord, puis note.
   const ordre = (t: string) => { const i = d.ordreThemes.indexOf(t); return i < 0 ? 999 : i; };
-  const articles = [...d.articles].sort((a, b) => ordre(a.theme) - ordre(b.theme)
+  const role = String(d.role ?? "").trim();
+  const aAction = (a: ArticleMail) => (role && String(a.action ?? "").trim() ? 0 : 1);
+  const articles = [...d.articles].sort((a, b) => ordre(a.theme) - ordre(b.theme) || aAction(a) - aAction(b)
     || (rangNiveau[a.impact_niveau ?? ""] ?? 3) - (rangNiveau[b.impact_niveau ?? ""] ?? 3) || (b.score ?? 0) - (a.score ?? 0));
+  // « Pour vous » : les actions du lecteur, les plus importantes d'abord (impact, puis note), cinq au plus.
+  const pourVous = role ? [...articles].filter((a) => String(a.action ?? "").trim())
+    .sort((a, b) => (rangNiveau[a.impact_niveau ?? ""] ?? 3) - (rangNiveau[b.impact_niveau ?? ""] ?? 3) || (b.score ?? 0) - (a.score ?? 0)).slice(0, 5) : [];
   const themes: string[] = [];
   articles.forEach((a) => { if (!themes.includes(a.theme)) themes.push(a.theme); });
   const compte = (k: string) => articles.filter((a) => impactDe(a.impact_type)[2] === IMPACTS[k][2]).length;
@@ -161,6 +168,12 @@ ${themes.map((th) => { const k = articles.filter((a) => a.theme === th).length; 
 <div style="${fT}font-size:17px;line-height:22px;font-weight:800;color:${B};padding-bottom:8px;">L'essentiel du jour</div>
 ${d.essentiel.map((p) => `<div style="${fX}font-size:15px;line-height:22px;color:${T};padding:0 0 8px 0;"><span style="color:${A};font-weight:800;">▸</span>&nbsp;${p.sujet ? `<strong style="color:${B};">${esc(p.sujet)}</strong>&nbsp;: ` : ""}${esc(p.texte)}</div>`).join("")}
 </td></tr>`)}</td></tr>` : "";
+
+  const pourVousBloc = pourVous.length
+    ? `<tr><td style="padding:0 0 18px 0;">${tab(`<tr>${cell("#FFF7EF", "border-radius:10px;border:1px solid #F3D3B8;padding:14px 16px;",
+        `<div style="${fT}font-size:17px;line-height:22px;font-weight:800;color:${B};padding-bottom:2px;">Pour vous</div>
+<div style="${fX}font-size:12px;line-height:17px;color:#6B7486;padding-bottom:6px;">Les actions du jour pour votre rôle : ${esc(role)}</div>
+${pourVous.map((a, i) => `<div style="padding:8px 0;${i ? "border-top:1px solid #F3D3B8;" : ""}${fX}font-size:15px;line-height:22px;color:${T};"><span style="color:${A};font-weight:800;">▸</span>&nbsp;${esc(a.action)}<div style="font-size:13px;line-height:19px;padding:2px 0 0 18px;"><a href="${urlSure(a.lien_lire ?? a.url)}" style="color:${B};text-decoration:underline;">${esc(a.titre)}</a></div></div>`).join("")}`)}</tr>`)}</td></tr>` : "";
 
   const decisions = d.decisions?.length
     ? `<tr><td style="padding:0 0 18px 0;">${tab(`<tr>${cell(B, `border-radius:10px;padding:16px 18px;${fX}font-size:15px;line-height:22px;color:#FFFFFF;`,
@@ -225,7 +238,7 @@ ${d.mode === "test" ? `<tr>${cell("#FFF4D6", `color:#7A5300;${fX}font-size:12px;
 <tr><td colspan="2" bgcolor="${B}" style="background-color:${B};padding-top:6px;${fX}font-size:13px;line-height:18px;color:#D3D8E2;">${esc(I.sous_titre || "Veille")} · <strong style="color:#FFFFFF;">${esc(dateCap)}</strong></td></tr>`), "head")}</tr>
 <tr>${cell("#FFFFFF", "padding:18px 22px 6px 22px;", tab(`
 <tr><td style="${fX}font-size:16px;line-height:22px;color:${T};padding:0 0 12px 0;">Bonjour${d.prenom ? " " + esc(d.prenom) : ""},</td></tr>
-${vueEnsemble}${essentiel}${decisions}${tendancesBloc}${sommaire}${corps}${dossiersBloc}${recap}
+${vueEnsemble}${essentiel}${pourVousBloc}${decisions}${tendancesBloc}${sommaire}${corps}${dossiersBloc}${recap}
 ${d.chiffres_test ? `<tr><td style="padding:0 0 16px 0;">${tab(`<tr>${cell("#F7F8FA", `border-radius:8px;padding:10px 14px;${fX}font-size:12px;line-height:18px;color:#6B7486;`, `<strong>Chiffres du test&nbsp;:</strong> ${esc(d.chiffres_test)}`)}</tr>`)}</td></tr>` : ""}`), "pad")}</tr>
 <tr>${cell(B, `padding:16px 22px;${fX}font-size:12px;line-height:18px;color:#C9CED9;`,
 `<strong style="color:#FFFFFF;">${esc(agent)}</strong> · veille automatisée pour ${esc(d.entreprise)} à partir de sources publiques. Vérifiez l'article avant toute décision.${articles.some((a) => a.lien_utile) ? `<br>Vos clics « Utile » et « Hors sujet » affinent les prochaines éditions.` : ""}${articles.some((a) => a.lien_lire) ? `<br>Pour adapter ce bulletin à vos centres d'intérêt, ${esc(agent)} note les articles que vous ouvrez&nbsp;; ces données ne servent qu'à votre veille.` : ""}${d.contact ? `<br>Une remarque&nbsp;? <a href="mailto:${esc(d.contact)}" style="color:${A};">${esc(d.contact)}</a>` : ""}`, "pad")}</tr>
@@ -234,6 +247,7 @@ ${d.chiffres_test ? `<tr><td style="padding:0 0 16px 0;">${tab(`<tr>${cell("#F7F
   // Version texte
   const L: string[] = [`${agent} · ${I.sous_titre || "Veille"} — ${d.entreprise}`, d.dateLongue, "", `Bonjour${d.prenom ? " " + d.prenom : ""},`, ""];
   if (d.essentiel.length) { L.push("L'ESSENTIEL DU JOUR"); d.essentiel.forEach((p, i) => L.push(`${i + 1}. ${p.sujet ? p.sujet + " : " : ""}${p.texte}`)); L.push(""); }
+  if (pourVous.length) { L.push(`POUR VOUS (${role})`); pourVous.forEach((a, i) => L.push(`${i + 1}. ${a.action} — ${a.titre}`)); L.push(""); }
   if (d.decisions?.length) { L.push("À FAIRE CETTE SEMAINE"); d.decisions.forEach((x, i) => L.push(`${i + 1}. ${x.titre}${x.responsable ? ` — ${x.responsable}` : ""}${x.echeance ? ` — ${x.echeance}` : ""}`)); L.push(""); }
   if (d.tendances?.length) { L.push("TENDANCES ÉMERGENTES"); d.tendances.forEach((x) => { L.push(`- ${x.nom} (${x.type}) : ${x.constat}.${x.analyse ? " " + x.analyse : ""}${x.villes ? ` Villes où vous êtes présent citées : ${x.villes}.` : ""}`); x.articles.forEach((a) => L.push(`  ${a.titre}${a.url ? " — " + a.url : ""}`)); }); L.push(""); }
   for (const th of themes) {
