@@ -21,9 +21,17 @@ export default async function Themes({ params, searchParams }: { params: Promise
   const nbRecherches = themes.reduce((n, x) => n + x.recherches.length, 0);
 
   // Contrôles : un même mot-clé dans deux recherches, un thème que rien n'alimente.
-  const compte = new Map<string, string[]>();
-  for (const th of themes) for (const r of th.recherches) for (const m of r.mots_cles) { const k = m.trim().toLowerCase(); compte.set(k, [...(compte.get(k) ?? []), r.nom]); }
-  const partages = [...compte.entries()].filter(([, l]) => new Set(l).size > 1);
+  // Un mot du métier présent dans plusieurs recherches n'est pas un problème tant que leurs précisions les distinguent
+  // (« audioprothèse » + « décret » ≠ « audioprothèse » + « recrutement »). On ne signale que les recherches qui
+  // risquent de ramener les mêmes pages : l'une n'a aucune précision, ou elles partagent une précision.
+  type R = (typeof themes)[number]["recherches"][number];
+  const compte = new Map<string, R[]>();
+  for (const th of themes) for (const r of th.recherches) for (const m of r.mots_cles) { const k = m.trim().toLowerCase(); if (!(compte.get(k) ?? []).includes(r)) compte.set(k, [...(compte.get(k) ?? []), r]); }
+  const precs = (r: R) => new Set(r.precision.map((p) => p.trim().toLowerCase()).filter(Boolean));
+  const seRecouvrent = (a: R, b: R) => { const pa = precs(a), pb = precs(b); return !pa.size || !pb.size || [...pa].some((p) => pb.has(p)); };
+  const partages = [...compte.entries()]
+    .map(([m, l]) => [m, l.filter((a) => l.some((b) => b !== a && seRecouvrent(a, b))).map((r) => r.nom)] as [string, string[]])
+    .filter(([, l]) => l.length > 1);
   const sansRien = sources.length === 0 ? themes.filter((x) => x.actif && !x.recherches.some((r) => r.actif && (r.mots_cles.length || r.auto))) : [];
 
   const editTheme = id === "nouveau" ? { id: "", nom: "", actif: true, priorite: "normale" as const, fenetre_jours: 0 } : themes.find((x) => x.id === id) ?? null;
@@ -42,7 +50,7 @@ export default async function Themes({ params, searchParams }: { params: Promise
           <ul style={{ margin: "8px 0 0", paddingLeft: 18, fontSize: 14, lineHeight: 1.6 }}>
             {st.illisibles.size > 0 && <li><strong>{st.illisibles.size} flux illisible{st.illisibles.size > 1 ? "s" : ""}</strong> au dernier passage : {[...st.illisibles].join(", ")}. Vérifiez l&apos;adresse ou remplacez la source.</li>}
             {sansRien.map((x) => <li key={x.id}><strong>{x.nom}</strong> n&apos;a ni recherche active ni source : rien ne sera collecté.</li>)}
-            {partages.slice(0, 5).map(([m, l]) => <li key={m}>Le mot-clé <strong>« {m} »</strong> est dans les recherches {[...new Set(l)].join(" et ")} : les mêmes pages peuvent revenir deux fois.</li>)}
+            {partages.slice(0, 5).map(([m, l]) => <li key={m}>Le mot-clé <strong>« {m} »</strong> est dans les recherches {[...new Set(l)].join(" et ")}, sans précision qui les distingue : elles risquent de ramener les mêmes pages et d&apos;user deux recherches pour rien. Retirez-le de l&apos;une, ou donnez-leur des précisions différentes. (Les doublons sont de toute façon retirés du mail.)</li>)}
           </ul>
         </section>
       )}

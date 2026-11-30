@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sansDoublons } from "./doublons";
 import type { createMcpHandler } from "mcp-handler";
 import { sql } from "./db";
 import type { Tenant } from "./tenants";
@@ -188,6 +189,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
     async ({ mode, destinataires, articles }) => {
       if (mode === "test") return text({ archive: false, raison: "Mode test : rien n'est archivé." });
       const q = sql();
+      articles = sansDoublons(articles).articles;
       for (const a of articles) {
         let dossierId: number | null = null;
         if (a.dossier) {
@@ -545,6 +547,9 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         if (!ok) return text({ erreur: `En mode réel, ${email} doit être un destinataire actif de la configuration publiée.` });
       }
     }
+    // Garde-fou : un article ramené par deux recherches ne paraît qu'une fois (même adresse ou même titre).
+    const dd = sansDoublons(inp.articles);
+    inp = { ...inp, articles: dd.articles };
     const prio: Record<string, number> = { haute: 0, normale: 1, basse: 2 };
     const ordreThemes = [...(cfg.themes ?? [])]
       .map((t: any, i: number) => ({ nom: String(t.nom), r: (prio[String(t.priorite)] ?? 1) * 1000 + i }))
@@ -589,7 +594,9 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       contact: cfg.alertes?.email ?? null,
     });
     if (inp.mode === "reel") await enregistrerComposition(tenant.id, email, { essentiel: inp.essentiel, articles: inp.articles, decisions: inp.decisions, dossiers: inp.dossiers, recap: inp.recap }).catch((e) => console.error("composition", e));
-    return text({ a: email, objet: r.objet, html: r.html, texte: r.texte, consigne: "Envoyer avec Gmail send_message : to = a, subject = objet, htmlBody = html, body = texte, sans rien modifier." });
+    return text({ a: email, objet: r.objet, html: r.html, texte: r.texte,
+      ...(dd.retires.length ? { doublons_retires: dd.retires } : {}),
+      consigne: "Envoyer avec Gmail send_message : to = a, subject = objet, htmlBody = html, body = texte, sans rien modifier." + (dd.retires.length ? " Des doublons ont été retirés du mail (doublons_retires) : ne pas les archiver, les compter en doublon_edition dans le journal." : "") });
 };
 
   server.registerTool(
