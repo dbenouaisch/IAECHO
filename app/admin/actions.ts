@@ -163,7 +163,7 @@ export async function saveSources(f: FormData) {
       actif: !/^non/i.test(String(x.actif ?? "").trim()), filtre: /pertinent/i.test(String(x.filtre ?? "")) ? "pertinent" : "tout",
       exclure: String(x.exclure ?? "").split(",").map((y) => y.trim()).filter(Boolean), fenetre_jours: /jamais/i.test(String(x.fenetre ?? "")) ? 14 : 0 }))
       .filter((x) => /^https?:\/\//i.test(x.url) && !vus.has(x.url) && vus.add(x.url));
-  }, `/admin/${str(f, "slug")}/themes#sources`);
+  }, `/admin/${str(f, "slug")}/sources`);
 }
 
 export async function deleteTheme(f: FormData) {

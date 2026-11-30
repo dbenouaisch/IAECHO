@@ -3,30 +3,17 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { CONFIGURATION, GUIDE, PILOTAGE, VEILLE, estActif, type Groupe, type Lien } from "./navigation";
 
 type Client = { slug: string; nom: string };
 
-const ITEMS = [
-  ["", "Tableau de bord"],
-  ["/reglages", "Réglages"],
-  ["/identite", "Identité du mail"],
-  ["/entreprise", "Dossier d'entreprise"],
-  ["/themes", "Thèmes et sources"],
-  ["/destinataires", "Destinataires"],
-  ["/consignes", "Consignes à Claude"],
-  ["/tendances", "Tendances émergentes"],
-  ["/apprentissage", "Apprentissage"],
-  ["/dossiers", "Dossiers suivis"],
-  ["/retours", "Retours des lecteurs"],
-  ["/editions", "Éditions"],
-  ["/appareils", "Appareils connectés"],
-] as const;
+const GROUPES: Groupe[] = [PILOTAGE, VEILLE, ...CONFIGURATION.map((g) => ({ titre: `Configuration · ${g.titre}`, liens: g.liens }))];
 
 const I = {
   home: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z",
   themes: "M4 6h16M4 12h16M4 18h10",
-  people: "M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M21 19v-1a4 4 0 0 0-3-3.9M16 3.1a3.5 3.5 0 0 1 0 6.8",
-  thumbs: "M7 10v11M7 10l4-8a2.5 2.5 0 0 1 2.5 2.5V9h5.2a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 17.3 21H7m0-11H4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3",
+  send: "M22 2 11 13M22 2l-7 20-4-9-9-4z",
+  folder: "M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z",
   more: "M5 12h.01M12 12h.01M19 12h.01",
 };
 
@@ -70,14 +57,14 @@ export default function MobileNav({
   }, [ouvert]);
 
   const base = slug ? `/admin/${slug}` : "";
-  const actif = (href: string) => (href === "" ? path === base : path.startsWith(base + href));
-  const tabs: [string, string, string][] = [
-    ["", "Accueil", I.home],
-    ["/themes", "Thèmes", I.themes],
-    ["/destinataires", "Lecteurs", I.people],
-    ["/retours", "Retours", I.thumbs],
+  const actifL = (l: Lien) => estActif(path, base, l);
+  const tabs: [Lien, string, string][] = [
+    [PILOTAGE.liens[0], "Accueil", I.home],
+    [PILOTAGE.liens[1], "Éditions", I.send],
+    [PILOTAGE.liens[2], "Dossiers", I.folder],
+    [VEILLE.liens[0], "Thèmes", I.themes],
   ];
-  const dansTabs = tabs.some(([h]) => actif(h));
+  const dansTabs = tabs.some(([l]) => actifL(l));
 
   return (
     <>
@@ -105,10 +92,10 @@ export default function MobileNav({
 
       {slug && (
         <nav className="mtabs" aria-label="Navigation principale">
-          {tabs.map(([h, l, d]) => (
-            <Link key={h} href={base + h} className={actif(h) ? "on" : ""} aria-current={actif(h) ? "page" : undefined}>
+          {tabs.map(([l, txt, d]) => (
+            <Link key={l.href} href={base + l.href} className={actifL(l) ? "on" : ""} aria-current={actifL(l) ? "page" : undefined}>
               <Icon d={d} />
-              <span>{l}</span>
+              <span>{txt}</span>
             </Link>
           ))}
           <button type="button" className={!dansTabs || ouvert ? "on" : ""} onClick={() => setOuvert(true)} aria-expanded={ouvert} aria-haspopup="dialog">
@@ -136,14 +123,25 @@ export default function MobileNav({
                 </div>
               </div>
             )}
+            {slug && GROUPES.map((g) => (
+              <div key={g.titre}>
+                <div className="msheet-h">{g.titre}</div>
+                <div className="msheet-list">
+                  {g.liens.map((l) => (
+                    <Link key={l.href} href={base + l.href} className={actifL(l) ? "on" : ""} aria-current={actifL(l) ? "page" : undefined}>
+                      {l.label}
+                      <span aria-hidden="true">›</span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ))}
             {slug && (
-              <div className="msheet-list">
-                {ITEMS.map(([h, l]) => (
-                  <Link key={h} href={base + h} className={actif(h) ? "on" : ""} aria-current={actif(h) ? "page" : undefined}>
-                    {l}
-                    <span aria-hidden="true">›</span>
-                  </Link>
-                ))}
+              <div className="msheet-list" style={{ marginTop: 16 }}>
+                <Link href={base + GUIDE.href} className={actifL(GUIDE) ? "on" : ""} aria-current={actifL(GUIDE) ? "page" : undefined}>
+                  {GUIDE.label}
+                  <span aria-hidden="true">›</span>
+                </Link>
               </div>
             )}
             {(superAdmin || autres.length > 0) && (

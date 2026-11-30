@@ -48,7 +48,7 @@ Les listes Concurrents, Fournisseurs et Partenaires alimentent automatiquement l
 
 ### Étape 3 : thèmes, recherches et sources
 
-Console › **Thèmes et sources**.
+Console › **Thèmes et recherches** (recherches web) et **Sources et organismes** (flux RSS).
 
 1. **Thèmes** : les sections du bulletin (6 à 8 en général). Pour chacun, la priorité et la **Nouveauté** : « Fraîcheur habituelle » pour l'actualité, « Jamais vu » (14 jours) pour les sujets que la presse relaie tard, comme la réglementation.
 2. **Recherches** : sous chaque thème, ce qu'Echo cherche sur le web (mots-clés, précisions, mots à exclure). Une recherche peut se compléter automatiquement depuis le dossier d'entreprise.
@@ -116,7 +116,7 @@ Dans la barre du haut, **Publier** le brouillon. Le tableau de bord affiche ensu
 |---|---|
 | Client créé, jeton copié en lieu sûr | Console › Clients |
 | Dossier d'entreprise rempli | Console › Dossier d'entreprise |
-| Thèmes, recherches et sources réglés | Console › Thèmes et sources |
+| Thèmes, recherches et sources réglés | Console › Thèmes et recherches, Sources et organismes |
 | Consignes, identité, réglages, adresse d'alerte | Console › Consignes, Identité, Réglages |
 | Destinataires et leurs thèmes | Console › Destinataires |
 | Configuration publiée, vérifications vertes | Console › Tableau de bord |

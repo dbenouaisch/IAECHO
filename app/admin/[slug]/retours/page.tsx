@@ -41,6 +41,11 @@ export default async function Retours({ params, searchParams }: { params: Promis
 
   return (
     <>
+      <div className="row seg period" role="tablist" aria-label="Éditions et retours">
+        <Link role="tab" aria-selected={false} className="btn s" href={`/admin/${slug}/editions`}>Éditions</Link>
+        <Link role="tab" aria-selected={false} className="btn s" href={`/admin/${slug}/editions?vue=articles`}>Articles envoyés</Link>
+        <Link role="tab" aria-selected={true} className="btn s p" href={base}>Retours des lecteurs</Link>
+      </div>
       <div className="row between">
         <h1>Retours des lecteurs</h1>
         <div className="row seg period">{[7, 30, 90].map((j) => <Link key={j} className={`btn s ${j === jours ? "p" : ""}`} href={`${base}?jours=${j}`}>{j} jours</Link>)}</div>

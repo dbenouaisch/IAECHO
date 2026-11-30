@@ -22,6 +22,7 @@ export default async function Editions({ params, searchParams }: { params: Promi
     <div className="row seg period" role="tablist">
       <Link role="tab" aria-selected={vue === "editions"} className={`btn s ${vue === "editions" ? "p" : ""}`} href={base}>Éditions</Link>
       <Link role="tab" aria-selected={vue === "articles"} className={`btn s ${vue === "articles" ? "p" : ""}`} href={`${base}?vue=articles`}>Articles envoyés</Link>
+      <Link role="tab" aria-selected={false} className="btn s" href={`/admin/${slug}/retours`}>Retours des lecteurs</Link>
     </div>
   );
 

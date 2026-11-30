@@ -7,6 +7,7 @@ import { prochainesEcheances, valeur } from "@/lib/decision";
 import { envoyerEdition } from "../actions";
 import { Anneau, BarresJour, BarresTheme, COULEURS } from "../Graphiques";
 import Pitch from "../Pitch";
+import GuideCarte from "../GuideCarte";
 import { pitchClient, rapportClient } from "@/lib/pitch";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +43,8 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
         </div>
         <span className={`tag ${c.planning?.actif === false ? "warn" : "ok"}`} style={{ fontSize: 14 }}>{c.planning?.actif === false ? "En pause" : "Actif"}</span>
       </div>
+
+      <GuideCarte href={`/admin/${slug}/guide`} />
 
       {sp.envoi === "ok" && <section className="banner ok">Envoi lancé : Echo prépare l&apos;édition (5 à 7 minutes), puis l&apos;envoie aux destinataires actifs. Le résultat apparaîtra dans « Éditions ».{suivi && <> <a href={suivi} target="_blank" rel="noreferrer">Suivre dans Claude</a></>}</section>}
       {sp.envoi === "ko" && <section className="banner ko">{sp.msg ?? "L'envoi n'a pas pu être lancé."}</section>}
@@ -106,6 +109,18 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
         </div>
         {ech.length > 0 && <div style={{ marginTop: 14 }}><div className="resume-t" style={{ marginBottom: 6 }}>Échéances sous 14 jours</div><ul className="mini">{ech.map((e, i) => <li key={i}><strong>{new Date(e.date + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</strong> · {e.libelle} <span className="muted">({e.dossier})</span></li>)}</ul><Link href={`/admin/${slug}/dossiers`} style={{ fontSize: 13 }}>Tous les dossiers</Link></div>}
       </section>
+
+      {/* Bloc 2 ter : ce qu'Echo apprend (anciennes entrées du menu) */}
+      <div className="grid apprend">
+        <section className="card">
+          <div className="row between"><h2 style={{ margin: 0 }}>Tendances émergentes</h2><Link href={`/admin/${slug}/tendances`}>Voir les tendances</Link></div>
+          <p className="muted" style={{ margin: "6px 0 0" }}>{val.tendances ? `${val.tendances} tendance${val.tendances > 1 ? "s" : ""} détectée${val.tendances > 1 ? "s" : ""} sur 30 jours : concurrents, fournisseurs ou sujets cités de plus en plus souvent.` : "Aucune tendance détectée sur 30 jours. Echo signale un concurrent, un fournisseur ou un sujet cité de plus en plus souvent."}</p>
+        </section>
+        <section className="card">
+          <div className="row between"><h2 style={{ margin: 0 }}>Apprentissage</h2><Link href={`/admin/${slug}/apprentissage`}>Voir le détail</Link></div>
+          <p className="muted" style={{ margin: "6px 0 0" }}>Ce qu&apos;Echo ajuste seul à partir des éditions passées et des lectures : seuils de note par thème, recherches productives, sources apprises.</p>
+        </section>
+      </div>
 
       {/* Bloc 3 : graphiques */}
       <div className="grid two">

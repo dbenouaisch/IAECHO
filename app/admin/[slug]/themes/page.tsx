@@ -3,8 +3,7 @@ import { tenantBySlug, working } from "@/lib/config";
 import { AUTO, motsAuto } from "@/lib/references";
 import { statsThemes } from "@/lib/stats";
 import { estNouveau, vue } from "@/lib/themes";
-import TableauEditable from "../../TableauEditable";
-import { deleteRecherche, deleteTheme, saveRecherche, saveSources, saveTheme, toggleRecherche, toggleTheme } from "../../actions";
+import { deleteRecherche, deleteTheme, saveRecherche, saveTheme, toggleRecherche, toggleTheme } from "../../actions";
 
 const fmtJ = (d: string) => new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "short" });
 
@@ -33,7 +32,7 @@ export default async function Themes({ params, searchParams }: { params: Promise
 
   return (
     <>
-      <div className="row between"><h1>Thèmes et sources</h1><Link className="btn p" href={`${base}?id=nouveau`}>+ Ajouter un thème</Link></div>
+      <div className="row between"><h1>Thèmes et recherches</h1><Link className="btn p" href={`${base}?id=nouveau`}>+ Ajouter un thème</Link></div>
       <p className="muted" style={{ margin: 0 }}>Un <strong>thème</strong> est une section du mail. Une <strong>recherche</strong> est ce qu&apos;Echo cherche sur le web pour l&apos;alimenter. Les <strong>sources</strong> sont les flux lus chaque matin : Echo range chaque article dans le thème qui lui correspond. {themes.filter((x) => x.actif).length} thème{themes.filter((x) => x.actif).length > 1 ? "s" : ""}, {nbRecherches} recherche{nbRecherches > 1 ? "s" : ""}, {sources.length} source{sources.length > 1 ? "s" : ""}.</p>
       {!estNouveau(cfg) && themes.length > 0 && <section className="banner">Cette configuration utilise l&apos;ancien format (un thème = ses mots-clés et ses flux). Elle est affichée dans le nouveau ; elle y passera au premier enregistrement, sans rien perdre.</section>}
 
@@ -120,22 +119,7 @@ export default async function Themes({ params, searchParams }: { params: Promise
       })}
       {!themes.length && <div className="empty"><div className="empty-ico" aria-hidden="true">🗂️</div><strong>Aucun thème</strong><span>Créez votre premier thème : ce sera une section du mail.</span></div>}
 
-      <form action={saveSources} className="card sec" id="sources">
-        <input type="hidden" name="slug" value={slug} />
-        <header className="sec-h"><span className="sec-ico" aria-hidden="true">📡</span><div>
-          <h2>Sources lues chaque matin<span className={`compte${sources.length ? "" : " vide"}`}>{sources.length}</span></h2>
-          <p className="muted">Flux RSS de la presse et des sites officiels : datés, plus fiables que la recherche web. « Tout garder » pour une source de votre métier ; « Pertinent seulement » pour une source généraliste, dont Echo ne garde que ce qui se rapporte à une recherche.</p>
-        </div></header>
-        <TableauEditable name="sources" libelleLigne="source" colonnes={[
-          { cle: "url", libelle: "Adresse du flux", requis: true, largeur: "36%", placeholder: "https://site.fr/feed/" },
-          { cle: "nom", libelle: "Nom", largeur: "18%", placeholder: "Nom du média", demi: true },
-          { cle: "filtre", libelle: "Filtre", largeur: "170px", placeholder: "Tout garder", options: ["Tout garder", "Pertinent seulement"], demi: true },
-          { cle: "fenetre", libelle: "Nouveauté", largeur: "150px", placeholder: "Habituelle", options: ["Habituelle", "Jamais vu (14 jours)"], demi: true },
-          { cle: "exclure", libelle: "Mots à exclure", placeholder: "séparés par des virgules" },
-          { cle: "actif", libelle: "Active", largeur: "90px", placeholder: "Oui", options: ["Oui", "Non"] },
-        ]} initial={sources.map((s) => ({ url: s.url, nom: s.nom, filtre: s.filtre === "pertinent" ? "Pertinent seulement" : "Tout garder", fenetre: s.fenetre_jours ? "Jamais vu (14 jours)" : "Habituelle", exclure: s.exclure.join(", "), actif: s.actif ? "Oui" : "Non" }))} />
-        <div className="row"><button className="btn p" type="submit">Enregistrer les sources dans le brouillon</button></div>
-      </form>
+      <p className="muted" style={{ margin: 0 }}>Les flux RSS lus chaque matin et les organismes à surveiller sont dans <Link href={`/admin/${slug}/sources`}>Sources et organismes</Link>.</p>
     </>
   );
 }

@@ -47,7 +47,7 @@ Un seul déploiement sert tous les clients. Chaque client a son espace (`tenants
 
 Adresse : `/admin` (connexion sur `/login`). Activée par la variable `ECHO_ADMIN_PASSWORD` (12 caractères minimum).
 
-Écrans : tableau de bord (exécutions, versions), réglages et identité, thèmes et sources, destinataires, consignes à Claude, historique, journal des exécutions. Toute modification va dans un **brouillon** ; les éditions n'utilisent que la version **publiée**. Une version archivée peut être restaurée dans un brouillon.
+Menu en trois groupes : **Pilotage** (tableau de bord avec tendances et apprentissage, éditions et retours des lecteurs, dossiers suivis), **Veille** (thèmes et recherches, sources et organismes) et **Configuration**, repliée par défaut (dossier d'entreprise, consignes à Claude, planning et réglages, appareils connectés, destinataires, identité du mail). Le guide « Comment utiliser Echo » (`/admin/<client>/guide`) présente ce menu selon le rôle : dirigeant lecteur, responsable de veille, administrateur. Toute modification va dans un **brouillon** ; les éditions n'utilisent que la version **publiée**. Une version archivée peut être restaurée dans un brouillon.
 
 ## Retours des lecteurs
 
