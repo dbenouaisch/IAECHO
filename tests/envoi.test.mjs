@@ -47,3 +47,16 @@ test("erreurs SMTP lisibles", () => {
   assert.match(e.erreurLisible(Object.assign(new Error("Invalid login: 535-5.7.8"), { code: "EAUTH" })), /mot de passe/);
   assert.match(e.erreurLisible(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNECTION" })), /injoignable/);
 });
+
+test("mode préparation : seules les adresses d'essai passent", async () => {
+  const p = await import("../lib/preparation.ts");
+  delete process.env.ECHO_PREPARATION_ADRESSES;
+  assert.equal(p.enPreparation(), false);
+  assert.equal(p.refusPreparation("lecteur@exemple.fr"), null);
+  process.env.ECHO_PREPARATION_ADRESSES = " Dan@Gmail.com, test@exemple.fr ";
+  assert.equal(p.enPreparation(), true);
+  assert.deepEqual(p.adressesPreparation(), ["dan@gmail.com", "test@exemple.fr"]);
+  assert.equal(p.refusPreparation("DAN@gmail.com"), null);
+  assert.match(p.refusPreparation("laurent@hotmail.com"), /Mode préparation/);
+  delete process.env.ECHO_PREPARATION_ADRESSES;
+});

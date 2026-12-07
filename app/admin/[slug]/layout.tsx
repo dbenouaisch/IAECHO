@@ -1,3 +1,4 @@
+import { adressesPreparation, enPreparation, MESSAGE_PREPARATION } from "@/lib/preparation";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireTenantAccess } from "@/lib/auth";
@@ -70,6 +71,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
             <form action={logout}><button className="btn s" type="submit">Se déconnecter</button></form>
           </div>
         </header>
+        {enPreparation() && <div className="banner" role="status" style={{ margin: "12px 24px 0" }}><strong>Mode préparation.</strong> {MESSAGE_PREPARATION} Adresses d&apos;essai : {adressesPreparation().join(", ")}.</div>}
         <div className="content">
           <div className="wrap">{children}</div>
         </div>

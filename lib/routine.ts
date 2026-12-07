@@ -1,3 +1,4 @@
+import { enPreparation } from "./preparation";
 import { dechiffrer } from "./crypto";
 import { sql } from "./db";
 
@@ -11,6 +12,7 @@ export type ResultatEnvoi = { ok: true; session_url?: string } | { ok: false; er
 export async function envoyerMaintenant(tenantId: number, par: string, emails?: string[], fiches?: Record<string, unknown>[]): Promise<ResultatEnvoi> {
   const rows = (await sql()`SELECT routine_url, routine_token_enc, envoi_manuel_le FROM tenants WHERE id = ${tenantId}`) as { routine_url: string | null; routine_token_enc: string | null; envoi_manuel_le: string | null }[];
   const r = rows[0];
+  if (enPreparation()) return { ok: false, erreur: "Mode préparation : « Envoyer maintenant » est désactivé sur ce serveur jusqu'à la bascule (il déclencherait l'édition réelle de l'ancien serveur)." };
   if (!r?.routine_url || !r.routine_token_enc) return { ok: false, erreur: "L'envoi immédiat n'est pas configuré pour ce client." };
   if (r.envoi_manuel_le && Date.now() - new Date(r.envoi_manuel_le).getTime() < DELAI_MIN_MINUTES * 60e3)
     return { ok: false, erreur: `Un envoi a déjà été demandé il y a moins de ${DELAI_MIN_MINUTES} minutes.` };

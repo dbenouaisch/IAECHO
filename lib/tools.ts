@@ -20,6 +20,7 @@ import { surveillerPrimaires } from "./primaires";
 import { enregistrerComposition, reprendreEdition, confirmerReprise } from "./reprise";
 import { completerVeille } from "./completer";
 import { envoyerMail, lireEnvoi } from "./envoi";
+import { adressesPreparation, refusPreparation } from "./preparation";
 import { cleDe } from "./emergence";
 import { aSignaler, etat as etatMemoire, marquerEmises, memoriser, noterAnalyses, phrase, LIBELLE } from "./emergence";
 import { proposerSuggestion } from "./consignes";
@@ -135,6 +136,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       const envoi = await lireEnvoi(tenant.id).catch(() => null);
       return text({
         client: tenant.nom, slug: tenant.slug, version: rows[0].version, publiee_le: rows[0].created_at, maintenant_paris: maintenant,
+        ...(adressesPreparation().length ? { preparation: { adresses_autorisees: adressesPreparation(), consigne: "Serveur en préparation (essai en parallèle de l'ancien serveur) : ne composer et n'envoyer qu'aux adresses autorisées, en traitant chacune comme un destinataire de la configuration ; ignorer les autres destinataires sans les signaler comme une erreur." } } : {}),
         envoi_mail: envoi?.actif
           ? { par: "serveur", consigne: "Envoi par le serveur Echo : pour chaque destinataire, appeler echo_envoyer_mail (mêmes paramètres que echo_composer_mail). Ne pas utiliser Gmail, sauf pour les destinataires que l'outil renvoie en repli (envoye = false, avec objet / html / texte)." }
           : { par: "claude", consigne: "Pour chaque destinataire : echo_composer_mail, puis Gmail send_message avec objet / html / texte tels quels." },
@@ -599,6 +601,8 @@ export function registerTools(server: McpServer, tenant: Tenant) {
     if (!rows.length) return text({ erreur: "Aucune configuration publiée pour ce client." });
     const cfg = rows[0].data;
     const email = inp.destinataire_email.trim().toLowerCase();
+    const refus = refusPreparation(email);
+    if (refus) return text({ erreur: refus });
     if (inp.mode === "reel") {
       const cible = await cibleEnCours(tenant.id);
       if (cible) {

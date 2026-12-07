@@ -1,6 +1,7 @@
 import nodemailer from "nodemailer";
 import { sql } from "./db";
 import { chiffrer, dechiffrer } from "./crypto";
+import { refusPreparation } from "./preparation";
 import { DEFAUT, erreurLisible, expediteur, problemes, transportOptions, type Reglages } from "./envoi-reglages";
 
 /**
@@ -51,6 +52,8 @@ export async function envoyerMail(tenantId: number, nomClient: string, m: Mail, 
     await sql()`INSERT INTO envois (tenant_id, a, objet, mode, statut, message_id, erreur)
       VALUES (${tenantId}, ${m.a}, ${m.objet.slice(0, 300)}, ${m.mode}, ${statut}, ${messageId}, ${erreur})`.catch((x) => console.error("envois", x));
   };
+  const refus = refusPreparation(m.a);
+  if (refus) return { envoye: false, erreur: refus };
   if (e.problemes.length) return { envoye: false, erreur: `Réglages d'envoi incomplets : ${e.problemes.join(" ")}` };
   if ((await envoyesAujourdhui(tenantId)) >= e.reglages.limite_jour) {
     const erreur = `Limite de ${e.reglages.limite_jour} envois par jour atteinte.`;

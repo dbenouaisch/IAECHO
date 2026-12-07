@@ -22,12 +22,16 @@ if [ ! -f .env ]; then
   NOUVEAU=
   if [ -z "$MDP" ]; then MDP=$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-20); NOUVEAU=1; fi
   [ ${#MDP} -ge 12 ] || { echo "Mot de passe trop court : 12 caractères au moins (la console reste fermée en dessous)."; exit 1; }
+  echo
+  echo "Essai en parallèle de Vercel (mode préparation) : ce serveur n'enverra qu'aux adresses indiquées, et « Envoyer maintenant » y sera bloqué."
+  read -rp "Adresses d'essai, séparées par des virgules (rien = mise en service directe) : " ESSAI
   umask 077
   cat > .env <<ENV
 DOMAINE=$DOMAINE
 ECHO_DB_PASSWORD=$ECHO_DB_PASSWORD
 ECHO_ADMIN_PASSWORD=$MDP
 ECHO_CLE_SECRETS=
+ECHO_PREPARATION_ADRESSES=$ESSAI
 ENV
   echo "Fichier ~/IAECHO/.env créé."
   [ -n "$NOUVEAU" ] && echo "Nouveau mot de passe de la console (à noter maintenant, il ne sera plus affiché) : $MDP"
@@ -54,5 +58,8 @@ done
 
 echo
 echo "Echo est en ligne : https://$DOMAINE/echo/admin"
+if grep -q '^ECHO_PREPARATION_ADRESSES=.\+' .env; then
+  echo "MODE PRÉPARATION : envois limités à $(grep '^ECHO_PREPARATION_ADRESSES=' .env | cut -d= -f2-). Bascule : docs/DEPLOIEMENT-VPS.md, section « Fin de l'essai »."
+fi
 echo "Connecteur Claude (MCP) : https://$DOMAINE/echo/api/mcp   (même jeton que sur Vercel si les données ont été reprises)"
 echo "État : https://$DOMAINE/echo/api/health"
