@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { randomToken, same, sign, verifyPassword } from "./crypto";
 import { ensureSchema, sql } from "./db";
-import { bloque, clesEssai, type Droits, FENETRE_ESSAIS_MINUTES, ipDuClient, normaliser, peutModifier } from "./comptes-regles";
+import { bloque, clesEssai, type Droits, FENETRE_ESSAIS_MINUTES, ipDuClient, MDP_MIN, normaliser, peutModifier } from "./comptes-regles";
 
 export const COOKIE = "echo_admin";
 
@@ -53,7 +53,7 @@ export async function tenterConnexion(candidate: string, identifiant = ""): Prom
 export async function checkPassword(candidate: string, identifiant = ""): Promise<Session | null> {
   const pw = candidate.trim();
   const id = identifiant.trim().toLowerCase();
-  if (!adminConfigured() || pw.length < 12) return null;
+  if (!adminConfigured() || pw.length < MDP_MIN) return null;
   if (same(pw, superPassword())) return { role: "super" };
   // L'identifiant est obligatoire pour un client : un mot de passe n'est jamais essayé sur tous les clients à la fois.
   if (!id) return null;

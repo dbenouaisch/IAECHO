@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { clearSession, tenterConnexion, requireAdmin, requireEcriture, requireSuper, revokeAll, revokeCompte, revokePrincipal, setSession } from "@/lib/auth";
-import { droitsValides, identifiantValide, normaliser } from "@/lib/comptes-regles";
+import { droitsValides, identifiantValide, MDP_MIN, normaliser } from "@/lib/comptes-regles";
 import { COLS } from "@/lib/entreprise";
 import { convertir, fenetre } from "@/lib/themes";
 import { type Cfg, configParDefaut, discardDraft, publishDraft, restoreVersion, saveWorking, tenantBySlug, working } from "@/lib/config";
@@ -385,7 +385,7 @@ export async function definirAcces(f: FormData) {
     if (pris.length) redirect(`/admin/clients?erreur=identifiant_pris&client=${t.slug}${ancre}`);
   }
   if (pw) {
-    if (pw.length < 12) redirect(`/admin/clients?erreur=mdp_court&client=${t.slug}${ancre}`);
+    if (pw.length < MDP_MIN) redirect(`/admin/clients?erreur=mdp_court&client=${t.slug}${ancre}`);
     if (pw !== pw2) redirect(`/admin/clients?erreur=mdp_diff&client=${t.slug}${ancre}`);
     const { salt, hash } = hashPassword(pw);
     await sql()`UPDATE tenants SET admin_salt = ${salt}, admin_hash = ${hash}, admin_mdp_enc = ${chiffrer(pw)}, admin_mdp_le = now(), admin_login = coalesce(${id || null}, admin_login, slug) WHERE id = ${t.id}`;
@@ -680,7 +680,7 @@ export async function supprimerIdee(f: FormData) {
 function motDePasseDuFormulaire(f: FormData): { pw: string; genere: boolean } | { erreur: "mdp_court" | "mdp_diff" } {
   if (str(f, "mdp_mode") !== "choisir") return { pw: randomPassword(), genere: true };
   const pw = str(f, "mot_de_passe").trim();
-  if (pw.length < 12) return { erreur: "mdp_court" };
+  if (pw.length < MDP_MIN) return { erreur: "mdp_court" };
   if (pw !== str(f, "confirmation").trim()) return { erreur: "mdp_diff" };
   return { pw, genere: false };
 }
