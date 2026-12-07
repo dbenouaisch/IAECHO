@@ -299,6 +299,12 @@ async function flash(label: string, valeur: string, slug?: string, bloc?: "acces
   });
 }
 
+/** Efface le mot de passe affiché une fois : appelé quand un mot de passe est choisi à la main, pour ne pas laisser
+ * à l'écran un ancien mot de passe généré (devenu faux) pendant les 5 minutes de vie du bandeau. */
+async function effacerFlash() {
+  (await cookies()).delete({ name: FLASH, path: chemin("/admin/clients") });
+}
+
 export async function oublierSecret(f?: FormData) {
   await requireSuper();
   (await cookies()).delete({ name: FLASH, path: chemin("/admin/clients") });
@@ -390,6 +396,7 @@ export async function definirAcces(f: FormData) {
     const { salt, hash } = hashPassword(pw);
     await sql()`UPDATE tenants SET admin_salt = ${salt}, admin_hash = ${hash}, admin_mdp_enc = ${chiffrer(pw)}, admin_mdp_le = now(), admin_login = coalesce(${id || null}, admin_login, slug) WHERE id = ${t.id}`;
     await revokePrincipal(t.slug);
+    await effacerFlash();
   } else if (id) {
     await sql()`UPDATE tenants SET admin_login = ${id} WHERE id = ${t.id}`;
   }
@@ -711,6 +718,7 @@ export async function creerCompte(f: FormData) {
   const { salt, hash } = hashPassword(m.pw);
   await sql()`INSERT INTO comptes (tenant_id, login, nom, droits, salt, hash) VALUES (${t.id}, ${login}, ${str(f, "nom").trim().slice(0, 80) || null}, ${droitsValides(str(f, "droits"))}, ${salt}, ${hash})`;
   if (m.genere) await flash(`Mot de passe de ${login} : à transmettre à part, il ne sera plus affiché`, m.pw, t.slug, "comptes");
+  else await effacerFlash();
   revalidatePath("/admin/clients");
   redirect(retourComptes(t.slug, m.genere ? "" : "ok=compte_cree"));
 }
@@ -723,6 +731,7 @@ export async function motDePasseCompte(f: FormData) {
   await sql()`UPDATE comptes SET salt = ${salt}, hash = ${hash}, mdp_le = now() WHERE id = ${c.id}`;
   await revokeCompte(c.id);
   if (m.genere) await flash(`Nouveau mot de passe de ${c.login} : à transmettre à part, il ne sera plus affiché`, m.pw, c.slug, "comptes");
+  else await effacerFlash();
   revalidatePath("/admin/clients");
   redirect(retourComptes(c.slug, m.genere ? "" : "ok=compte_mdp"));
 }
