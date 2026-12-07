@@ -57,7 +57,7 @@ export async function pilotage(tenantId: number, slug: string): Promise<Pilotage
       FROM avis WHERE tenant_id=${tenantId} AND updated_at > now() - interval '30 days'`,
     q`SELECT count(*) FILTER (WHERE valeur='utile')::int AS u, count(*) FILTER (WHERE valeur='hors_sujet')::int AS h
       FROM avis WHERE tenant_id=${tenantId} AND updated_at BETWEEN now() - interval '60 days' AND now() - interval '30 days'`,
-    q`SELECT date_envoi, destinataires, count(*)::int AS n FROM historique WHERE tenant_id=${tenantId} AND cardinality(destinataires) > 0
+    q`SELECT date_envoi, destinataires, count(*)::int AS n FROM historique WHERE tenant_id=${tenantId} AND (destinataires IS NULL OR cardinality(destinataires) > 0)
       GROUP BY date_envoi, destinataires ORDER BY date_envoi DESC LIMIT 1`,
     q`SELECT created_at, statut, mode, resume, erreur, details FROM executions WHERE tenant_id=${tenantId} ORDER BY created_at DESC LIMIT 60`,
     q`SELECT to_char(date_envoi AT TIME ZONE 'Europe/Paris', 'YYYY-MM-DD') AS jour, count(*)::int AS n FROM historique

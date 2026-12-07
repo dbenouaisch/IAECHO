@@ -26,7 +26,9 @@ export type PlanDuJour = {
 /** Le plan de l'édition du jour : lecteurs servis (avec leur rattrapage), lecteurs non servis, articles à rattraper. */
 export async function planDuJour(tenantId: number, cfg: Cfg, iso: string): Promise<PlanDuJour> {
   const { servis, nonServis } = lecteursDuJour(cfg, iso);
-  const manques = new Map(servis.map((d) => [email(d), joursManques(cfg, d, iso)]));
+  const auMoinsUnPerso = ((cfg?.destinataires ?? []) as Cfg[]).some((d) => d?.actif !== false && estPerso(d));
+  // Tant que tous les lecteurs suivent le planning général, rien ne change : pas de rattrapage.
+  const manques = new Map(servis.map((d) => [email(d), auMoinsUnPerso ? joursManques(cfg, d, iso) : []]));
   const debut = [...manques.values()].flat().sort()[0];
   const max = Math.max(1, Number(cfg?.analyse?.max_articles_rattrapage) || PLAFOND);
   let lignes: (LigneArchive & ArticleRattrapage)[] = [];
@@ -48,7 +50,7 @@ export async function planDuJour(tenantId: number, cfg: Cfg, iso: string): Promi
     servis: out,
     nonServis: nonServis.map((d) => ({ nom: String(d.nom ?? ""), email: email(d), prochain_envoi: (() => { const p = prochainJour(cfg, d, iso); return p ? dateLisible(p) : null; })() })),
     articles: lignes.filter((r) => retenus.has(r.id)).map((r) => ({ id: r.id, jour: r.jour, theme: r.theme, titre: r.titre, resume: r.resume, pour_entreprise: r.pour_entreprise, impact_type: r.impact_type, impact_niveau: r.impact_niveau, score: r.score })),
-    auMoinsUnPerso: ((cfg?.destinataires ?? []) as Cfg[]).some((d) => d?.actif !== false && estPerso(d)),
+    auMoinsUnPerso,
   };
 }
 

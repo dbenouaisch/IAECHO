@@ -124,6 +124,8 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       const sansRien = recuAujourdhui ? Object.entries(recuAujourdhui).filter(([, n]) => !n).map(([e]) => e) : [];
       // Planning par destinataire : hors envoi immédiat, seuls les lecteurs prévus aujourd'hui sont rendus, avec leur rattrapage.
       const plan = fiches ? null : await planDuJour(tenant.id, rows[0].data as Record<string, any>, aujourdhuiParis()).catch((e) => { console.error("planDuJour", e); return null; });
+      const derniereCollecte = plan ? ((await sql()`SELECT round(extract(epoch FROM now() - max(created_at)) / 3600)::int AS h FROM executions
+        WHERE tenant_id = ${tenant.id} AND mode = 'reel' AND coalesce(articles_collectes, 0) > 0`.catch(() => [])) as { h: number | null }[])[0]?.h ?? null : null;
       const lecteursDuPlan = plan ? plan.servis.map((s) => {
         const pub = ((donnees.destinataires as Record<string, unknown>[]) ?? []).find((d) => String(d.email || "").trim().toLowerCase() === String(s.email || "").trim().toLowerCase());
         const { planning: _p, ...fiche } = { ...(pub ?? s) } as Record<string, unknown>;
@@ -144,6 +146,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
           date: plan.date, jour: jourDe(plan.date),
           rien_a_servir: plan.servis.length === 0,
           lecteurs_servis: plan.servis.length,
+          heures_depuis_derniere_collecte: derniereCollecte ?? undefined,
           lecteurs_non_servis: plan.nonServis.length ? plan.nonServis.map((d) => ({ nom: d.nom, prochain_envoi: d.prochain_envoi })) : undefined,
           consigne: "Chaque lecteur a ses jours de réception. En mode réel, `configuration.destinataires` ne contient que les lecteurs à servir aujourd'hui : ne noter, rédiger, composer et envoyer que pour eux. Si `rien_a_servir` : journaliser `rien_a_envoyer` (« aucun lecteur prévu aujourd'hui ») et s'arrêter sans collecter. Sinon la collecte et l'analyse restent complètes, sur tous les thèmes actifs. Un article retenu (note de base au moins égale au seuil de son thème) qui ne part chez aucun lecteur aujourd'hui est mis EN RÉSERVE : echo_archiver_envoi avec `destinataires` = [] ; les lecteurs concernés le recevront à leur prochain envoi, sans nouvelle analyse. Les lecteurs qui ont le même `groupe_essentiel` reçoivent le même essentiel : le rédiger une seule fois. `recap_aujourdhui` = ce lecteur reçoit « La semaine en bref » aujourd'hui.",
           ...(plan.articles.length ? { rattrapage: {
