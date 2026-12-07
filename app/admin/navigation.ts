@@ -36,6 +36,7 @@ export const CONFIGURATION: Groupe[] = [
     liens: [
       { href: "/destinataires", label: "Destinataires" },
       { href: "/identite", label: "Identité du mail" },
+      { href: "/envoi", label: "Envoi des mails" },
     ],
   },
 ];

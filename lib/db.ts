@@ -18,16 +18,21 @@ export function sql(): Sql {
         "Base non configurée : ajoutez une base Postgres (Neon) au projet Vercel, elle crée DATABASE_URL.",
       );
     }
-    client = /^postgres(ql)?:\/\/[^@]*@(localhost|127\.0\.0\.1)/.test(url) ? localSql(url) : neon(url);
+    client = estNeon(url) ? neon(url) : pgSql(url);
   }
   return client;
 }
 
-/** Développement local : même interface « sql`...` » que Neon, sur un Postgres classique (jamais utilisé sur Vercel). */
-function localSql(url: string): Sql {
+/** Base Neon (Vercel) : pilote HTTP de Neon. Toute autre base (VPS, développement local) : pilote PostgreSQL classique. */
+export const estNeon = (url: string) => {
+  try { return /(^|\.)neon\.tech$/i.test(new URL(url).hostname); } catch { return false; }
+};
+
+/** PostgreSQL classique (socle du VPS, développement local) : même interface « sql`...` » que Neon. */
+function pgSql(url: string): Sql {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { Pool } = require("pg") as typeof import("pg");
-  const pool = new Pool({ connectionString: url });
+  const pool = new Pool({ connectionString: url, max: 10, idleTimeoutMillis: 30_000 });
   const fn = (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.reduce((acc, s, i) => acc + s + (i < values.length ? `$${i + 1}` : ""), "");
     return pool.query(text, values as never[]).then((r) => r.rows);
@@ -288,6 +293,26 @@ async function migrate(): Promise<void> {
     created_at timestamptz NOT NULL DEFAULT now()
   )`;
   await q`CREATE INDEX IF NOT EXISTS compositions_tenant_date ON compositions (tenant_id, created_at DESC)`;
+
+  // Envoi des mails par le serveur (SMTP) : réglages par client (mot de passe chiffré) et journal des envois.
+  await q`CREATE TABLE IF NOT EXISTS envoi_reglages (
+    tenant_id int PRIMARY KEY REFERENCES tenants(id),
+    reglages jsonb NOT NULL,
+    mot_de_passe_enc text,
+    maj timestamptz NOT NULL DEFAULT now()
+  )`;
+  await q`CREATE TABLE IF NOT EXISTS envois (
+    id bigserial PRIMARY KEY,
+    tenant_id int NOT NULL REFERENCES tenants(id),
+    a text NOT NULL,
+    objet text,
+    mode text NOT NULL DEFAULT 'reel',
+    statut text NOT NULL CHECK (statut IN ('envoye','echec')),
+    message_id text,
+    erreur text,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`;
+  await q`CREATE INDEX IF NOT EXISTS envois_tenant_date ON envois (tenant_id, created_at DESC)`;
 
   // Idées d'amélioration des performances (produit, super-administrateur).
   await q`CREATE TABLE IF NOT EXISTS idees (

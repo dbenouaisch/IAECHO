@@ -37,6 +37,10 @@ export function verifyPassword(pw: string, salt: string, hash: string) {
 
 /** Chiffrement AES-256-GCM des secrets stockés en base (clé dérivée des secrets du serveur). */
 function encKey() {
+  // Clé fixée (migration vers un autre serveur) : 64 caractères hexadécimaux. Garde lisibles les secrets chiffrés avant le changement de base
+  // (jeton « Envoyer maintenant », mot de passe SMTP) ; deploy/reprendre-neon.sh la calcule à partir de l'ancienne adresse de base.
+  const fixe = (process.env.ECHO_CLE_SECRETS || "").trim();
+  if (/^[0-9a-f]{64}$/i.test(fixe)) return Buffer.from(fixe, "hex");
   return createHash("sha256").update(`echo-enc:${process.env.ECHO_ADMIN_PASSWORD || ""}:${process.env.DATABASE_URL || process.env.POSTGRES_URL || ""}`).digest();
 }
 export function chiffrer(clair: string): string {

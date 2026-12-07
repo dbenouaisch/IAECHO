@@ -1,3 +1,4 @@
+import { chemin } from "@/lib/chemin";
 import { listVersions, published, tenantBySlug, working } from "@/lib/config";
 import { restaurerSauvegarde, restore, saveReglages } from "../../actions";
 import ReglagesForm from "./ReglagesForm";
@@ -30,7 +31,7 @@ export default async function Reglages({ params, searchParams }: { params: Promi
         <p className="muted">Le fichier de sauvegarde contient tout ce qui fait ce client : configuration en service et brouillon, toutes les versions, historique des envois, journal, dossiers suivis, actions, retours des lecteurs et mémoire de collecte. Il ne contient aucun mot de passe ni jeton. À télécharger après chaque changement important et à ranger hors de cet ordinateur.</p>
         {bilan && <p className="banner ok">Sauvegarde restaurée : la configuration est dans un brouillon à relire puis publier. Ajoutés : {bilan[0]} articles d&apos;historique, {bilan[1]} exécutions, {bilan[2]} dossiers, {bilan[3]} actions, {bilan[4]} retours (les données déjà présentes ne sont jamais écrasées).</p>}
         {sauvegarde === "ko" && <p className="banner ko">Ce fichier n&apos;est pas une sauvegarde Echo lisible. Rien n&apos;a été modifié.</p>}
-        <div className="row"><a className="btn p" href={`/api/export?client=${slug}`}>Télécharger la sauvegarde</a></div>
+        <div className="row"><a className="btn p" href={chemin(`/api/export?client=${slug}`)}>Télécharger la sauvegarde</a></div>
         <form action={restaurerSauvegarde} className="row" style={{ marginTop: 16 }}>
           <input type="hidden" name="slug" value={slug} />
           <label style={{ flex: "1 1 260px" }}>Restaurer depuis un fichier de sauvegarde<input type="file" name="fichier" accept="application/json,.json" required /></label>

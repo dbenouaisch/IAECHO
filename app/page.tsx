@@ -1,3 +1,4 @@
+import { chemin } from "@/lib/chemin";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { getStatus } from "@/lib/status";
@@ -15,7 +16,7 @@ export default async function Home() {
   return (
     <main style={{ maxWidth: 720, margin: "48px auto", padding: "0 24px" }}>
       <h1 style={{ color: "#30395C", marginBottom: 4 }}>Echo · serveur de l'agent de veille</h1>
-      <p style={{ color: "#5B6577", marginTop: 0 }}>Connecteur Claude (MCP) : <code>/api/mcp</code> · état : <code>/api/health</code> · <a href="/admin">Console d&apos;administration</a></p>
+      <p style={{ color: "#5B6577", marginTop: 0 }}>Connecteur Claude (MCP) : <code>{chemin("/api/mcp")}</code> · état : <code>{chemin("/api/health")}</code> · <a href={chemin("/admin")}>Console d&apos;administration</a></p>
       <section style={{ background: "#fff", border: "1px solid #E3E6ED", borderRadius: 12, padding: 24 }}>
         <p>
           Base de données :{" "}

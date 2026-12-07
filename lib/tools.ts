@@ -19,6 +19,8 @@ import { verifierOrganismes } from "./empreintes";
 import { surveillerPrimaires } from "./primaires";
 import { enregistrerComposition, reprendreEdition, confirmerReprise } from "./reprise";
 import { completerVeille } from "./completer";
+import { envoyerMail, lireEnvoi } from "./envoi";
+import { adressesPreparation, refusPreparation } from "./preparation";
 import { cleDe } from "./emergence";
 import { aSignaler, etat as etatMemoire, marquerEmises, memoriser, noterAnalyses, phrase, LIBELLE } from "./emergence";
 import { proposerSuggestion } from "./consignes";
@@ -131,8 +133,13 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         const { planning: _p, ...fiche } = { ...(pub ?? s) } as Record<string, unknown>;
         return { ...fiche, recap_aujourdhui: s.recap_aujourdhui, groupe_essentiel: s.groupe_essentiel, ...(s.rattrapage ? { rattrapage: { depuis: dateLisible(s.rattrapage.depuis), ids: s.rattrapage.ids } } : {}) };
       }) : null;
+      const envoi = await lireEnvoi(tenant.id).catch(() => null);
       return text({
         client: tenant.nom, slug: tenant.slug, version: rows[0].version, publiee_le: rows[0].created_at, maintenant_paris: maintenant,
+        ...(adressesPreparation().length ? { preparation: { adresses_autorisees: adressesPreparation(), consigne: "Serveur en préparation (essai en parallèle de l'ancien serveur) : ne composer et n'envoyer qu'aux adresses autorisées, en traitant chacune comme un destinataire de la configuration ; ignorer les autres destinataires sans les signaler comme une erreur." } } : {}),
+        envoi_mail: envoi?.actif
+          ? { par: "serveur", consigne: "Envoi par le serveur Echo : pour chaque destinataire, appeler echo_envoyer_mail (mêmes paramètres que echo_composer_mail). Ne pas utiliser Gmail, sauf pour les destinataires que l'outil renvoie en repli (envoye = false, avec objet / html / texte)." }
+          : { par: "claude", consigne: "Pour chaque destinataire : echo_composer_mail, puis Gmail send_message avec objet / html / texte tels quels." },
         collecte_conseillee: "1) Sources : appeler une fois echo_lire_flux, qui lit tous les flux de `sources` (jamais WebFetch) ; classer chaque article dans le thème qui lui correspond le mieux ; pour une source au filtre « pertinent », ne garder que les articles en rapport avec une recherche d'un thème. 2) Recherches : pour chaque thème actif, chaque recherche active de `themes[].recherches` donne lieu à une recherche web avec ses mots-clés et ses précisions (priorité haute d'abord, dans la limite du budget) ; ses mots à exclure s'appliquent à ses résultats. 3) Un article porte le nom du THÈME (section du mail), pas celui de la recherche. Pour dater ou résumer un résultat de recherche web, utiliser echo_lire_pages.",
         memoire: "Dossiers suivis : echo_lire_dossiers. Recommandations déjà faites (à ne pas répéter) : echo_lire_actions. Après l'envoi : echo_maj_dossier pour chaque dossier qui a bougé, echo_proposer_actions pour mémoriser les actions recommandées dans le bulletin.",
         ...(cible ? { envoi_immediat: {
@@ -594,6 +601,8 @@ export function registerTools(server: McpServer, tenant: Tenant) {
     if (!rows.length) return text({ erreur: "Aucune configuration publiée pour ce client." });
     const cfg = rows[0].data;
     const email = inp.destinataire_email.trim().toLowerCase();
+    const refus = refusPreparation(email);
+    if (refus) return text({ erreur: refus });
     if (inp.mode === "reel") {
       const cible = await cibleEnCours(tenant.id);
       if (cible) {
@@ -691,6 +700,27 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       inputSchema: entreeMail,
     },
     async (inp) => composer(inp),
+  );
+
+  server.registerTool(
+    "echo_envoyer_mail",
+    {
+      title: "Composer et envoyer le mail d'un destinataire (envoi par le serveur)",
+      description:
+        "Même entrée que echo_composer_mail, mais le serveur Echo met en page ET envoie le mail par SMTP (réglages de la page « Envoi des mails » de la console). Renvoie un compte rendu court, sans le HTML : rien à envoyer avec Gmail. Si l'envoi par le serveur n'est pas actif ou échoue, renvoie objet / html / texte avec envoye = false : envoyer alors ce mail avec Gmail send_message, tel quel. Un appel par destinataire. Archiver ensuite comme d'habitude avec echo_archiver_envoi.",
+      inputSchema: entreeMail,
+    },
+    async (inp) => {
+      const out = await composer(inp);
+      const mail = JSON.parse(out.content[0].text) as Record<string, any>;
+      if (mail.erreur) return out;
+      const etat = await lireEnvoi(tenant.id);
+      const { html, texte, objet, a, consigne: _c, ...reste } = mail;
+      if (!etat.actif) return text({ ...mail, envoye: false, repli: "gmail", raison: etat.reglages.mode === "serveur" ? `Réglages d'envoi incomplets : ${etat.problemes.join(" ")}` : "Envoi par le serveur désactivé pour ce client.", consigne: "Envoyer avec Gmail send_message : to = a, subject = objet, htmlBody = html, body = texte, sans rien modifier." });
+      const r = await envoyerMail(tenant.id, tenant.nom, { a, objet, html, texte, mode: inp.mode }, etat);
+      if (!r.envoye) return text({ ...mail, envoye: false, repli: "gmail", raison: r.erreur, consigne: "L'envoi par le serveur a échoué : envoyer ce mail avec Gmail send_message (to = a, subject = objet, htmlBody = html, body = texte), sans rien modifier, et signaler l'échec dans le journal." });
+      return text({ a, objet, envoye: true, par: "serveur", message_id: r.message_id, ...reste });
+    },
   );
 
   server.registerTool(
@@ -825,7 +855,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
     "echo_reprendre_edition",
     {
       title: "Reprendre l'édition du jour pour un destinataire",
-      description: "Envoi immédiat à un destinataire qui n'a encore rien reçu aujourd'hui : met en page, sans nouvelle collecte ni analyse, les articles de l'édition du jour qui relèvent de ses thèmes, avec l'essentiel déjà rédigé. Renvoie objet, html et texte à envoyer tels quels avec Gmail. Après l'envoi réussi, rappeler l'outil avec confirmer = true pour l'inscrire dans l'historique.",
+      description: "Envoi immédiat à un destinataire qui n'a encore rien reçu aujourd'hui : met en page, sans nouvelle collecte ni analyse, les articles de l'édition du jour qui relèvent de ses thèmes, avec l'essentiel déjà rédigé. Si l'envoi par le serveur est actif, le mail part directement et s'inscrit dans l'historique (envoye = true : rien d'autre à faire que le journal). Sinon, renvoie objet, html et texte à envoyer tels quels avec Gmail ; après l'envoi réussi, rappeler l'outil avec confirmer = true pour l'inscrire dans l'historique.",
       inputSchema: z.object({ destinataire_email: z.string().email(), prenom: z.string().optional(), confirmer: z.boolean().default(false) }),
     },
     async ({ destinataire_email, prenom, confirmer }) => {
@@ -838,8 +868,18 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       if (!r.donnees.articles.length) return text({ erreur: "Aucun article de l'édition du jour ne relève de ses thèmes : faire une édition normale pour lui." });
       if (confirmer) return text({ inscrit: true, articles: await confirmerReprise(tenant.id, email, r.donnees.articles) });
       const out = await composer({ mode: "reel", destinataire_email: email, prenom, essentiel: r.donnees.essentiel, articles: r.donnees.articles as EntreeMail["articles"], decisions: r.donnees.decisions as EntreeMail["decisions"], dossiers: r.donnees.dossiers as EntreeMail["dossiers"], suivis: r.donnees.suivis as EntreeMail["suivis"], recap: r.donnees.recap as EntreeMail["recap"] });
-      const mail = JSON.parse(out.content[0].text) as Record<string, unknown>;
+      const mail = JSON.parse(out.content[0].text) as Record<string, any>;
       if (mail.erreur) return out;
+      // Envoi par le serveur actif : la reprise part directement et s'inscrit dans l'historique, sans que Claude recopie le mail.
+      const etat = await lireEnvoi(tenant.id);
+      if (etat.actif) {
+        const envoi = await envoyerMail(tenant.id, tenant.nom, { a: email, objet: mail.objet, html: mail.html, texte: mail.texte, mode: "reel" }, etat);
+        if (envoi.envoye) {
+          const inscrits = await confirmerReprise(tenant.id, email, r.donnees.articles);
+          return text({ a: email, objet: mail.objet, envoye: true, par: "serveur", inscrit: true, articles: inscrits, essentiel_repris_de: r.lecteur_modele, apres_envoi: "Déjà envoyé et inscrit : ne pas rappeler avec confirmer, ne rien envoyer avec Gmail ; enregistrer le compte rendu avec echo_journaliser_execution." });
+        }
+        return text({ ...mail, envoye: false, repli: "gmail", raison: envoi.erreur, articles: r.donnees.articles.length, essentiel_repris_de: r.lecteur_modele, apres_envoi: "Envoi par le serveur en échec : envoyer avec Gmail, puis rappeler echo_reprendre_edition avec confirmer = true, puis echo_journaliser_execution." });
+      }
       return text({ ...mail, articles: r.donnees.articles.length, essentiel_repris_de: r.lecteur_modele, apres_envoi: "Après l'envoi Gmail réussi : rappeler echo_reprendre_edition avec confirmer = true, puis echo_journaliser_execution." });
     },
   );
