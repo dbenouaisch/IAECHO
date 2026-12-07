@@ -22,6 +22,8 @@ import { completerVeille } from "./completer";
 import { cleDe } from "./emergence";
 import { aSignaler, etat as etatMemoire, marquerEmises, memoriser, noterAnalyses, phrase, LIBELLE } from "./emergence";
 import { proposerSuggestion } from "./consignes";
+import { aujourdhuiParis, dateLisible, jourDe } from "./planning";
+import { articlesArchives, confirmerRattrapage, periodeLecteur, planDuJour } from "./rattrapage";
 import { ajouterActions, recommandationsRecentes, RAPPEL, listeActions, listeDossiers, majDossier, themesDossiers, etapes as etapesDossier, prochainesEcheances, agenda as agendaDossiers, quand } from "./decision";
 
 type McpServer = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
@@ -40,6 +42,7 @@ const article = z.object({
   impact_type: z.enum(["opportunite", "info", "risque"]).optional(),
   impact_niveau: z.enum(["fort", "moyen", "faible"]).optional(),
   resume: z.string().optional(),
+  pour_entreprise: z.string().optional().describe("Ce que ça change pour l'entreprise (1 phrase) : archivé pour le rattrapage des lecteurs non quotidiens"),
   sources: z.array(z.object({ source: z.string(), url: z.string().optional() })).max(10).optional().describe("Toutes les sources qui rapportent ce fait (signal multi-sources)"),
   confirmations: z.number().int().min(1).max(10).optional().describe("Nombre de sources indépendantes qui confirment le fait"),
   dossier: z.string().optional().describe("Nom du dossier suivi auquel ce signal se rattache"),
@@ -67,6 +70,11 @@ const entreeMail = z.object({
     proximite: z.string().optional().describe("Implantation concernée, ex. « centre de Boulogne-Billancourt »"),
     dossier: z.string().optional().describe("Dossier suivi auquel le signal se rattache"),
   })).max(40).default([]),
+  rattrapage: z.array(z.object({
+    id: z.number().int().describe("Identifiant de l'article dans planning_du_jour.rattrapage.articles"),
+    score: z.number().int().min(1).max(5).optional().describe("Note pour ce lecteur, seulement si elle diffère de la note archivée"),
+    action: z.string().optional().describe("Action suggérée pour le rôle de ce lecteur (vide si rien à faire)"),
+  })).max(40).optional().describe("Lecteur non quotidien : articles déjà analysés les jours où il n'était pas servi, passés par identifiant (rattrapage.ids de sa fiche). Le serveur reprend titre, lien, source, résumé et enjeu dans l'archive : ne pas les recopier dans `articles`."),
   decisions: z.array(z.object({ titre: z.string(), responsable: z.string().optional(), echeance: z.string().optional().describe("Date lisible ou AAAA-MM-JJ"), enjeu: z.string().optional() })).max(6).optional().describe("Actions recommandées, affichées dans le bloc « À faire cette semaine » après l'essentiel"),
   dossiers: z.array(z.object({ nom: z.string(), etat: z.string(), echeance: z.string().optional() })).max(8).optional().describe("Jour du récap : état des dossiers suivis"),
   suivis: z.array(z.object({
@@ -114,6 +122,13 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       const [tendances, mem] = await Promise.all([aSignaler(tenant.id, rows[0].data as Record<string, any>), etatMemoire(tenant.id).catch(() => null)]);
       const sujetsConnus = ((await sql()`SELECT min(s) AS s, count(*)::int AS n FROM collecte, unnest(sujets) AS s WHERE tenant_id = ${tenant.id} AND date > now() - interval '90 days' GROUP BY lower(s) ORDER BY n DESC LIMIT 40`.catch(() => [])) as { s: string }[]).map((x) => x.s);
       const sansRien = recuAujourdhui ? Object.entries(recuAujourdhui).filter(([, n]) => !n).map(([e]) => e) : [];
+      // Planning par destinataire : hors envoi immédiat, seuls les lecteurs prévus aujourd'hui sont rendus, avec leur rattrapage.
+      const plan = fiches ? null : await planDuJour(tenant.id, rows[0].data as Record<string, any>, aujourdhuiParis()).catch((e) => { console.error("planDuJour", e); return null; });
+      const lecteursDuPlan = plan ? plan.servis.map((s) => {
+        const pub = ((donnees.destinataires as Record<string, unknown>[]) ?? []).find((d) => String(d.email || "").trim().toLowerCase() === String(s.email || "").trim().toLowerCase());
+        const { planning: _p, ...fiche } = { ...(pub ?? s) } as Record<string, unknown>;
+        return { ...fiche, recap_aujourdhui: s.recap_aujourdhui, groupe_essentiel: s.groupe_essentiel, ...(s.rattrapage ? { rattrapage: { depuis: dateLisible(s.rattrapage.depuis), ids: s.rattrapage.ids } } : {}) };
+      }) : null;
       return text({
         client: tenant.nom, slug: tenant.slug, version: rows[0].version, publiee_le: rows[0].created_at, maintenant_paris: maintenant,
         collecte_conseillee: "1) Sources : appeler une fois echo_lire_flux, qui lit tous les flux de `sources` (jamais WebFetch) ; classer chaque article dans le thème qui lui correspond le mieux ; pour une source au filtre « pertinent », ne garder que les articles en rapport avec une recherche d'un thème. 2) Recherches : pour chaque thème actif, chaque recherche active de `themes[].recherches` donne lieu à une recherche web avec ses mots-clés et ses précisions (priorité haute d'abord, dans la limite du budget) ; ses mots à exclure s'appliquent à ses résultats. 3) Un article porte le nom du THÈME (section du mail), pas celui de la recherche. Pour dater ou résumer un résultat de recherche web, utiliser echo_lire_pages.",
@@ -124,6 +139,17 @@ export function registerTools(server: McpServer, tenant: Tenant) {
           reprise_possible: sansRien.length ? sansRien : undefined,
           consigne: (sansRien.length ? `Pour ${sansRien.join(", ")}, qui n'a encore rien reçu aujourd'hui : utiliser echo_reprendre_edition (édition du jour reprise telle quelle, sans collecte ni analyse), envoyer, puis confirmer. Si l'outil répond qu'il n'y a pas d'édition à reprendre, faire l'édition complète pour lui. ` : "") + "Envoi immédiat demandé depuis la console : n'envoyer qu'à ces destinataires (la liste des destinataires ci-dessous est déjà limitée à eux). La déduplication se fait PAR DESTINATAIRE : un article déjà envoyé aujourd'hui à d'autres lecteurs mais pas à l'un d'eux est nouveau pour lui."
             + (sansRien.length ? ` ${sansRien.join(", ")} n'a encore rien reçu aujourd'hui : lui envoyer l'édition du jour complète (articles du jour déjà parus dans l'historique, destinés à d'autres, plus les nouveautés), jamais « rien à envoyer » pour ce motif.` : ""),
+        } } : {}),
+        ...(plan ? { planning_du_jour: {
+          date: plan.date, jour: jourDe(plan.date),
+          rien_a_servir: plan.servis.length === 0,
+          lecteurs_servis: plan.servis.length,
+          lecteurs_non_servis: plan.nonServis.length ? plan.nonServis.map((d) => ({ nom: d.nom, prochain_envoi: d.prochain_envoi })) : undefined,
+          consigne: "Chaque lecteur a ses jours de réception. En mode réel, `configuration.destinataires` ne contient que les lecteurs à servir aujourd'hui : ne noter, rédiger, composer et envoyer que pour eux. Si `rien_a_servir` : journaliser `rien_a_envoyer` (« aucun lecteur prévu aujourd'hui ») et s'arrêter sans collecter. Sinon la collecte et l'analyse restent complètes, sur tous les thèmes actifs. Un article retenu (note de base au moins égale au seuil de son thème) qui ne part chez aucun lecteur aujourd'hui est mis EN RÉSERVE : echo_archiver_envoi avec `destinataires` = [] ; les lecteurs concernés le recevront à leur prochain envoi, sans nouvelle analyse. Les lecteurs qui ont le même `groupe_essentiel` reçoivent le même essentiel : le rédiger une seule fois. `recap_aujourdhui` = ce lecteur reçoit « La semaine en bref » aujourd'hui.",
+          ...(plan.articles.length ? { rattrapage: {
+            articles: plan.articles,
+            consigne: "Articles déjà analysés et archivés les jours où certains lecteurs n'étaient pas servis. Ne pas les réanalyser, ne pas rouvrir leurs pages, ne pas les recopier. Pour chaque lecteur qui a `rattrapage.ids` : passer à echo_composer_mail `rattrapage` = [{ id, action }] (action = celle de son rôle, vide si ce rôle n'a rien à faire ou si l'échéance citée est passée ; `score` seulement si ses retours changent la note), en plus de ses articles du jour dans `articles`. Retirer un id quand un article du jour rapporte le même fait avec une suite. Son essentiel couvre toute la période depuis `rattrapage.depuis`. Après l'envoi : echo_archiver_envoi avec ses adresses et `rattrapage_ids` = les id envoyés.",
+          } } : {}),
         } } : {}),
         tendances_emergentes: {
           principe: "Echo retient tout ce qui est lu (flux et pages automatiquement). Après les recherches web, appeler echo_memoriser_collecte avec TOUS les résultats lus, même écartés, et pour chacun 1 ou 2 `sujets` (étiquette courte et stable du fait de fond : reprendre une étiquette de `sujets_connus` quand elle convient).",
@@ -159,7 +185,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         configuration: fiches ? { ...donnees, destinataires: fiches.map((f) => {
           const pub = ((donnees.destinataires as Record<string, unknown>[]) ?? []).find((d) => String(d.email || "").trim().toLowerCase() === f.email);
           return { ...(pub ?? {}), ...f, actif: true };
-        }) } : donnees,
+        }) } : lecteursDuPlan ? { ...donnees, destinataires: lecteursDuPlan } : donnees,
       });
     },
   );
@@ -176,7 +202,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       const rows = (await sql()`SELECT date_envoi, theme, titre, url, source, destinataires, score, impact_type, impact_niveau, resume, proximite, dossier_id FROM historique
         WHERE tenant_id = ${tenant.id} AND date_envoi > now() - make_interval(days => ${jours})
         ORDER BY date_envoi DESC LIMIT 500`) as Record<string, unknown>[];
-      return text({ jours, nombre: rows.length, note: "destinataires = adresses qui ont reçu l'article. Un article déjà envoyé reste nouveau pour un lecteur absent de cette liste.", articles: rows });
+      return text({ jours, nombre: rows.length, note: "destinataires = adresses qui ont reçu l'article (liste vide = article en réserve, déjà analysé, pas encore envoyé). Un article archivé AUJOURD'HUI reste nouveau pour un lecteur absent de cette liste. Un article archivé un jour précédent ne se réanalyse pas : les lecteurs qui ne l'ont pas reçu l'ont par le rattrapage (planning_du_jour.rattrapage de echo_lire_configuration).", articles: rows });
     },
   );
 
@@ -185,16 +211,19 @@ export function registerTools(server: McpServer, tenant: Tenant) {
     {
       title: "Archiver une édition envoyée",
       description:
-        "Archive les articles d'une édition RÉELLE après l'envoi des mails. En mode test, rien n'est archivé (les articles pourront repartir à l'édition suivante).",
+        "Archive les articles d'une édition RÉELLE après l'envoi des mails. En mode test, rien n'est archivé (les articles pourront repartir à l'édition suivante). Avec `destinataires` = [] : mise en réserve d'articles retenus dont aucun lecteur n'est servi aujourd'hui. Avec `rattrapage_ids` : inscrit les destinataires sur des articles de l'archive qu'ils viennent de recevoir en rattrapage.",
       inputSchema: z.object({
         mode: z.enum(["test", "reel"]),
-        destinataires: z.array(z.string()).describe("Adresses qui ont reçu le mail"),
-        articles: z.array(article).max(200),
+        destinataires: z.array(z.string()).describe("Adresses qui ont reçu le mail (liste vide = mise en réserve)"),
+        articles: z.array(article).max(200).default([]),
+        rattrapage_ids: z.array(z.number().int()).max(200).optional().describe("Identifiants des articles de rattrapage réellement envoyés à ces destinataires"),
       }),
     },
-    async ({ mode, destinataires, articles }) => {
+    async ({ mode, destinataires, articles, rattrapage_ids }) => {
       if (mode === "test") return text({ archive: false, raison: "Mode test : rien n'est archivé." });
       const q = sql();
+      destinataires = [...new Set(destinataires.map((d) => d.trim().toLowerCase()).filter(Boolean))];
+      const rattrapes = rattrapage_ids?.length && destinataires.length ? await confirmerRattrapage(tenant.id, destinataires, rattrapage_ids) : 0;
       articles = sansDoublons(articles).articles;
       for (const a of articles) {
         let dossierId: number | null = null;
@@ -202,16 +231,16 @@ export function registerTools(server: McpServer, tenant: Tenant) {
           const d = (await q`SELECT id FROM dossiers WHERE tenant_id = ${tenant.id} AND lower(nom) = lower(${a.dossier.trim()})`) as { id: number }[];
           dossierId = d[0]?.id ?? null;
         }
-        await q`INSERT INTO historique (tenant_id, theme, titre, url, source, score, impact_type, impact_niveau, resume, destinataires, sources, confirmations, dossier_id, proximite)
+        await q`INSERT INTO historique (tenant_id, theme, titre, url, source, score, impact_type, impact_niveau, resume, pour_entreprise, destinataires, sources, confirmations, dossier_id, proximite)
           VALUES (${tenant.id}, ${a.theme}, ${a.titre}, ${a.url ?? null}, ${a.source ?? null}, ${a.score ?? null},
-                  ${a.impact_type ?? null}, ${a.impact_niveau ?? null}, ${a.resume ?? null}, ${destinataires},
+                  ${a.impact_type ?? null}, ${a.impact_niveau ?? null}, ${a.resume ?? null}, ${a.pour_entreprise ?? null}, ${destinataires},
                   ${a.sources ? JSON.stringify(a.sources) : null}::jsonb, ${a.confirmations ?? (a.sources?.length || null)}, ${dossierId}, ${a.proximite ?? null})`;
       }
       await marquerEmises(tenant.id);
       // Apprentissage des sources : un site qui fournit régulièrement des articles envoyés devient une source lue directement.
       const conf = (await q`SELECT data FROM configs WHERE tenant_id = ${tenant.id} AND statut = 'publie' ORDER BY version DESC LIMIT 1`) as { data: Record<string, any> }[];
       const decouvertes = conf.length ? await Promise.race([decouvrir(tenant.id, conf[0].data), new Promise<[]>((r) => setTimeout(() => r([]), 12000))]).catch(() => []) : [];
-      return text({ archive: true, articles: articles.length, ...(decouvertes.length ? { sources_testees: decouvertes } : {}) });
+      return text({ archive: true, articles: articles.length, ...(destinataires.length ? {} : { en_reserve: true }), ...(rattrapage_ids?.length ? { rattrapage_inscrit: rattrapes } : {}), ...(decouvertes.length ? { sources_testees: decouvertes } : {}) });
     },
   );
 
@@ -445,10 +474,14 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       const ecartes: Ecarte[] = [];
       if (cfg?.collecte?.prefiltre_serveur !== false) {
         const cible = await cibleEnCours(tenant.id);
-        const lecteurs = cible ?? ((cfg.destinataires ?? []) as Record<string, any>[]).filter((d) => d.actif !== false && d.email).map((d) => String(d.email).trim().toLowerCase());
+        // Planning par destinataire : dès qu'un lecteur a son propre rythme, seuls les lecteurs du jour sont visés et un article
+        // archivé un jour précédent n'est pas relu (il arrive aux autres par le rattrapage).
+        const plan = cible ? null : await planDuJour(tenant.id, cfg, aujourdhuiParis()).catch(() => null);
+        const perso = !!plan?.auMoinsUnPerso;
+        const lecteurs = cible ?? (perso && plan ? plan.servis.map((d) => String(d.email).trim().toLowerCase()) : ((cfg.destinataires ?? []) as Record<string, any>[]).filter((d) => d.actif !== false && d.email).map((d) => String(d.email).trim().toLowerCase()));
         const jours = Number(cfg?.analyse?.anti_repetition_jours) || 7;
         const dossiers = ((await sql()`SELECT nom FROM dossiers WHERE tenant_id = ${tenant.id} AND statut = 'ouvert'`.catch(() => [])) as { nom: string }[]).map((d) => d.nom);
-        const [voc, envoyes] = [vocabulaireClient(cfg, dossiers), await dejaEnvoyes(tenant.id, lecteurs, jours).catch(() => new Set<string>())];
+        const [voc, envoyes] = [vocabulaireClient(cfg, dossiers), await dejaEnvoyes(tenant.id, lecteurs, jours, perso).catch(() => new Set<string>())];
         for (const r of lus) {
           const s = sources.find((x) => x.url === r.url);
           if (!s || r.statut !== "ok") continue;
@@ -568,7 +601,18 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       }
     }
     // Garde-fou : un article ramené par deux recherches ne paraît qu'une fois (même adresse ou même titre).
-    const dd = sansDoublons(inp.articles);
+    const duJour = sansDoublons(inp.articles).articles;
+    // Rattrapage d'un lecteur non quotidien : les articles sont repris de l'archive par identifiant (textes écrits le jour de l'analyse).
+    const destPlan = (cfg.destinataires ?? []).find((d: any) => String(d.email || "").trim().toLowerCase() === email);
+    const repris = inp.rattrapage?.length ? await articlesArchives(tenant.id, inp.rattrapage.map((r) => r.id)) : [];
+    const rattrapes = repris.map((r) => {
+      const dem = inp.rattrapage!.find((x) => x.id === r.id);
+      return { theme: String(r.theme ?? ""), titre: String(r.titre), url: r.url ?? undefined, source: r.source ?? undefined, date: dateLisible(String(r.jour)).replace(/^\S+ /, ""),
+        score: dem?.score ?? r.score ?? undefined, impact_type: r.impact_type ?? undefined, impact_niveau: r.impact_niveau ?? undefined, resume: r.resume ?? undefined,
+        pour_entreprise: r.pour_entreprise ?? undefined, action: dem?.action || undefined, confirmations: r.confirmations ?? undefined, proximite: r.proximite ?? undefined, dossier: r.dossier ?? undefined } as EntreeMail["articles"][number];
+    });
+    const periode = rattrapes.length && destPlan ? periodeLecteur(cfg, destPlan, aujourdhuiParis()) : null;
+    const dd = sansDoublons([...inp.articles, ...rattrapes]);
     inp = { ...inp, articles: dd.articles };
     const prio: Record<string, number> = { haute: 0, normale: 1, basse: 2 };
     const ordreThemes = [...(cfg.themes ?? [])]
@@ -615,6 +659,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       role: dest?.role ? String(dest.role) : null,
       dateLongue,
       dateObjet,
+      periode,
       essentiel: inp.essentiel,
       recap: inp.recap ?? null,
       decisions: inp.decisions ?? [],
@@ -627,8 +672,9 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       chiffres_test: inp.mode === "test" ? inp.chiffres_test ?? null : null,
       contact: cfg.alertes?.email ?? null,
     });
-    if (inp.mode === "reel") await enregistrerComposition(tenant.id, email, { essentiel: inp.essentiel, articles: inp.articles, decisions: inp.decisions, dossiers: inp.dossiers, suivis: inp.suivis, recap: inp.recap }).catch((e) => console.error("composition", e));
+    if (inp.mode === "reel") await enregistrerComposition(tenant.id, email, { essentiel: inp.essentiel, articles: duJour, decisions: inp.decisions, dossiers: inp.dossiers, suivis: inp.suivis, recap: inp.recap }).catch((e) => console.error("composition", e));
     return text({ a: email, objet: r.objet, html: r.html, texte: r.texte,
+      ...(inp.rattrapage?.length ? { rattrapage_repris: repris.map((x) => x.id), ...(repris.length < inp.rattrapage.length ? { rattrapage_introuvables: inp.rattrapage.map((x) => x.id).filter((i) => !repris.some((x) => x.id === i)) } : {}) } : {}),
       ...(dd.retires.length ? { doublons_retires: dd.retires } : {}),
       consigne: "Envoyer avec Gmail send_message : to = a, subject = objet, htmlBody = html, body = texte, sans rien modifier." + (dd.retires.length ? " Des doublons ont été retirés du mail (doublons_retires) : ne pas les archiver, les compter en doublon_edition dans le journal." : "") });
 };

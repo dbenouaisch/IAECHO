@@ -60,16 +60,18 @@ export function correspond(texte: string, v: Vocabulaire): boolean {
 export type ArticleLu = { titre: string; url: string; date: string | null; extrait: string; jamais_vu?: boolean };
 export type Ecarte = { titre: string; source: string; raison: "mot_exclu" | "deja_envoye" | "hors_mots_cles" };
 
-/** Clés (URL sans paramètres de suivi, titre normalisé) des articles déjà reçus par TOUS les lecteurs visés. */
-export async function dejaEnvoyes(tenantId: number, lecteurs: string[], jours: number): Promise<Set<string>> {
-  if (!lecteurs.length) return new Set();
-  const rows = (await sql()`SELECT url, titre, destinataires FROM historique
-    WHERE tenant_id = ${tenantId} AND date_envoi > now() - make_interval(days => ${jours})`) as { url: string | null; titre: string; destinataires: string[] }[];
+/** Clés (URL sans paramètres de suivi, titre normalisé) des articles déjà reçus par TOUS les lecteurs visés (ou, avec `dejaAnalyses`, déjà archivés un jour précédent). */
+export async function dejaEnvoyes(tenantId: number, lecteurs: string[], jours: number, dejaAnalyses = false): Promise<Set<string>> {
+  if (!lecteurs.length && !dejaAnalyses) return new Set();
+  const rows = (await sql()`SELECT url, titre, destinataires, (date_envoi AT TIME ZONE 'Europe/Paris')::date < (now() AT TIME ZONE 'Europe/Paris')::date AS avant FROM historique
+    WHERE tenant_id = ${tenantId} AND date_envoi > now() - make_interval(days => ${jours})`) as { url: string | null; titre: string; destinataires: string[]; avant: boolean }[];
   const cles = new Set<string>();
   const vises = lecteurs.map((x) => x.toLowerCase());
   for (const r of rows) {
     const recus = new Set((r.destinataires ?? []).map((x) => x.toLowerCase()));
-    if (!vises.every((e) => recus.has(e))) continue;
+    // Planning par destinataire (dejaAnalyses) : un article archivé un jour précédent a déjà été analysé ; les lecteurs
+    // qui ne l'ont pas reçu l'auront par le rattrapage, pas par une seconde analyse.
+    if (!(dejaAnalyses && r.avant) && !(vises.length && vises.every((e) => recus.has(e)))) continue;
     if (r.url) cles.add(cleUrl(r.url));
     cles.add("t:" + norm(r.titre));
   }

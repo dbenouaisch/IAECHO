@@ -159,6 +159,8 @@ async function migrate(): Promise<void> {
   await q`ALTER TABLE historique ADD COLUMN IF NOT EXISTS confirmations int`;
   await q`ALTER TABLE historique ADD COLUMN IF NOT EXISTS dossier_id int`;
   await q`ALTER TABLE historique ADD COLUMN IF NOT EXISTS proximite text`;
+  // Planning par destinataire : l'enjeu est archivé avec l'article pour le rattrapage des lecteurs non quotidiens.
+  await q`ALTER TABLE historique ADD COLUMN IF NOT EXISTS pour_entreprise text`;
   await q`CREATE TABLE IF NOT EXISTS dossiers (
     id bigserial PRIMARY KEY,
     tenant_id int NOT NULL REFERENCES tenants(id),
