@@ -14,6 +14,7 @@ import { ajouterActions, ajouterEcheance, changerStatutAction, majDossier, modif
 import { ensureSchema, sql } from "@/lib/db";
 import { ajouterPhrase, cleDe, titreDe, traiterSuggestion } from "@/lib/consignes";
 import { restaurer } from "@/lib/sauvegarde";
+import { chemin } from "@/lib/chemin";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 /** Adresse de retour limitée à la console (pas de redirection vers un autre site). */
@@ -292,13 +293,13 @@ const FLASH = "echo_secret";
 /** Le secret n'est montré qu'une fois : il transite par un cookie court, lu par la page Clients. */
 async function flash(label: string, valeur: string, slug?: string, bloc?: "acces" | "connecteur") {
   (await cookies()).set(FLASH, Buffer.from(JSON.stringify({ label, valeur, slug, bloc })).toString("base64url"), {
-    httpOnly: true, secure: true, sameSite: "strict", path: "/admin/clients", maxAge: 300,
+    httpOnly: true, secure: true, sameSite: "strict", path: chemin("/admin/clients"), maxAge: 300,
   });
 }
 
 export async function oublierSecret(f?: FormData) {
   await requireSuper();
-  (await cookies()).delete({ name: FLASH, path: "/admin/clients" });
+  (await cookies()).delete({ name: FLASH, path: chemin("/admin/clients") });
   const ancre = f ? String(f.get("ancre") ?? "") : "";
   redirect(`/admin/clients${/^#[a-z]+-[a-z0-9-]+$/.test(ancre) ? ancre : ""}`);
 }

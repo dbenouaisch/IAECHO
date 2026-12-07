@@ -1,4 +1,5 @@
 "use client";
+import { chemin } from "@/lib/chemin";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { qualite } from "@/lib/qualite-consignes";
@@ -178,7 +179,7 @@ export default function Editeur({ action, slug, etapes, cartes, renvois, concurr
                 )}
                 {c.effet && (
                   <div className="cs-effet">
-                    <div className="cs-effet-h"><span>Effet sur les {c.effet.editions} dernières éditions</span><a href={`/admin/${slug}/editions`}>Voir les éditions</a></div>
+                    <div className="cs-effet-h"><span>Effet sur les {c.effet.editions} dernières éditions</span><a href={chemin(`/admin/${slug}/editions`)}>Voir les éditions</a></div>
                     <dl>
                       <div><dt>des articles lus retenus</dt><dd>{c.effet.taux ?? "–"}{c.effet.taux !== null ? " %" : ""}</dd></div>
                       <div><dt>écartés pour note trop basse</dt><dd>{c.effet.note_insuffisante}</dd></div>

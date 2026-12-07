@@ -1,0 +1,26 @@
+# Echo sur le VPS partagé. Le socle (~/plateforme, dépôt IAPLATEFORME) fournit le HTTPS (Caddy : /echo → echo-app:3000),
+# la base PostgreSQL commune (base echo, utilisateur echo) et sa sauvegarde de nuit. Les tables sont créées au premier appel.
+# Installation : deploy/installer-vps.sh. Mise à jour : ~/plateforme/mettre-a-jour.sh IAECHO.
+name: echo
+
+services:
+  app:
+    build:
+      context: .
+      args: { NEXT_PUBLIC_BASE_PATH: /echo }
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://echo:${ECHO_DB_PASSWORD:?Renseignez ECHO_DB_PASSWORD dans .env}@postgres:5432/echo
+      ECHO_ADMIN_PASSWORD: ${ECHO_ADMIN_PASSWORD:?Renseignez ECHO_ADMIN_PASSWORD dans .env}
+      ECHO_PUBLIC_URL: https://${DOMAINE:?Renseignez DOMAINE dans .env}/echo
+      # Facultatif : clé de chiffrement reprise de l'ancien serveur (deploy/reprendre-neon.sh).
+      ECHO_CLE_SECRETS: ${ECHO_CLE_SECRETS:-}
+      TZ: Europe/Paris
+    networks:
+      bases: {}
+      web:
+        aliases: [echo-app]
+
+networks:
+  web: { external: true, name: web }
+  bases: { external: true, name: bases }

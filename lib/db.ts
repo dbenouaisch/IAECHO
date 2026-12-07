@@ -18,16 +18,21 @@ export function sql(): Sql {
         "Base non configurée : ajoutez une base Postgres (Neon) au projet Vercel, elle crée DATABASE_URL.",
       );
     }
-    client = /^postgres(ql)?:\/\/[^@]*@(localhost|127\.0\.0\.1)/.test(url) ? localSql(url) : neon(url);
+    client = estNeon(url) ? neon(url) : pgSql(url);
   }
   return client;
 }
 
-/** Développement local : même interface « sql`...` » que Neon, sur un Postgres classique (jamais utilisé sur Vercel). */
-function localSql(url: string): Sql {
+/** Base Neon (Vercel) : pilote HTTP de Neon. Toute autre base (VPS, développement local) : pilote PostgreSQL classique. */
+export const estNeon = (url: string) => {
+  try { return /(^|\.)neon\.tech$/i.test(new URL(url).hostname); } catch { return false; }
+};
+
+/** PostgreSQL classique (socle du VPS, développement local) : même interface « sql`...` » que Neon. */
+function pgSql(url: string): Sql {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { Pool } = require("pg") as typeof import("pg");
-  const pool = new Pool({ connectionString: url });
+  const pool = new Pool({ connectionString: url, max: 10, idleTimeoutMillis: 30_000 });
   const fn = (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.reduce((acc, s, i) => acc + s + (i < values.length ? `$${i + 1}` : ""), "");
     return pool.query(text, values as never[]).then((r) => r.rows);

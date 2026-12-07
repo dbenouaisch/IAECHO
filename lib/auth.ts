@@ -1,3 +1,4 @@
+import { BASE } from "./chemin";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { randomToken, same, sign, verifyPassword } from "./crypto";
@@ -54,7 +55,7 @@ export async function setSession(s: Session, souvenir = true) {
     VALUES (${sid}, ${s.role}, ${slug}, ${nomAppareil(ua).slice(0, 80)}, ${souvenir}, ${new Date(Date.now() + ms).toISOString()})`;
   const p = `v2:${sid}`;
   (await cookies()).set(COOKIE, `${p}.${sign(p)}`, {
-    httpOnly: true, secure: true, sameSite: "lax", path: "/",
+    httpOnly: true, secure: true, sameSite: "lax", path: BASE || "/",
     ...(souvenir ? { maxAge: JOURS_CONFIANCE * 86400 } : {}),
   });
 }
@@ -62,7 +63,7 @@ export async function setSession(s: Session, souvenir = true) {
 export async function clearSession() {
   const s = await getSession();
   if (s?.sid) await sql()`UPDATE sessions SET revoked_at = now() WHERE id = ${s.sid}`;
-  (await cookies()).delete(COOKIE);
+  (await cookies()).delete({ name: COOKIE, path: BASE || "/" });
 }
 
 /** Révoque toutes les sessions d'un compte (changement ou retrait de mot de passe, suspension). */

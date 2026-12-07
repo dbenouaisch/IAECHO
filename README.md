@@ -2,6 +2,8 @@
 
 Serveur MCP hébergé sur Vercel. Il sert de **connecteur Claude** à l'agent de veille Echo et garde ses données : configuration de chaque client, historique des envois, compte rendu de chaque exécution.
 
+> **VPS OVH (dépôt IAECHO)** : Echo peut aussi tourner sur le VPS partagé d'Ideal Audition, sous `https://DOMAINE/echo`, avec le Caddy et le PostgreSQL du socle IAPLATEFORME. Voir [docs/DEPLOIEMENT-VPS.md](docs/DEPLOIEMENT-VPS.md).
+
 La logique de veille (collecte, analyse, rédaction, envoi) est dans Claude : une tâche planifiée et la compétence `echo-veille`. Ce serveur n'appelle jamais Claude et ne contient aucune clé API Claude.
 
 ## Architecture
