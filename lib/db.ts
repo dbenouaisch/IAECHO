@@ -289,6 +289,26 @@ async function migrate(): Promise<void> {
   )`;
   await q`CREATE INDEX IF NOT EXISTS compositions_tenant_date ON compositions (tenant_id, created_at DESC)`;
 
+  // Envoi des mails par le serveur (SMTP) : réglages par client (mot de passe chiffré) et journal des envois.
+  await q`CREATE TABLE IF NOT EXISTS envoi_reglages (
+    tenant_id int PRIMARY KEY REFERENCES tenants(id),
+    reglages jsonb NOT NULL,
+    mot_de_passe_enc text,
+    maj timestamptz NOT NULL DEFAULT now()
+  )`;
+  await q`CREATE TABLE IF NOT EXISTS envois (
+    id bigserial PRIMARY KEY,
+    tenant_id int NOT NULL REFERENCES tenants(id),
+    a text NOT NULL,
+    objet text,
+    mode text NOT NULL DEFAULT 'reel',
+    statut text NOT NULL CHECK (statut IN ('envoye','echec')),
+    message_id text,
+    erreur text,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`;
+  await q`CREATE INDEX IF NOT EXISTS envois_tenant_date ON envois (tenant_id, created_at DESC)`;
+
   // Idées d'amélioration des performances (produit, super-administrateur).
   await q`CREATE TABLE IF NOT EXISTS idees (
     id bigserial PRIMARY KEY,
