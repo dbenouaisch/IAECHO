@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { randomToken, same, sign, verifyPassword } from "./crypto";
 import { ensureSchema, sql } from "./db";
+import { type Droits, normaliser, peutModifier } from "./comptes-regles";
 
 export const COOKIE = "echo_admin";
 
@@ -10,8 +11,10 @@ export const COOKIE = "echo_admin";
 const JOURS_CONFIANCE = 180;
 const HEURES_SESSION = 12;
 
-/** super = toi (tous les clients) ; client = administrateur d'un seul client. */
-export type Session = { role: "super"; sid?: string } | { role: "client"; slug: string; sid?: string };
+/** super = toi (tous les clients) ; client = un seul client : son accès principal (sans `compte`) ou un compte nommé. */
+export type Session =
+  | { role: "super"; sid?: string }
+  | { role: "client"; slug: string; sid?: string; compte?: number; nom?: string; droits?: Droits };
 
 function superPassword(): string {
   return (process.env.ECHO_ADMIN_PASSWORD || "").trim();
@@ -31,7 +34,12 @@ export async function checkPassword(candidate: string, identifiant = ""): Promis
   // Avec un identifiant : seul le compte de ce client est essayé. Sans : tous (compatibilité avec les accès donnés avant les identifiants).
   const rows = (await sql()`SELECT slug, admin_salt, admin_hash FROM tenants
     WHERE actif AND admin_hash IS NOT NULL AND (${id} = '' OR lower(admin_login) = ${id} OR slug = ${id})`) as { slug: string; admin_salt: string; admin_hash: string }[];
-  for (const r of rows) if (verifyPassword(pw, r.admin_salt, r.admin_hash)) return { role: "client", slug: r.slug };
+  for (const r of rows) if (verifyPassword(pw, r.admin_salt, r.admin_hash)) return { role: "client", slug: r.slug, droits: "modifier" };
+  // Comptes nommés : l'identifiant est obligatoire.
+  if (!id) return null;
+  const comptes = (await sql()`SELECT c.id, c.nom, c.droits, c.salt, c.hash, t.slug FROM comptes c JOIN tenants t ON t.id = c.tenant_id
+    WHERE lower(c.login) = ${normaliser(id)} AND c.actif AND t.actif`) as { id: number; nom: string | null; droits: Droits; salt: string; hash: string; slug: string }[];
+  for (const c of comptes) if (verifyPassword(pw, c.salt, c.hash)) return { role: "client", slug: c.slug, compte: c.id, nom: c.nom ?? undefined, droits: c.droits };
   return null;
 }
 
@@ -51,8 +59,9 @@ export async function setSession(s: Session, souvenir = true) {
   const ua = (await headers()).get("user-agent") || "";
   const ms = souvenir ? JOURS_CONFIANCE * 864e5 : HEURES_SESSION * 36e5;
   const slug = s.role === "client" ? s.slug : null;
-  await sql()`INSERT INTO sessions (id, role, slug, appareil, souvenir, expires_at)
-    VALUES (${sid}, ${s.role}, ${slug}, ${nomAppareil(ua).slice(0, 80)}, ${souvenir}, ${new Date(Date.now() + ms).toISOString()})`;
+  const compte = s.role === "client" ? s.compte ?? null : null;
+  await sql()`INSERT INTO sessions (id, role, slug, compte_id, appareil, souvenir, expires_at)
+    VALUES (${sid}, ${s.role}, ${slug}, ${compte}, ${nomAppareil(ua).slice(0, 80)}, ${souvenir}, ${new Date(Date.now() + ms).toISOString()})`;
   const p = `v2:${sid}`;
   (await cookies()).set(COOKIE, `${p}.${sign(p)}`, {
     httpOnly: true, secure: true, sameSite: "lax", path: BASE || "/",
@@ -66,11 +75,23 @@ export async function clearSession() {
   (await cookies()).delete({ name: COOKIE, path: BASE || "/" });
 }
 
-/** Révoque toutes les sessions d'un compte (changement ou retrait de mot de passe, suspension). */
+/** Révoque toutes les sessions d'un client (suspension, « Déconnecter ses appareils »), comptes nommés compris. */
 export async function revokeAll(role: "super" | "client", slug: string | null, sauf?: string) {
   await ensureSchema();
   if (role === "super") await sql()`UPDATE sessions SET revoked_at = now() WHERE role = 'super' AND revoked_at IS NULL AND id <> ${sauf ?? ""}`;
   else await sql()`UPDATE sessions SET revoked_at = now() WHERE role = 'client' AND slug = ${slug} AND revoked_at IS NULL AND id <> ${sauf ?? ""}`;
+}
+
+/** Révoque les sessions de l'accès principal d'un client seulement (changement ou retrait de son mot de passe). */
+export async function revokePrincipal(slug: string, sauf?: string) {
+  await ensureSchema();
+  await sql()`UPDATE sessions SET revoked_at = now() WHERE role = 'client' AND slug = ${slug} AND compte_id IS NULL AND revoked_at IS NULL AND id <> ${sauf ?? ""}`;
+}
+
+/** Révoque les sessions d'un compte nommé (nouveau mot de passe, suspension, suppression du compte). */
+export async function revokeCompte(compteId: number, sauf?: string) {
+  await ensureSchema();
+  await sql()`UPDATE sessions SET revoked_at = now() WHERE compte_id = ${compteId} AND revoked_at IS NULL AND id <> ${sauf ?? ""}`;
 }
 
 export async function getSession(): Promise<Session | null> {
@@ -85,13 +106,20 @@ export async function getSession(): Promise<Session | null> {
   if (p.startsWith("v2:")) {
     await ensureSchema();
     const sid = p.slice(3);
-    const rows = (await sql()`SELECT s.role, s.slug, s.last_seen,
-        (s.role = 'super' OR EXISTS (SELECT 1 FROM tenants t WHERE t.slug = s.slug AND t.actif AND t.admin_hash IS NOT NULL)) AS ok
-      FROM sessions s WHERE s.id = ${sid} AND s.revoked_at IS NULL AND s.expires_at > now()`) as { role: string; slug: string | null; last_seen: string; ok: boolean }[];
+    // Le compte est relu à chaque fois : des droits changés ou un compte suspendu s'appliquent tout de suite.
+    const rows = (await sql()`SELECT s.role, s.slug, s.last_seen, s.compte_id, c.nom, c.droits,
+        (s.role = 'super'
+          OR (s.compte_id IS NULL AND EXISTS (SELECT 1 FROM tenants t WHERE t.slug = s.slug AND t.actif AND t.admin_hash IS NOT NULL))
+          OR (s.compte_id IS NOT NULL AND c.actif AND EXISTS (SELECT 1 FROM tenants t WHERE t.id = c.tenant_id AND t.slug = s.slug AND t.actif))) AS ok
+      FROM sessions s LEFT JOIN comptes c ON c.id = s.compte_id
+      WHERE s.id = ${sid} AND s.revoked_at IS NULL AND s.expires_at > now()`) as { role: string; slug: string | null; last_seen: string; compte_id: number | null; nom: string | null; droits: Droits | null; ok: boolean }[];
     const r = rows[0];
     if (!r || !r.ok) return null;
     if (Date.now() - new Date(r.last_seen).getTime() > 36e5) await sql()`UPDATE sessions SET last_seen = now() WHERE id = ${sid}`;
-    return r.role === "super" ? { role: "super", sid } : { role: "client", slug: r.slug!, sid };
+    if (r.role === "super") return { role: "super", sid };
+    return r.compte_id
+      ? { role: "client", slug: r.slug!, sid, compte: r.compte_id, nom: r.nom ?? undefined, droits: r.droits ?? "lecture" }
+      : { role: "client", slug: r.slug!, sid, droits: "modifier" };
   }
 
   // Ancien format (avant le 22 novembre au soir) : accepté jusqu'à son expiration, puis remplacé à la connexion suivante.
@@ -99,7 +127,7 @@ export async function getSession(): Promise<Session | null> {
   if (p.startsWith("client:")) {
     const slug = p.slice(7);
     const rows = (await sql()`SELECT 1 FROM tenants WHERE slug = ${slug} AND actif AND admin_hash IS NOT NULL`) as unknown[];
-    return rows.length ? { role: "client", slug } : null;
+    return rows.length ? { role: "client", slug, droits: "modifier" } : null;
   }
   return null;
 }
@@ -110,8 +138,10 @@ export type Appareil = { id: string; appareil: string | null; souvenir: boolean;
 export async function appareils(s: Session): Promise<Appareil[]> {
   await ensureSchema();
   const slug = s.role === "client" ? s.slug : null;
+  const compte = s.role === "client" ? s.compte ?? null : null;
   return (await sql()`SELECT id, appareil, souvenir, created_at, last_seen, expires_at FROM sessions
     WHERE role = ${s.role} AND (${slug}::text IS NULL OR slug = ${slug})
+      AND (${s.role} = 'super' OR compte_id IS NOT DISTINCT FROM ${compte}::int)
       AND revoked_at IS NULL AND expires_at > now()
     ORDER BY last_seen DESC`) as Appareil[];
 }
@@ -132,5 +162,12 @@ export async function requireSuper() {
 export async function requireTenantAccess(slug: string): Promise<Session> {
   const s = await requireAdmin();
   if (s.role === "client" && s.slug !== slug) redirect(`/admin/${s.slug}`);
+  return s;
+}
+
+/** Écriture dans l'espace d'un client : refusée aux comptes en consultation seule (contrôle côté serveur, pour chaque action). */
+export async function requireEcriture(slug: string): Promise<Session> {
+  const s = await requireTenantAccess(slug);
+  if (!peutModifier(s)) redirect(`/admin/${slug}?lecture=refus`);
   return s;
 }

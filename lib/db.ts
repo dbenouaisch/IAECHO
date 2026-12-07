@@ -158,6 +158,21 @@ async function migrate(): Promise<void> {
     revoked_at timestamptz
   )`;
   await q`CREATE INDEX IF NOT EXISTS sessions_role_slug ON sessions (role, slug)`;
+  // Comptes nommés d'un client, en plus de son accès principal : un identifiant et un mot de passe par personne, droits « modifier » ou « lecture ».
+  await q`CREATE TABLE IF NOT EXISTS comptes (
+    id serial PRIMARY KEY,
+    tenant_id int NOT NULL REFERENCES tenants(id),
+    login text NOT NULL,
+    nom text,
+    droits text NOT NULL DEFAULT 'lecture' CHECK (droits IN ('modifier','lecture')),
+    salt text NOT NULL,
+    hash text NOT NULL,
+    actif boolean NOT NULL DEFAULT true,
+    mdp_le timestamptz NOT NULL DEFAULT now(),
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`;
+  await q`CREATE UNIQUE INDEX IF NOT EXISTS comptes_login ON comptes (lower(login))`;
+  await q`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS compte_id int`;
 
   // Intelligence décisionnelle : signaux multi-sources, dossiers suivis, registre d'actions.
   await q`ALTER TABLE historique ADD COLUMN IF NOT EXISTS sources jsonb`;

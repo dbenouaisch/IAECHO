@@ -4,7 +4,8 @@ import { planningPropre } from "@/lib/planning";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
-import { checkPassword, clearSession, requireAdmin, requireSuper, requireTenantAccess, revokeAll, setSession } from "@/lib/auth";
+import { checkPassword, clearSession, requireAdmin, requireEcriture, requireSuper, revokeAll, revokeCompte, revokePrincipal, setSession } from "@/lib/auth";
+import { droitsValides, identifiantValide, normaliser } from "@/lib/comptes-regles";
 import { COLS } from "@/lib/entreprise";
 import { convertir, fenetre } from "@/lib/themes";
 import { type Cfg, configParDefaut, discardDraft, publishDraft, restoreVersion, saveWorking, tenantBySlug, working } from "@/lib/config";
@@ -29,7 +30,7 @@ const lines = (s: string) => s.split(/\n/).map((x) => x.trim()).filter(Boolean);
 
 async function mutate(f: FormData, note: string, change: (cfg: Cfg) => void, back?: string) {
   const slug = str(f, "slug");
-  await requireTenantAccess(slug);
+  await requireEcriture(slug);
   const t = await tenantBySlug(slug);
   if (!t) throw new Error("Client inconnu");
   const w = await working(t.id);
@@ -230,7 +231,7 @@ export async function ignorerSuggestion(f: FormData) {
 }
 
 async function tenantFrom(f: FormData) {
-  await requireTenantAccess(str(f, "slug"));
+  await requireEcriture(str(f, "slug"));
   const t = await tenantBySlug(str(f, "slug"));
   if (!t) throw new Error("Client inconnu");
   return t;
@@ -257,7 +258,7 @@ export async function restore(f: FormData) {
 /** Restauration d'une sauvegarde téléchargée depuis Réglages (configuration en brouillon, données reprises si le client est vide). */
 export async function restaurerSauvegarde(f: FormData) {
   const slug = str(f, "slug");
-  await requireTenantAccess(slug);
+  await requireEcriture(slug);
   const t = await tenantBySlug(slug);
   if (!t) throw new Error("Client inconnu");
   const fichier = f.get("fichier");
@@ -291,7 +292,7 @@ export async function setPriorite(f: FormData) {
 const FLASH = "echo_secret";
 
 /** Le secret n'est montré qu'une fois : il transite par un cookie court, lu par la page Clients. */
-async function flash(label: string, valeur: string, slug?: string, bloc?: "acces" | "connecteur") {
+async function flash(label: string, valeur: string, slug?: string, bloc?: "acces" | "connecteur" | "comptes") {
   (await cookies()).set(FLASH, Buffer.from(JSON.stringify({ label, valeur, slug, bloc })).toString("base64url"), {
     httpOnly: true, secure: true, sameSite: "strict", path: chemin("/admin/clients"), maxAge: 300,
   });
@@ -342,7 +343,6 @@ export async function revoquerJeton(f: FormData) {
 }
 
 /** Identifiant de connexion d'un client : lettres, chiffres, point, tiret ; unique parmi les clients. */
-function identifiantValide(v: string) { return /^[a-z0-9][a-z0-9._@+-]{2,80}$/.test(v); }
 
 export async function accesClient(f: FormData) {
   await requireSuper();
@@ -351,7 +351,7 @@ export async function accesClient(f: FormData) {
   const pw = randomPassword();
   const { salt, hash } = hashPassword(pw);
   await sql()`UPDATE tenants SET admin_salt = ${salt}, admin_hash = ${hash}, admin_mdp_enc = ${chiffrer(pw)}, admin_mdp_le = now(), admin_login = coalesce(admin_login, slug) WHERE id = ${t.id}`;
-  await revokeAll("client", t.slug);
+  await revokePrincipal(t.slug);
   await flash(`Mot de passe de la console pour ${t.nom} : à transmettre à part, il ne sera plus affiché`, pw, t.slug, "acces");
   revalidatePath("/admin/clients");
   redirect(`/admin/clients#acces-${t.slug}`);
@@ -378,7 +378,8 @@ export async function definirAcces(f: FormData) {
   const pw2 = str(f, "confirmation").trim();
   if (id) {
     if (!identifiantValide(id.toLowerCase())) redirect(`/admin/clients?erreur=identifiant&client=${t.slug}${ancre}`);
-    const pris = (await sql()`SELECT 1 FROM tenants WHERE (lower(admin_login) = ${id.toLowerCase()} OR slug = ${id.toLowerCase()}) AND id <> ${t.id}`) as unknown[];
+    const pris = (await sql()`SELECT 1 FROM tenants WHERE (lower(admin_login) = ${id.toLowerCase()} OR slug = ${id.toLowerCase()}) AND id <> ${t.id}
+      UNION ALL SELECT 1 FROM comptes WHERE lower(login) = ${id.toLowerCase()}`) as unknown[];
     if (pris.length) redirect(`/admin/clients?erreur=identifiant_pris&client=${t.slug}${ancre}`);
   }
   if (pw) {
@@ -386,7 +387,7 @@ export async function definirAcces(f: FormData) {
     if (pw !== pw2) redirect(`/admin/clients?erreur=mdp_diff&client=${t.slug}${ancre}`);
     const { salt, hash } = hashPassword(pw);
     await sql()`UPDATE tenants SET admin_salt = ${salt}, admin_hash = ${hash}, admin_mdp_enc = ${chiffrer(pw)}, admin_mdp_le = now(), admin_login = coalesce(${id || null}, admin_login, slug) WHERE id = ${t.id}`;
-    await revokeAll("client", t.slug);
+    await revokePrincipal(t.slug);
   } else if (id) {
     await sql()`UPDATE tenants SET admin_login = ${id} WHERE id = ${t.id}`;
   }
@@ -405,7 +406,7 @@ export async function deconnecterClient(f: FormData) {
 export async function retirerAccesClient(f: FormData) {
   await requireSuper();
   await sql()`UPDATE tenants SET admin_salt = NULL, admin_hash = NULL, admin_mdp_enc = NULL, admin_mdp_le = NULL WHERE slug = ${str(f, "slug")}`;
-  await revokeAll("client", str(f, "slug"));
+  await revokePrincipal(str(f, "slug"));
   revalidatePath("/admin/clients");
   redirect(`/admin/clients#acces-${str(f, "slug")}`);
 }
@@ -423,7 +424,9 @@ export async function revoquerAppareil(f: FormData) {
   const s = await requireAdmin();
   const id = str(f, "id");
   const slug = s.role === "client" ? s.slug : null;
-  await sql()`UPDATE sessions SET revoked_at = now() WHERE id = ${id} AND role = ${s.role} AND (${slug}::text IS NULL OR slug = ${slug})`;
+  const compte = s.role === "client" ? s.compte ?? null : null;
+  await sql()`UPDATE sessions SET revoked_at = now() WHERE id = ${id} AND role = ${s.role} AND (${slug}::text IS NULL OR slug = ${slug})
+    AND (${s.role} = 'super' OR compte_id IS NOT DISTINCT FROM ${compte}::int)`;
   if (id === s.sid) { await clearSession(); redirect("/login"); }
   const retour = sur(str(f, "retour"));
   revalidatePath(retour);
@@ -432,7 +435,9 @@ export async function revoquerAppareil(f: FormData) {
 
 export async function deconnecterAutres(f: FormData) {
   const s = await requireAdmin();
-  await revokeAll(s.role, s.role === "client" ? s.slug : null, s.sid);
+  if (s.role === "super") await revokeAll("super", null, s.sid);
+  else if (s.compte) await revokeCompte(s.compte, s.sid);
+  else await revokePrincipal(s.slug, s.sid);
   const retour = sur(str(f, "retour"));
   revalidatePath(retour);
   redirect(retour);
@@ -513,7 +518,7 @@ export async function retirerEnvoiImmediat(f: FormData) {
 
 export async function envoyerEdition(f: FormData) {
   const t = await tenantFrom(f);
-  const s = await requireTenantAccess(t.slug);
+  const s = await requireEcriture(t.slug);
   if (str(f, "confirme") !== "on") redirect(`/admin/${t.slug}${str(f, "selection") === "1" ? "/destinataires" : ""}?envoi=confirmer`);
   // Sélection éventuelle (page Destinataires) : uniquement des destinataires actifs de la configuration publiée.
   const choisis = f.getAll("dest").map((x) => String(x).trim().toLowerCase()).filter(Boolean);
@@ -665,4 +670,70 @@ export async function supprimerIdee(f: FormData) {
   if (Number.isInteger(id)) await sql()`DELETE FROM idees WHERE id = ${id}`;
   revalidatePath("/admin", "layout");
   redirect(sur(str(f, "back")) + "#idees");
+}
+
+/* ——— Comptes nommés d'un client (super-administrateur) ——— */
+
+const retourComptes = (slug: string, q = "") => `/admin/clients${q ? `?${q}&client=${slug}` : ""}#comptes-${slug}`;
+
+async function compteDe(f: FormData) {
+  await requireSuper();
+  const id = Number(str(f, "compte"));
+  const r = (await sql()`SELECT c.id, c.login, c.nom, t.slug FROM comptes c JOIN tenants t ON t.id = c.tenant_id WHERE c.id = ${id}`) as { id: number; login: string; nom: string | null; slug: string }[];
+  if (!r.length) redirect("/admin/clients");
+  return r[0];
+}
+
+/** Nouveau compte : identifiant choisi, droits « modifier » ou « lecture », mot de passe généré et montré une seule fois. */
+export async function creerCompte(f: FormData) {
+  await requireSuper();
+  const t = await tenantBySlug(str(f, "slug"));
+  if (!t) redirect("/admin/clients");
+  const login = str(f, "login").trim();
+  const id = normaliser(login);
+  if (!identifiantValide(id)) redirect(retourComptes(t.slug, "erreur=compte_identifiant"));
+  const pris = (await sql()`SELECT 1 FROM comptes WHERE lower(login) = ${id}
+    UNION ALL SELECT 1 FROM tenants WHERE lower(admin_login) = ${id} OR slug = ${id}`) as unknown[];
+  if (pris.length) redirect(retourComptes(t.slug, "erreur=compte_pris"));
+  const pw = randomPassword();
+  const { salt, hash } = hashPassword(pw);
+  await sql()`INSERT INTO comptes (tenant_id, login, nom, droits, salt, hash) VALUES (${t.id}, ${login}, ${str(f, "nom").trim().slice(0, 80) || null}, ${droitsValides(str(f, "droits"))}, ${salt}, ${hash})`;
+  await flash(`Mot de passe de ${login} : à transmettre à part, il ne sera plus affiché`, pw, t.slug, "comptes");
+  revalidatePath("/admin/clients");
+  redirect(retourComptes(t.slug));
+}
+
+export async function motDePasseCompte(f: FormData) {
+  const c = await compteDe(f);
+  const pw = randomPassword();
+  const { salt, hash } = hashPassword(pw);
+  await sql()`UPDATE comptes SET salt = ${salt}, hash = ${hash}, mdp_le = now() WHERE id = ${c.id}`;
+  await revokeCompte(c.id);
+  await flash(`Nouveau mot de passe de ${c.login} : à transmettre à part, il ne sera plus affiché`, pw, c.slug, "comptes");
+  revalidatePath("/admin/clients");
+  redirect(retourComptes(c.slug));
+}
+
+/** Droits changés : appliqués dès la page suivante, sans déconnexion (la session relit le compte). */
+export async function droitsCompte(f: FormData) {
+  const c = await compteDe(f);
+  await sql()`UPDATE comptes SET droits = ${droitsValides(str(f, "droits"))} WHERE id = ${c.id}`;
+  revalidatePath("/admin/clients");
+  redirect(retourComptes(c.slug, "ok=compte_droits"));
+}
+
+export async function basculerCompte(f: FormData) {
+  const c = await compteDe(f);
+  await sql()`UPDATE comptes SET actif = NOT actif WHERE id = ${c.id}`;
+  await revokeCompte(c.id);
+  revalidatePath("/admin/clients");
+  redirect(retourComptes(c.slug));
+}
+
+export async function supprimerCompte(f: FormData) {
+  const c = await compteDe(f);
+  await revokeCompte(c.id);
+  await sql()`DELETE FROM comptes WHERE id = ${c.id}`;
+  revalidatePath("/admin/clients");
+  redirect(retourComptes(c.slug, "ok=compte_supprime"));
 }
