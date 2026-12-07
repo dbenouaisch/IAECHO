@@ -57,8 +57,11 @@ export async function pilotage(tenantId: number, slug: string): Promise<Pilotage
       FROM avis WHERE tenant_id=${tenantId} AND updated_at > now() - interval '30 days'`,
     q`SELECT count(*) FILTER (WHERE valeur='utile')::int AS u, count(*) FILTER (WHERE valeur='hors_sujet')::int AS h
       FROM avis WHERE tenant_id=${tenantId} AND updated_at BETWEEN now() - interval '60 days' AND now() - interval '30 days'`,
-    q`SELECT date_envoi, destinataires, count(*)::int AS n FROM historique WHERE tenant_id=${tenantId} AND (destinataires IS NULL OR cardinality(destinataires) > 0)
-      GROUP BY date_envoi, destinataires ORDER BY date_envoi DESC LIMIT 1`,
+    // Dernier envoi : les articles d'une même édition sont inscrits à quelques secondes d'écart ; on compte ceux de la même demi-heure, aux mêmes lecteurs.
+    q`WITH d AS (SELECT date_envoi, destinataires FROM historique WHERE tenant_id=${tenantId} AND (destinataires IS NULL OR cardinality(destinataires) > 0)
+        ORDER BY date_envoi DESC LIMIT 1)
+      SELECT d.date_envoi, d.destinataires, (SELECT count(*)::int FROM historique h WHERE h.tenant_id=${tenantId}
+        AND h.destinataires IS NOT DISTINCT FROM d.destinataires AND h.date_envoi > d.date_envoi - interval '30 minutes' AND h.date_envoi <= d.date_envoi) AS n FROM d`,
     q`SELECT created_at, statut, mode, resume, erreur, details FROM executions WHERE tenant_id=${tenantId} ORDER BY created_at DESC LIMIT 60`,
     q`SELECT to_char(date_envoi AT TIME ZONE 'Europe/Paris', 'YYYY-MM-DD') AS jour, count(*)::int AS n FROM historique
       WHERE tenant_id=${tenantId} AND date_envoi > now() - interval '30 days' GROUP BY 1 ORDER BY 1`,

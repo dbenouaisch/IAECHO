@@ -93,7 +93,7 @@ export async function pitchClient(tenantId: number, cfg: Cfg): Promise<PointPitc
     {
       ico: "📍", chiffre: sites ? String(sites) : String(themes.length), unite: sites ? `site${sites > 1 ? "s" : ""} en mémoire` : `thème${themes.length > 1 ? "s" : ""} suivis`,
       titre: `Il connaît ${nom}`,
-      texte: [sites ? `${pl(sites, "implantation")}` : null, concurrents ? `${pl(concurrents, "concurrent nommé", "concurrents nommés")}` : null, `${pl(themes.length, "thème")}`, flux ? `${pl(flux, "flux")} lus chaque matin` : null, marques ? "contexte d'entreprise" : null]
+      texte: [sites ? `${pl(sites, "implantation")}` : null, concurrents ? `${pl(concurrents, "concurrent nommé", "concurrents nommés")}` : null, `${pl(themes.length, "thème")}`, flux ? `${pl(flux, "flux", "flux")} lus chaque matin` : null, marques ? "contexte d'entreprise" : null]
         .filter(Boolean).join(", ") + `. ${h.proches ? `${pl(h.proches, "signal", "signaux")} rapproché${h.proches > 1 ? "s" : ""} d'un de vos sites en 30 jours.` : "Une info nationale devient une info locale."}`,
     },
     {

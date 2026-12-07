@@ -3,7 +3,8 @@
  * Respecte robots.txt, limite la taille et la durée, refuse les adresses internes.
  */
 
-const UA = "EchoVeille/1.0 (+https://echo-agent-eta.vercel.app)";
+// Signature présentée aux sites lus : l'adresse publique de ce serveur (ECHO_PUBLIC_URL sur le VPS).
+const UA = `EchoVeille/1.0 (+${(process.env.ECHO_PUBLIC_URL || "https://echo-agent-eta.vercel.app").replace(/\/$/, "")})`;
 const MAX_OCTETS = 2_500_000;
 const DELAI_MS = 9000;
 
