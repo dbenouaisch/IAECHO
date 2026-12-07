@@ -8,7 +8,15 @@ export default function MotDePasse({ slug, disponible }: { slug: string; disponi
   const [valeur, setValeur] = useState<string | null>(null);
   const [visible, setVisible] = useState(false);
   const [copie, setCopie] = useState(false);
-  const charger = async () => valeur ?? (await revelerMotDePasse(slug).then((v: string | null) => { setValeur(v); return v; }).catch(() => null));
+  const [illisible, setIllisible] = useState(false);
+  // null = le serveur ne peut pas le relire (clé de chiffrement différente, par exemple après un changement de serveur).
+  const charger = async () => {
+    if (valeur) return valeur;
+    const v = await revelerMotDePasse(slug).catch(() => null);
+    setValeur(v);
+    setIllisible(!v);
+    return v;
+  };
   if (!disponible) return (
     <span style={{ display: "block" }}>
       <span className="adm-mdp">••••••••••••</span>
@@ -28,6 +36,7 @@ export default function MotDePasse({ slug, disponible }: { slug: string; disponi
         onClick={async () => { const v = await charger(); if (!v) return; try { await navigator.clipboard.writeText(v); setCopie(true); setTimeout(() => setCopie(false), 1600); } catch { setVisible(true); } }}>
         {copie ? "Copié ✓" : "Copier"}
       </button>
+      {illisible && <span role="alert" style={{ display: "block", flexBasis: "100%", fontSize: 12.5, color: "#9A3E00", marginTop: 4 }}>Ce mot de passe ne peut pas être relu sur ce serveur (il a été chiffré par l&apos;ancien serveur). Il marche toujours pour se connecter ; pour le transmettre, définissez-en un nouveau dans « Changer l&apos;identifiant ou le mot de passe » ci-dessous.</span>}
     </span>
   );
 }
