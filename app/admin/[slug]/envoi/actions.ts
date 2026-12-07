@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireTenantAccess } from "@/lib/auth";
+import { requireEcriture } from "@/lib/auth";
 import { tenantBySlug } from "@/lib/config";
 import { ensureSchema } from "@/lib/db";
 import { enregistrerEnvoi, envoyerMail, lireEnvoi, verifierConnexion } from "@/lib/envoi";
@@ -12,7 +12,7 @@ const str = (f: FormData, k: string) => String(f.get(k) ?? "");
 
 async function client(f: FormData) {
   const slug = str(f, "slug").trim();
-  await requireTenantAccess(slug);
+  await requireEcriture(slug);
   await ensureSchema();
   const t = await tenantBySlug(slug);
   if (!t) throw new Error("Client inconnu");

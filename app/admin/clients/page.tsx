@@ -7,7 +7,8 @@ import MobileNav from "../MobileNav";
 import Pitch from "../Pitch";
 import Idees from "../Idees";
 import { pitchGenerique, rapportGenerique } from "@/lib/pitch";
-import { accesClient, basculerClient, creerClient, deconnecterClient, definirAcces, logout, oublierSecret, renouvelerJeton, retirerAccesClient, revoquerJeton } from "../actions";
+import { accesClient, basculerClient, basculerCompte, creerClient, creerCompte, deconnecterClient, definirAcces, droitsCompte, logout, motDePasseCompte, oublierSecret, renouvelerJeton, retirerAccesClient, revoquerJeton, supprimerCompte } from "../actions";
+import { LIBELLE_DROITS, type Droits } from "@/lib/comptes-regles";
 import Copier from "../Copier";
 import MotDePasse from "../MotDePasse";
 import { BASE } from "@/lib/chemin";
@@ -30,6 +31,15 @@ const OK_ACCES: Record<string, string> = {
   inchange: "Rien n'a changé : l'identifiant reçu est le même qu'avant. Si vous en aviez saisi un autre, votre navigateur l'a peut-être remplacé par un identifiant enregistré : ressaisissez-le.",
   deconnecte: "Tous les appareils du client ont été déconnectés.",
 };
+const ERREURS_COMPTES: Record<string, string> = {
+  compte_identifiant: "Identifiant refusé : 3 caractères au moins, sans espace ni accent (lettres, chiffres, point, tiret, ou une adresse e-mail).",
+  compte_pris: "Cet identifiant est déjà utilisé (par un autre compte ou un accès client).",
+};
+const OK_COMPTES: Record<string, string> = {
+  compte_droits: "Droits modifiés : ils s'appliquent dès la page suivante, sans déconnexion.",
+  compte_supprime: "Compte supprimé : ses appareils sont déconnectés.",
+};
+type Compte = { id: number; tenant_id: number; login: string; nom: string | null; droits: Droits; actif: boolean; mdp_le: string; sessions: number; derniere: string | null };
 const fmtL = (d: string | null) => (d ? new Date(d).toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "jamais");
 
 export default async function Clients({ searchParams }: { searchParams: Promise<{ erreur?: string; ok?: string; client?: string }> }) {
@@ -49,6 +59,10 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
       (SELECT count(*) FILTER (WHERE valeur = 'hors_sujet')::int FROM avis a WHERE a.tenant_id = t.id AND a.updated_at > now() - interval '30 days') AS hs30,
       (SELECT count(*)::int FROM (SELECT jsonb_array_elements(c.data->'destinataires') d FROM configs c WHERE c.tenant_id = t.id AND c.statut = 'publie' ORDER BY c.version DESC LIMIT 1) x WHERE coalesce((x.d->>'actif')::boolean, true)) AS lecteurs
     FROM tenants t ORDER BY t.created_at`) as Ligne[];
+  const comptes = (await sql()`SELECT c.id, c.tenant_id, c.login, c.nom, c.droits, c.actif, c.mdp_le,
+      (SELECT count(*)::int FROM sessions se WHERE se.compte_id = c.id AND se.revoked_at IS NULL AND se.expires_at > now()) AS sessions,
+      (SELECT max(last_seen) FROM sessions se WHERE se.compte_id = c.id) AS derniere
+    FROM comptes c ORDER BY c.created_at`) as Compte[];
   const fmtD = (d: string) => new Date(d).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" });
   const sante = (c: Ligne) => {
     if (!c.actif) return ["", "Suspendu"] as const;
@@ -59,7 +73,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
     return ["ok", "En service"] as const;
   };
   const raw = (await cookies()).get("echo_secret")?.value;
-  let secret: { label: string; valeur: string; slug?: string; bloc?: "acces" | "connecteur" } | null = null;
+  let secret: { label: string; valeur: string; slug?: string; bloc?: "acces" | "connecteur" | "comptes" } | null = null;
   try { secret = raw ? JSON.parse(Buffer.from(raw, "base64url").toString()) : null; } catch { secret = null; }
 
   return (
@@ -115,7 +129,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
             const ident = c.admin_login ?? c.slug;
             const message = `Bonjour,\n\nVotre espace Echo est prêt : vous y réglez votre veille (thèmes, destinataires, consignes) et suivez ses résultats.\n\nAdresse : ${urlAcces}\nIdentifiant : ${ident}\nMot de passe : transmis séparément.\n\nCochez « Se souvenir de cet appareil » : vous n'aurez plus à le saisir pendant 6 mois.`;
             const ici = client === c.slug;
-            const secretIci = (bloc: "acces" | "connecteur") => secret && secret.slug === c.slug && secret.bloc === bloc ? (
+            const secretIci = (bloc: "acces" | "connecteur" | "comptes") => secret && secret.slug === c.slug && secret.bloc === bloc ? (
               <div className="adm-secret" role="alert">
                 <strong>{secret.label}</strong>
                 <Copier valeur={secret.valeur} libelle="Copier" />
@@ -212,6 +226,61 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
                       {c.token_hint && <form action={revoquerJeton}><input type="hidden" name="slug" value={c.slug} /><button className="btn s d" type="submit">Révoquer</button></form>}
                     </div>
                   </div>
+                </div>
+
+                {/* ——— Comptes nommés ——— */}
+                <div className="adm-bloc" id={`comptes-${c.slug}`} style={{ marginTop: 16 }}>
+                  <div className="adm-bloc-h"><span className="adm-ico" aria-hidden="true">👥</span><div><h4>Autres identifiants</h4><p className="muted">Un identifiant et un mot de passe par personne, en plus de l&apos;accès console ci-dessus. « Peut modifier » : tout régler ; « Consultation seule » : tout voir, rien changer. Chacun ne voit que l&apos;espace {c.nom}.</p></div></div>
+                  {secretIci("comptes")}
+                  {ici && erreur && ERREURS_COMPTES[erreur] && <div className="banner ko">{ERREURS_COMPTES[erreur]}</div>}
+                  {ici && ok && OK_COMPTES[ok] && <div className="banner ok">{OK_COMPTES[ok]}</div>}
+                  {comptes.filter((x) => x.tenant_id === c.id).length > 0 && (
+                    <div className="scroll"><table className="cards">
+                      <thead><tr><th>Identifiant</th><th>Personne</th><th>Droits</th><th>État</th><th>Dernière activité</th><th></th></tr></thead>
+                      <tbody>
+                        {comptes.filter((x) => x.tenant_id === c.id).map((x) => (
+                          <tr key={x.id} style={x.actif ? undefined : { opacity: 0.55 }}>
+                            <td data-label="Identifiant" data-titre=""><code>{x.login}</code></td>
+                            <td data-label="Personne">{x.nom ?? "—"}</td>
+                            <td data-label="Droits">
+                              <form action={droitsCompte} className="row" style={{ gap: 6 }}>
+                                <input type="hidden" name="compte" value={x.id} />
+                                <select name="droits" defaultValue={x.droits} aria-label={`Droits de ${x.login}`}>
+                                  <option value="modifier">{LIBELLE_DROITS.modifier}</option>
+                                  <option value="lecture">{LIBELLE_DROITS.lecture}</option>
+                                </select>
+                                <button className="btn s" type="submit">Appliquer</button>
+                              </form>
+                            </td>
+                            <td data-label="État">{x.actif ? <span className="tag ok">Actif</span> : <span className="tag">Suspendu</span>} {x.sessions > 0 && <span className="muted">{x.sessions} appareil{x.sessions > 1 ? "s" : ""}</span>}</td>
+                            <td data-label="Dernière activité" className="muted">{fmtL(x.derniere)}</td>
+                            <td data-label="">
+                              <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                                <form action={motDePasseCompte}><input type="hidden" name="compte" value={x.id} /><button className="btn s" type="submit">Nouveau mot de passe</button></form>
+                                <form action={basculerCompte}><input type="hidden" name="compte" value={x.id} /><button className="btn s" type="submit">{x.actif ? "Suspendre" : "Réactiver"}</button></form>
+                                <form action={supprimerCompte}><input type="hidden" name="compte" value={x.id} /><button className="btn s d" type="submit">Supprimer</button></form>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table></div>
+                  )}
+                  <form action={creerCompte} className="adm-form" autoComplete="off">
+                    <input type="hidden" name="slug" value={c.slug} />
+                    <div className="adm-form-2">
+                      <div><label htmlFor={`cl-${c.slug}`}>Identifiant</label><input id={`cl-${c.slug}`} name="login" type="text" required minLength={3} placeholder="prenom.nom ou adresse e-mail" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" /></div>
+                      <div><label htmlFor={`cn-${c.slug}`}>Personne (facultatif)</label><input id={`cn-${c.slug}`} name="nom" type="text" maxLength={80} placeholder="Prénom Nom" autoComplete="off" /></div>
+                    </div>
+                    <div><label htmlFor={`cd-${c.slug}`}>Droits</label>
+                      <select id={`cd-${c.slug}`} name="droits" defaultValue="lecture">
+                        <option value="lecture">{LIBELLE_DROITS.lecture} : tout voir, rien changer</option>
+                        <option value="modifier">{LIBELLE_DROITS.modifier} : régler la veille</option>
+                      </select>
+                    </div>
+                    <p className="hint" style={{ margin: 0 }}>Un mot de passe de 16 caractères est généré et affiché une seule fois. Connexion : {origine}/login, avec l&apos;identifiant.</p>
+                    <div className="row" style={{ gap: 8 }}><button className="btn s p" type="submit">Ajouter l&apos;identifiant</button></div>
+                  </form>
                 </div>
                 <p className="hint adm-foot">Suspendre coupe d&apos;un coup le connecteur et l&apos;accès console ; les données sont conservées. L&apos;envoi immédiat se règle dans la page Destinataires du client.</p>
               </section>
