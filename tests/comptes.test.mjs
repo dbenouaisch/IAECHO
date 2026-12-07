@@ -24,3 +24,7 @@ test("écriture : super et accès principal oui, consultation seule non", () => 
   assert.equal(c.peutModifier({ role: "client", droits: "modifier" }), true);
   assert.equal(c.peutModifier({ role: "client", droits: "lecture" }), false);
 });
+
+test("mot de passe d'un client : 10 caractères au moins", () => {
+  assert.equal(c.MDP_MIN, 10);
+});
