@@ -16,10 +16,12 @@ et le connecteur Gmail. Seule l'adresse du connecteur Echo change.
 | Application | **Seul conteneur ajouté** : `echo-app` (ce dépôt) |
 
 ## 1. Préparer le socle (une fois)
+`~/plateforme` sur le VPS n'est pas un dépôt Git : ses fichiers sont copiés depuis le Mac par `mettre-a-jour-plateforme.sh`.
 ```bash
-cd ~/plateforme && git pull                  # version du socle avec Echo
-~/plateforme/ajouter-base-echo.sh            # crée la base echo et son mot de passe
-docker compose up -d caddy                   # recharge le Caddyfile (bloc /echo)
+# Sur le Mac, dans le dépôt IAPLATEFORME à jour (branche main après fusion de la demande « Ajout d'Echo au socle ») :
+bash ~/Code/IAPLATEFORME/mettre-a-jour-plateforme.sh   # copie le socle (Caddyfile avec /echo, scripts) et recharge Caddy
+# Puis sur le VPS :
+~/plateforme/ajouter-base-echo.sh                      # crée la base echo et son mot de passe
 ```
 
 ## 2. Installer Echo
