@@ -367,6 +367,7 @@ export async function revelerMotDePasse(slug: string): Promise<string | null> {
 
 export async function definirAcces(f: FormData) {
   await requireSuper();
+  if (str(f, "quoi") === "mot_de_passe" && str(f, "mdp_mode") === "generer") return accesClient(f);
   const t = await tenantBySlug(str(f, "slug"));
   if (!t) redirect("/admin/clients");
   const ancre = `#acces-${t.slug}`;
@@ -674,6 +675,15 @@ export async function supprimerIdee(f: FormData) {
 
 /* ——— Comptes nommés d'un client (super-administrateur) ——— */
 
+/** Mot de passe saisi (« Le choisir ») ou généré (« Le générer pour moi »). Erreur : clé du message à afficher. */
+function motDePasseDuFormulaire(f: FormData): { pw: string; genere: boolean } | { erreur: "mdp_court" | "mdp_diff" } {
+  if (str(f, "mdp_mode") !== "choisir") return { pw: randomPassword(), genere: true };
+  const pw = str(f, "mot_de_passe").trim();
+  if (pw.length < 12) return { erreur: "mdp_court" };
+  if (pw !== str(f, "confirmation").trim()) return { erreur: "mdp_diff" };
+  return { pw, genere: false };
+}
+
 const retourComptes = (slug: string, q = "") => `/admin/clients${q ? `?${q}&client=${slug}` : ""}#comptes-${slug}`;
 
 async function compteDe(f: FormData) {
@@ -695,23 +705,25 @@ export async function creerCompte(f: FormData) {
   const pris = (await sql()`SELECT 1 FROM comptes WHERE lower(login) = ${id}
     UNION ALL SELECT 1 FROM tenants WHERE lower(admin_login) = ${id} OR slug = ${id}`) as unknown[];
   if (pris.length) redirect(retourComptes(t.slug, "erreur=compte_pris"));
-  const pw = randomPassword();
-  const { salt, hash } = hashPassword(pw);
+  const m = motDePasseDuFormulaire(f);
+  if ("erreur" in m) redirect(retourComptes(t.slug, `erreur=compte_${m.erreur}`));
+  const { salt, hash } = hashPassword(m.pw);
   await sql()`INSERT INTO comptes (tenant_id, login, nom, droits, salt, hash) VALUES (${t.id}, ${login}, ${str(f, "nom").trim().slice(0, 80) || null}, ${droitsValides(str(f, "droits"))}, ${salt}, ${hash})`;
-  await flash(`Mot de passe de ${login} : à transmettre à part, il ne sera plus affiché`, pw, t.slug, "comptes");
+  if (m.genere) await flash(`Mot de passe de ${login} : à transmettre à part, il ne sera plus affiché`, m.pw, t.slug, "comptes");
   revalidatePath("/admin/clients");
-  redirect(retourComptes(t.slug));
+  redirect(retourComptes(t.slug, m.genere ? "" : "ok=compte_cree"));
 }
 
 export async function motDePasseCompte(f: FormData) {
   const c = await compteDe(f);
-  const pw = randomPassword();
-  const { salt, hash } = hashPassword(pw);
+  const m = motDePasseDuFormulaire(f);
+  if ("erreur" in m) redirect(retourComptes(c.slug, `erreur=compte_${m.erreur}`));
+  const { salt, hash } = hashPassword(m.pw);
   await sql()`UPDATE comptes SET salt = ${salt}, hash = ${hash}, mdp_le = now() WHERE id = ${c.id}`;
   await revokeCompte(c.id);
-  await flash(`Nouveau mot de passe de ${c.login} : à transmettre à part, il ne sera plus affiché`, pw, c.slug, "comptes");
+  if (m.genere) await flash(`Nouveau mot de passe de ${c.login} : à transmettre à part, il ne sera plus affiché`, m.pw, c.slug, "comptes");
   revalidatePath("/admin/clients");
-  redirect(retourComptes(c.slug));
+  redirect(retourComptes(c.slug, m.genere ? "" : "ok=compte_mdp"));
 }
 
 /** Droits changés : appliqués dès la page suivante, sans déconnexion (la session relit le compte). */
