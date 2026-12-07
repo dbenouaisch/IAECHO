@@ -5,6 +5,10 @@
 
 export type Droits = "modifier" | "lecture";
 
+/** Longueur minimale d'un mot de passe de la console d'un client (accès principal et comptes nommés). Le mot de passe
+ * du super-administrateur (ECHO_ADMIN_PASSWORD) garde 12 caractères au moins. */
+export const MDP_MIN = 10;
+
 export const LIBELLE_DROITS: Record<Droits, string> = {
   modifier: "Peut modifier",
   lecture: "Consultation seule",

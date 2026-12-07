@@ -8,7 +8,7 @@ import Pitch from "../Pitch";
 import Idees from "../Idees";
 import { pitchGenerique, rapportGenerique } from "@/lib/pitch";
 import { accesClient, basculerClient, basculerCompte, creerClient, creerCompte, deconnecterClient, definirAcces, droitsCompte, logout, motDePasseCompte, oublierSecret, renouvelerJeton, retirerAccesClient, revoquerJeton, supprimerCompte } from "../actions";
-import { LIBELLE_DROITS, type Droits } from "@/lib/comptes-regles";
+import { LIBELLE_DROITS, MDP_MIN, type Droits } from "@/lib/comptes-regles";
 import Copier from "../Copier";
 import MotDePasse from "../MotDePasse";
 import { BASE } from "@/lib/chemin";
@@ -32,7 +32,7 @@ function ChoixMotDePasse({ id, titre }: { id: string; titre: string }) {
       </div>
       <p className="hint cli-mdp-gen">16 caractères sûrs, affichés une seule fois pour que vous les transmettiez.</p>
       <div className="cli-2 cli-mdp-saisie">
-        <div><label htmlFor={`${id}-1`}>Mot de passe</label><input id={`${id}-1`} name="mot_de_passe" type="password" autoComplete="new-password" minLength={12} placeholder="12 caractères au moins" /></div>
+        <div><label htmlFor={`${id}-1`}>Mot de passe</label><input id={`${id}-1`} name="mot_de_passe" type="password" autoComplete="new-password" minLength={MDP_MIN} placeholder={`${MDP_MIN} caractères au moins`} /></div>
         <div><label htmlFor={`${id}-2`}>Confirmation</label><input id={`${id}-2`} name="confirmation" type="password" autoComplete="new-password" placeholder="le même, une seconde fois" /></div>
       </div>
     </fieldset>
@@ -56,7 +56,7 @@ const ERREURS: Record<string, string> = { nom: "Indiquez un nom de client.", exi
 const ERREURS_ACCES: Record<string, string> = {
   identifiant: "Identifiant refusé : 3 caractères au moins, sans espace ni accent (lettres, chiffres, point, tiret, ou une adresse e-mail).",
   identifiant_pris: "Cet identifiant est déjà utilisé par un autre client.",
-  mdp_court: "Mot de passe refusé : 12 caractères au minimum.",
+  mdp_court: `Mot de passe refusé : ${MDP_MIN} caractères au minimum.`,
   mdp_diff: "Les deux mots de passe ne sont pas identiques.",
 };
 const OK_ACCES: Record<string, string> = {
@@ -68,7 +68,7 @@ const OK_ACCES: Record<string, string> = {
 const ERREURS_COMPTES: Record<string, string> = {
   compte_identifiant: "Identifiant refusé : 3 caractères au moins, sans espace ni accent (lettres, chiffres, point, tiret, ou une adresse e-mail).",
   compte_pris: "Cet identifiant est déjà utilisé (par un autre compte ou un accès client).",
-  compte_mdp_court: "Mot de passe refusé : 12 caractères au minimum.",
+  compte_mdp_court: `Mot de passe refusé : ${MDP_MIN} caractères au minimum.`,
   compte_mdp_diff: "Les deux mots de passe ne sont pas identiques.",
 };
 const OK_COMPTES: Record<string, string> = {

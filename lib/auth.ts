@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { randomToken, same, sign, verifyPassword } from "./crypto";
 import { ensureSchema, sql } from "./db";
-import { type Droits, normaliser, peutModifier } from "./comptes-regles";
+import { type Droits, MDP_MIN, normaliser, peutModifier } from "./comptes-regles";
 
 export const COOKIE = "echo_admin";
 
@@ -28,7 +28,7 @@ export function adminConfigured(): boolean {
 export async function checkPassword(candidate: string, identifiant = ""): Promise<Session | null> {
   const pw = candidate.trim();
   const id = identifiant.trim().toLowerCase();
-  if (!adminConfigured() || pw.length < 12) return null;
+  if (!adminConfigured() || pw.length < MDP_MIN) return null;
   if (same(pw, superPassword())) return { role: "super" };
   await ensureSchema();
   // Avec un identifiant : seul le compte de ce client est essayé. Sans : tous (compatibilité avec les accès donnés avant les identifiants).
