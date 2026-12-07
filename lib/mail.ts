@@ -39,6 +39,8 @@ export type DonneesMail = {
   role?: string | null;
   dateLongue: string; // « lundi 23 novembre 2026 »
   dateObjet: string; // « lundi 23 novembre »
+  /** Lecteur non quotidien : « Depuis le vendredi 4 décembre », affiché sous la date quand le mail reprend des articles des jours précédents. */
+  periode?: string | null;
   essentiel: { sujet?: string; texte: string }[];
   recap?: { tendances?: string[]; echeances?: string[] } | null;
   articles: ArticleMail[];
@@ -279,7 +281,7 @@ ${d.mode === "test" ? `<tr>${cell("#FFF4D6", `color:#7A5300;${fX}font-size:12px;
 <tr>${cell(B, `padding:18px 22px 14px 22px;border-bottom:4px solid ${A};`, tab(`<tr>
 <td valign="middle" bgcolor="${B}" style="background-color:${B};">${marque}</td>
 <td align="right" valign="middle" bgcolor="${B}" style="background-color:${B};${fT}font-size:22px;line-height:26px;font-weight:800;color:${A};">${esc(agent)}</td></tr>
-<tr><td colspan="2" bgcolor="${B}" style="background-color:${B};padding-top:6px;${fX}font-size:13px;line-height:18px;color:#D3D8E2;">${esc(I.sous_titre || "Veille")} · <strong style="color:#FFFFFF;">${esc(dateCap)}</strong></td></tr>`), "head")}</tr>
+<tr><td colspan="2" bgcolor="${B}" style="background-color:${B};padding-top:6px;${fX}font-size:13px;line-height:18px;color:#D3D8E2;">${esc(I.sous_titre || "Veille")} · <strong style="color:#FFFFFF;">${esc(dateCap)}</strong>${d.periode ? ` · ${esc(d.periode.charAt(0).toLowerCase() + d.periode.slice(1))}` : ""}</td></tr>`), "head")}</tr>
 <tr>${cell("#FFFFFF", "padding:18px 22px 6px 22px;", tab(`
 <tr><td style="${fX}font-size:16px;line-height:22px;color:${T};padding:0 0 12px 0;">Bonjour${d.prenom ? " " + esc(d.prenom) : ""},</td></tr>
 ${vueEnsemble}${essentiel}${pourVousBloc}${suivisBloc}${agendaBloc}${decisions}${tendancesBloc}${sommaire}${corps}${dossiersBloc}${recap}
@@ -289,7 +291,7 @@ ${d.chiffres_test ? `<tr><td style="padding:0 0 16px 0;">${tab(`<tr>${cell("#F7F
 </table></td></tr></table></body></html>`.replace(/\n\s*/g, "\n");
 
   // Version texte
-  const L: string[] = [`${agent} · ${I.sous_titre || "Veille"} — ${d.entreprise}`, d.dateLongue, "", `Bonjour${d.prenom ? " " + d.prenom : ""},`, ""];
+  const L: string[] = [`${agent} · ${I.sous_titre || "Veille"} — ${d.entreprise}`, d.dateLongue + (d.periode ? ` · ${d.periode.charAt(0).toLowerCase() + d.periode.slice(1)}` : ""), "", `Bonjour${d.prenom ? " " + d.prenom : ""},`, ""];
   if (d.essentiel.length) { L.push("L'ESSENTIEL DU JOUR"); d.essentiel.forEach((p, i) => L.push(`${i + 1}. ${p.sujet ? p.sujet + " : " : ""}${p.texte}`)); L.push(""); }
   if (pourVous.length) { L.push(`POUR VOUS (${role})`); pourVous.forEach((a, i) => L.push(`${i + 1}. ${a.action} — ${a.titre}`)); L.push(""); }
   if (d.suivis?.length) { L.push("ÇA AVANCE"); d.suivis.forEach((x) => L.push(`- ${x.dossier} : ${x.fait}${x.source || x.date ? ` (${[x.source, x.date].filter(Boolean).join(", ")})` : ""}${(x.lien ?? x.url) ? " " + (x.lien ?? x.url) : ""}`)); L.push(""); }

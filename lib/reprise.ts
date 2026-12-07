@@ -28,7 +28,7 @@ export async function enregistrerComposition(tenantId: number, email: string, do
 const cleArticle = (a: Record<string, any>) => String(a.url || a.titre || "").split("#")[0].toLowerCase();
 
 /** Thèmes (noms) d'un destinataire de la configuration : null = tous. */
-function themesDe(cfg: Cfg, email: string): Set<string> | null {
+export function themesDe(cfg: Cfg, email: string): Set<string> | null {
   const d = ((cfg.destinataires ?? []) as Cfg[]).find((x) => String(x.email || "").trim().toLowerCase() === email);
   if (!d || !Array.isArray(d.themes)) return null;
   return new Set(vue(cfg).themes.filter((t) => (d.themes as string[]).includes(t.id)).map((t) => t.nom));

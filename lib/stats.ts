@@ -1,4 +1,5 @@
 import { sql } from "./db";
+import { joursGeneraux, joursHorsGeneral, unionJours } from "./planning";
 import { nbProposes } from "./decision";
 import { controles } from "./references";
 import { regrouper, vue } from "./themes";
@@ -29,7 +30,9 @@ const JOURS_FR = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
 function prochainEnvoi(cfg: Cfg): string | null {
   const p = cfg.planning ?? {};
   if (p.actif === false) return null;
-  const jours: string[] = (p.jours ?? ["lun", "mar", "mer", "jeu", "ven"]).map((j: string) => j.slice(0, 3).toLowerCase());
+  // Jours où au moins un lecteur actif est servi (chaque lecteur peut avoir ses jours) ; sans lecteur, le planning général.
+  const union = unionJours(cfg);
+  const jours: string[] = union.length ? union : joursGeneraux(cfg);
   const heure = /^\d{1,2}:\d{2}$/.test(p.heure ?? "") ? p.heure : "07:50";
   const [h, m] = heure.split(":").map(Number);
   const now = new Date();
@@ -54,7 +57,7 @@ export async function pilotage(tenantId: number, slug: string): Promise<Pilotage
       FROM avis WHERE tenant_id=${tenantId} AND updated_at > now() - interval '30 days'`,
     q`SELECT count(*) FILTER (WHERE valeur='utile')::int AS u, count(*) FILTER (WHERE valeur='hors_sujet')::int AS h
       FROM avis WHERE tenant_id=${tenantId} AND updated_at BETWEEN now() - interval '60 days' AND now() - interval '30 days'`,
-    q`SELECT date_envoi, destinataires, count(*)::int AS n FROM historique WHERE tenant_id=${tenantId}
+    q`SELECT date_envoi, destinataires, count(*)::int AS n FROM historique WHERE tenant_id=${tenantId} AND (destinataires IS NULL OR cardinality(destinataires) > 0)
       GROUP BY date_envoi, destinataires ORDER BY date_envoi DESC LIMIT 1`,
     q`SELECT created_at, statut, mode, resume, erreur, details FROM executions WHERE tenant_id=${tenantId} ORDER BY created_at DESC LIMIT 60`,
     q`SELECT to_char(date_envoi AT TIME ZONE 'Europe/Paris', 'YYYY-MM-DD') AS jour, count(*)::int AS n FROM historique
@@ -115,6 +118,8 @@ export async function pilotage(tenantId: number, slug: string): Promise<Pilotage
   verifs.push(pub ? { ok: true, niveau: "ok", libelle: `Configuration publiée (v${pub.version})` } : { ok: false, niveau: "ko", libelle: "Aucune configuration publiée", detail: "Echo ne peut rien envoyer tant qu'une version n'est pas publiée.", lien: `${base}/reglages` });
   verifs.push(cfg.planning?.actif === false ? { ok: false, niveau: "warn", libelle: "Agent en pause", detail: "Aucune édition réelle ne part.", lien: `${base}/reglages` } : { ok: true, niveau: "ok", libelle: "Agent actif" });
   verifs.push(dests.length ? { ok: true, niveau: "ok", libelle: `${dests.length} destinataire${dests.length > 1 ? "s" : ""} actif${dests.length > 1 ? "s" : ""}` } : { ok: false, niveau: "ko", libelle: "Aucun destinataire actif", lien: `${base}/destinataires` });
+  const hors = joursHorsGeneral(cfg);
+  if (hors.length) verifs.push({ ok: false, niveau: "warn", libelle: `Un lecteur attend Echo le ${hors.join(", ")}, hors planning général`, detail: "Vérifiez que la tâche planifiée Claude tourne aussi ce jour-là.", lien: `${base}/destinataires` });
   const themesActifs = vue(cfg).themes.filter((t) => t.actif).length;
   verifs.push(themesActifs ? { ok: true, niveau: "ok", libelle: `${themesActifs} thèmes actifs` } : { ok: false, niveau: "ko", libelle: "Aucun thème actif", lien: `${base}/themes` });
   if (flux) verifs.push(illisibles.length ? { ok: false, niveau: "warn", libelle: `${illisibles.length} flux illisible${illisibles.length > 1 ? "s" : ""} au dernier passage`, detail: illisibles.join(", "), lien: `${base}/themes` } : { ok: true, niveau: "ok", libelle: `${flux.total} flux RSS lisibles au dernier passage` });

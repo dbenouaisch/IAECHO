@@ -76,3 +76,15 @@ npm run build
 ```
 
 Le plan Vercel Hobby convient pour le développement et les tests. Il est réservé à un usage personnel et non commercial : passer au plan Pro avant de servir des clients.
+
+## Planning par destinataire
+
+Chaque destinataire peut avoir ses jours de réception (console › Destinataires › Rythme de réception). Sans réglage, il suit le planning général. L'heure est la même pour tous : une seule collecte et une seule analyse par jour.
+
+- `lib/planning.ts` : calcul pur (lecteurs du jour, jours manqués, récap, choix du rattrapage), testé par `npm test`.
+- `lib/rattrapage.ts` : plan du jour à partir de l'archive.
+- `echo_lire_configuration` rend `planning_du_jour` et ne liste que les lecteurs servis aujourd'hui, avec pour chacun `recap_aujourdhui`, `groupe_essentiel` et, s'il n'est pas quotidien, `rattrapage` (identifiants d'articles déjà analysés).
+- `echo_composer_mail` accepte `rattrapage: [{ id, action }]` : le serveur reprend les textes dans l'archive.
+- `echo_archiver_envoi` : `destinataires: []` met un article en réserve ; `rattrapage_ids` inscrit les lecteurs sur les articles rattrapés.
+- Tant qu'aucun lecteur n'a de rythme propre, le comportement est inchangé.
+- La tâche planifiée Claude doit tourner tous les jours où au moins un lecteur est servi (la console le signale si un jour sort du planning général).
