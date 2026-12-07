@@ -3,6 +3,9 @@ import { type Cfg, tenantBySlug, working } from "@/lib/config";
 import { sql } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { statsDestinataires } from "@/lib/stats";
+import { JOURS, aujourdhuiParis, dateLisible, estPerso, joursHorsGeneral, joursLecteur, libelleRythme, prochainJour } from "@/lib/planning";
+
+const NOM_JOUR: Record<string, string> = { lun: "Lundi", mar: "Mardi", mer: "Mercredi", jeu: "Jeudi", ven: "Vendredi", sam: "Samedi", dim: "Dimanche" };
 
 const fmtJ = (d: string) => new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "short" });
 import { configurerEnvoiImmediat, deleteDestinataire, envoyerEdition, retirerEnvoiImmediat, saveDestinataire } from "../../actions";
@@ -21,6 +24,9 @@ export default async function Destinataires({ params, searchParams }: { params: 
   const dests: Cfg[] = v?.data?.destinataires ?? [];
   const edit: Cfg | null = id === "nouveau" ? { id: "", nom: "", email: "", actif: true, role: "", format: "complet", themes: "tous" } : dests.find((x) => x.id === id) ?? null;
   const base = `/admin/${slug}/destinataires`;
+  const cfg: Cfg = v?.data ?? {};
+  const auj = aujourdhuiParis();
+  const horsGeneral = joursHorsGeneral(cfg);
   const nomTheme = (tid: string) => themes.find((x) => x.id === tid)?.nom ?? tid;
   const liste = dests.filter((d) => d.email).map((d) => ({ email: String(d.email).trim().toLowerCase(), nom: String(d.nom || ""), role: d.role ? String(d.role) : undefined, actif: d.actif !== false }));
   const rt = ((await sql()`SELECT routine_hint, routine_url, envoi_manuel_le FROM tenants WHERE id = ${t.id}`) as { routine_hint: string | null; routine_url: string | null; envoi_manuel_le: string | null }[])[0];
@@ -28,6 +34,7 @@ export default async function Destinataires({ params, searchParams }: { params: 
     <>
       <div className="row between"><h1>Destinataires</h1><Link className="btn p" href={`${base}?id=nouveau`}>+ Ajouter un destinataire</Link></div>
       <p className="muted" style={{ margin: 0 }}>Chacun reçoit un mail à son nom, limité à ses thèmes et dans son format. « Complet » : tous les articles retenus ; « Essentiel » : l&apos;essentiel du jour et les articles d&apos;impact fort seulement, pour un dirigeant pressé.</p>
+      {horsGeneral.length > 0 && <section className="banner">Un lecteur reçoit Echo le {horsGeneral.map((j) => NOM_JOUR[j].toLowerCase()).join(", ")}, jour absent du planning général : la tâche planifiée Claude doit aussi tourner ce jour-là.</section>}
       {envoi === "ok" && <section className="banner ok">Envoi lancé : Echo prépare l&apos;édition (5 à 7 minutes) pour les destinataires choisis. Le résultat apparaîtra dans le Journal des exécutions.{suivi && <> <a href={suivi} target="_blank" rel="noreferrer">Suivre dans Claude</a></>}</section>}
       {envoi === "ko" && <section className="banner ko">{msg ?? "L'envoi n'a pas pu être lancé."}</section>}
       {envoi === "confirmer" && <section className="banner ko">Cochez la case de confirmation avant d&apos;envoyer.</section>}
@@ -80,6 +87,16 @@ export default async function Destinataires({ params, searchParams }: { params: 
             <div><label htmlFor="format">Format</label><select id="format" name="format" defaultValue={edit.format}><option value="complet">Complet : tous les articles retenus</option><option value="essentiel">Essentiel : résumé + impacts forts</option></select></div>
           </div>
           <label className="check"><input type="checkbox" name="actif" defaultChecked={edit.actif !== false} /> Reçoit la veille</label>
+          <fieldset style={{ border: "1px solid #E3E6ED", borderRadius: 8, padding: 12 }}><legend className="muted">Rythme de réception</legend>
+            <div style={{ maxWidth: 420 }}><label htmlFor="rythme">Jours</label><select id="rythme" name="rythme" defaultValue={estPerso(edit) ? "perso" : "general"}>
+              <option value="general">Comme l&apos;agent ({joursLecteur(cfg, {}).join(", ") || "aucun jour"})</option>
+              <option value="perso">Jours choisis ci-dessous</option>
+            </select></div>
+            <div className="row" style={{ gap: 14, flexWrap: "wrap", marginTop: 10 }}>{JOURS.map((j) => (
+              <label key={j} className="check"><input type="checkbox" name="jours_lecteur" value={j} defaultChecked={estPerso(edit) && joursLecteur(cfg, edit).includes(j)} /> {NOM_JOUR[j]}</label>
+            ))}</div>
+            <div className="hint">Les jours cochés ne comptent qu&apos;avec « Jours choisis ». Un lecteur qui ne reçoit pas Echo tous les jours retrouve, à chaque envoi, les articles les plus importants parus depuis son dernier mail. L&apos;heure est la même pour tous.</div>
+          </fieldset>
           <label className="check"><input type="checkbox" name="tous" defaultChecked={edit.themes === "tous"} /> Tous les thèmes (y compris ceux ajoutés plus tard)</label>
           <fieldset style={{ border: "1px solid #E3E6ED", borderRadius: 8, padding: 12 }}><legend className="muted">Sinon, thèmes choisis</legend>
             <div className="grid" style={{ gap: 6 }}>{themes.map((x) => (
@@ -94,18 +111,19 @@ export default async function Destinataires({ params, searchParams }: { params: 
       )}
 
       <section className="card"><div className="scroll"><table className="cards">
-        <thead><tr><th>Destinataire</th><th>Statut</th><th>Format</th><th>Thèmes</th><th>Dernier envoi</th><th>30 j</th><th></th></tr></thead>
+        <thead><tr><th>Destinataire</th><th>Statut</th><th>Format</th><th>Rythme</th><th>Thèmes</th><th>Dernier envoi</th><th>30 j</th><th></th></tr></thead>
         <tbody>{dests.map((d) => (
           <tr key={d.id}>
             <td data-label="Destinataire" data-titre=""><strong>{d.nom}</strong><div className="muted">{d.role ? `${d.role} · ` : ""}{d.email}</div></td>
             <td data-label="Statut" data-badge=""><span className={`tag ${d.actif ? "ok" : ""}`}>{d.actif ? "Actif" : "En pause"}</span></td>
             <td data-label="Format">{d.format === "essentiel" ? "Essentiel seul" : "Complet"}</td>
+            <td data-label="Rythme">{libelleRythme(cfg, d)}{(() => { const p = d.actif !== false ? prochainJour(cfg, d, auj, true) : null; return p ? <div className="muted" style={{ fontSize: 12 }}>{p === auj ? "prévu aujourd'hui" : `prochain : ${dateLisible(p)}`}</div> : null; })()}</td>
             <td data-label="Thèmes" data-wide="" className="chips">{d.themes === "tous" ? <span>Tous ({themes.filter((x) => x.actif !== false).length})</span> : (d.themes ?? []).map((x: string) => <span key={x}>{nomTheme(x)}</span>)}</td>
             <td data-label="Dernier envoi">{(() => { const x = sd.get(String(d.email || "").toLowerCase()); return x ? fmtJ(x.dernier) : <span className="muted">jamais</span>; })()}</td>
             <td data-label="30 j">{(() => { const x = sd.get(String(d.email || "").toLowerCase()); return x ? <><strong>{x.n30}</strong> <span className="muted" style={{ fontSize: 12 }}>articles</span></> : <span className="muted">0</span>; })()}</td>
             <td data-label="" data-actions=""><Link className="btn s" href={`${base}?id=${d.id}`}>Modifier</Link></td>
           </tr>
-        ))}{!dests.length && <tr><td data-vide="" colSpan={5} className="muted">Aucun destinataire.</td></tr>}</tbody>
+        ))}{!dests.length && <tr><td data-vide="" colSpan={8} className="muted">Aucun destinataire.</td></tr>}</tbody>
       </table></div></section>
     </>
   );

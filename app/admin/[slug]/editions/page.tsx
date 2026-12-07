@@ -139,6 +139,7 @@ export default async function Editions({ params, searchParams }: { params: Promi
                   <div className="ed-meta">
                     {heure(e.created_at)}{e.duree_secondes ? ` · ${Math.max(1, Math.round(e.duree_secondes / 60))} min de travail` : ""}
                     {dests.length > 0 && ` · ${dests.length} destinataire${dests.length > 1 ? "s" : ""}`}
+                    {(() => { const r = liste.filter((a) => !(a.destinataires ?? []).length).length; return r ? ` · ${r} en réserve` : ""; })()}
                   </div>
                   {e.resume && <p className="ed-resume">{e.resume}</p>}
                   {e.erreur && <p className="ed-erreur">Erreur : {e.erreur}</p>}

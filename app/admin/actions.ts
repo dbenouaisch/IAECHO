@@ -1,5 +1,6 @@
 "use server";
 
+import { planningPropre } from "@/lib/planning";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
@@ -180,7 +181,9 @@ export async function saveDestinataire(f: FormData) {
   await mutate(f, `Destinataire « ${str(f, "nom")} » enregistré`, (c) => {
     const tous = bool(f, "tous");
     const d = { id, nom: str(f, "nom"), email: str(f, "email"), actif: bool(f, "actif"), role: str(f, "role"),
-      format: str(f, "format") || "complet", themes: tous ? "tous" : f.getAll("themes").map(String) };
+      format: str(f, "format") || "complet", themes: tous ? "tous" : f.getAll("themes").map(String),
+      // Rythme propre au lecteur (jours de réception) ; null = il suit le planning général.
+      planning: planningPropre(str(f, "rythme"), f.getAll("jours_lecteur").map(String)) };
     c.destinataires = c.destinataires ?? [];
     const i = c.destinataires.findIndex((x: Cfg) => x.id === id);
     if (i >= 0) c.destinataires[i] = { ...c.destinataires[i], ...d };
