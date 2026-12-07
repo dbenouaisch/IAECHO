@@ -10,6 +10,7 @@ import { pitchGenerique, rapportGenerique } from "@/lib/pitch";
 import { accesClient, basculerClient, creerClient, deconnecterClient, definirAcces, logout, oublierSecret, renouvelerJeton, retirerAccesClient, revoquerJeton } from "../actions";
 import Copier from "../Copier";
 import MotDePasse from "../MotDePasse";
+import { BASE } from "@/lib/chemin";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,8 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
   await ensureSchema();
   const { erreur, ok, client } = await searchParams;
   const h = await headers();
-  const origine = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host") ?? "echo-agent-eta.vercel.app"}`;
+  // Adresse publique d'Echo, préfixe compris (« /echo » sur le VPS) : sert aux liens à copier (connexion, connecteur).
+  const origine = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host") ?? "echo-agent-eta.vercel.app"}${BASE}`;
   const clients = (await sql()`SELECT t.id, t.slug, t.nom, t.actif, t.token_hint, t.token_cree_le, (t.admin_hash IS NOT NULL) AS acces, (t.admin_mdp_enc IS NOT NULL) AS mdp_lisible, t.admin_login, t.admin_mdp_le, t.created_at,
       (SELECT count(*)::int FROM sessions se WHERE se.role = 'client' AND se.slug = t.slug AND se.revoked_at IS NULL AND se.expires_at > now()) AS sessions,
       (SELECT max(last_seen) FROM sessions se WHERE se.role = 'client' AND se.slug = t.slug) AS derniere_connexion, t.routine_hint, t.routine_url,

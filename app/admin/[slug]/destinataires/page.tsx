@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { type Cfg, tenantBySlug, working } from "@/lib/config";
 import { sql } from "@/lib/db";
+import { dechiffrer } from "@/lib/crypto";
 import { getSession } from "@/lib/auth";
 import { statsDestinataires } from "@/lib/stats";
 import { JOURS, aujourdhuiParis, dateLisible, estPerso, joursHorsGeneral, joursLecteur, libelleRythme, prochainJour } from "@/lib/planning";
@@ -29,7 +30,9 @@ export default async function Destinataires({ params, searchParams }: { params: 
   const horsGeneral = joursHorsGeneral(cfg);
   const nomTheme = (tid: string) => themes.find((x) => x.id === tid)?.nom ?? tid;
   const liste = dests.filter((d) => d.email).map((d) => ({ email: String(d.email).trim().toLowerCase(), nom: String(d.nom || ""), role: d.role ? String(d.role) : undefined, actif: d.actif !== false }));
-  const rt = ((await sql()`SELECT routine_hint, routine_url, envoi_manuel_le FROM tenants WHERE id = ${t.id}`) as { routine_hint: string | null; routine_url: string | null; envoi_manuel_le: string | null }[])[0];
+  const rt = ((await sql()`SELECT routine_hint, routine_url, routine_token_enc, envoi_manuel_le FROM tenants WHERE id = ${t.id}`) as { routine_hint: string | null; routine_url: string | null; routine_token_enc: string | null; envoi_manuel_le: string | null }[])[0];
+  // Clé chiffrée par un autre serveur (migration) : enregistrée mais inutilisable, à ressaisir.
+  const cleIllisible = !!rt?.routine_token_enc && !dechiffrer(rt.routine_token_enc);
   return (
     <>
       <div className="row between"><h1>Destinataires</h1><Link className="btn p" href={`${base}?id=nouveau`}>+ Ajouter un destinataire</Link></div>
@@ -58,12 +61,13 @@ export default async function Destinataires({ params, searchParams }: { params: 
       {routine === "url" && <section className="banner ko">Non enregistré : l&apos;<strong>adresse</strong> n&apos;est pas reconnue. Elle ressemble à https://api.anthropic.com/v1/claude_code/routines/trig_…/fire.</section>}
       {routine === "cle" && <section className="banner ko">Non enregistré : la <strong>clé</strong> n&apos;est pas reconnue. Elle commence par sk-ant- (utilisez l&apos;icône copier de Claude plutôt qu&apos;une sélection à la souris) ; vérifiez que l&apos;adresse et la clé ne sont pas inversées.</section>}
       {estSuper && (
-        <details className="card adm-routine" open={!rt?.routine_hint || (!!routine && routine !== "ok")}>
+        <details className="card adm-routine" open={!rt?.routine_hint || cleIllisible || (!!routine && routine !== "ok")}>
           <summary>
             <span><strong>Réglage de l&apos;envoi immédiat</strong> <span className="muted">· visible du super-administrateur seulement</span></span>
-            {rt?.routine_hint ? <span className="tag ok">Configuré · clé …{rt.routine_hint}</span> : <span className="tag warn">Non configuré</span>}
+            {cleIllisible ? <span className="tag ko">Clé illisible : à ressaisir</span> : rt?.routine_hint ? <span className="tag ok">Configuré · clé …{rt.routine_hint}</span> : <span className="tag warn">Non configuré</span>}
           </summary>
           <p className="muted" style={{ margin: "10px 0 0" }}>Le bouton « Envoyer maintenant » déclenche la tâche Claude « envoi immédiat » de ce client. Collez ici l&apos;adresse et la clé de son déclencheur API (Claude › Tâches planifiées › la tâche › Déclencheur API). La clé est chiffrée en base et n&apos;est plus jamais affichée.</p>
+          {cleIllisible && <p className="banner ko" style={{ margin: "10px 0 0" }}>La clé enregistrée a été chiffrée par l&apos;ancien serveur et ne peut pas être relue ici : « Envoyer maintenant » échouerait. Dans Claude, régénérez le jeton de la tâche « envoi immédiat » (Modifier › Régénérer), puis collez l&apos;adresse et la nouvelle clé ci-dessous.</p>}
           <form action={configurerEnvoiImmediat} className="adm-form" style={{ marginTop: 12 }}>
             <input type="hidden" name="slug" value={slug} />
             <div className="adm-form-2">
