@@ -32,7 +32,7 @@ trap 'rm -f "$FICHIER"' EXIT
 docker run --rm postgres:"$MAJ"-alpine pg_dump "$DIRECTE" --no-owner --no-acl --format=plain > "$FICHIER"
 # Réglage propre à PostgreSQL 17, inconnu du PostgreSQL 16 du socle.
 sed -i '/^SET transaction_timeout/d' "$FICHIER"
-PG psql -q -v ON_ERROR_STOP=1 -U echo -d echo < "$FICHIER"
+PG psql -q -v ON_ERROR_STOP=1 -U echo -d echo < "$FICHIER" > /dev/null
 
 echo "== Contrôle =="
 PG psql -U echo -d echo -tAc "SELECT 'clients : ' || count(*) FROM tenants UNION ALL SELECT 'articles envoyés : ' || count(*) FROM historique UNION ALL SELECT 'éditions : ' || count(*) FROM executions"

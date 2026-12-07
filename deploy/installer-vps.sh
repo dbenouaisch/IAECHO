@@ -21,6 +21,7 @@ if [ ! -f .env ]; then
   read -rsp "Colle-le puis Entrée (rien = en créer un nouveau) : " MDP; echo
   NOUVEAU=
   if [ -z "$MDP" ]; then MDP=$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-20); NOUVEAU=1; fi
+  [ ${#MDP} -ge 12 ] || { echo "Mot de passe trop court : 12 caractères au moins (la console reste fermée en dessous)."; exit 1; }
   umask 077
   cat > .env <<ENV
 DOMAINE=$DOMAINE
