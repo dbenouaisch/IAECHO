@@ -4,7 +4,7 @@ import { planningPropre } from "@/lib/planning";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
-import { checkPassword, clearSession, requireAdmin, requireEcriture, requireSuper, revokeAll, revokeCompte, revokePrincipal, setSession } from "@/lib/auth";
+import { clearSession, tenterConnexion, requireAdmin, requireEcriture, requireSuper, revokeAll, revokeCompte, revokePrincipal, setSession } from "@/lib/auth";
 import { droitsValides, identifiantValide, normaliser } from "@/lib/comptes-regles";
 import { COLS } from "@/lib/entreprise";
 import { convertir, fenetre } from "@/lib/themes";
@@ -42,8 +42,9 @@ async function mutate(f: FormData, note: string, change: (cfg: Cfg) => void, bac
 }
 
 export async function login(f: FormData) {
-  const session = await checkPassword(str(f, "password"), str(f, "username"));
-  if (!session) redirect("/login?erreur=1");
+  const t = await tenterConnexion(str(f, "password"), str(f, "username"));
+  if ("refus" in t) redirect(`/login?erreur=${t.refus === "trop_essais" ? "essais" : "1"}`);
+  const { session } = t;
   await setSession(session, f.get("souvenir") === "on");
   redirect(session.role === "client" ? `/admin/${session.slug}` : "/admin");
 }

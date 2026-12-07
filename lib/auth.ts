@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { randomToken, same, sign, verifyPassword } from "./crypto";
 import { ensureSchema, sql } from "./db";
-import { type Droits, normaliser, peutModifier } from "./comptes-regles";
+import { bloque, clesEssai, type Droits, FENETRE_ESSAIS_MINUTES, ipDuClient, normaliser, peutModifier } from "./comptes-regles";
 
 export const COOKIE = "echo_admin";
 
@@ -24,22 +24,46 @@ export function adminConfigured(): boolean {
   return superPassword().length >= 12;
 }
 
-/** Vérifie un mot de passe : super-administrateur, sinon accès d'un client. */
+/** Résultat d'une tentative : session ouverte, refus, ou trop d'échecs récents (connexion suspendue un moment). */
+export type Tentative = { session: Session } | { refus: "incorrect" | "trop_essais" };
+
+/** Connexion avec limitation des essais (par IP et par identifiant), enregistrés en base pour valoir sur toutes les instances. */
+export async function tenterConnexion(candidate: string, identifiant = ""): Promise<Tentative> {
+  if (!adminConfigured()) return { refus: "incorrect" };
+  await ensureSchema();
+  const h = await headers();
+  const cles = clesEssai(ipDuClient(h.get("x-forwarded-for"), h.get("x-real-ip")), identifiant);
+  const echecs = (await sql()`SELECT cle, count(*)::int AS n FROM login_echecs
+    WHERE cle = ANY(${cles}::text[]) AND created_at > now() - make_interval(mins => ${FENETRE_ESSAIS_MINUTES}) GROUP BY cle`) as { cle: string; n: number }[];
+  if (bloque(echecs.map((e) => e.n))) return { refus: "trop_essais" };
+  const session = await checkPassword(candidate, identifiant);
+  if (session) {
+    await sql()`DELETE FROM login_echecs WHERE cle = ANY(${cles}::text[])`;
+    return { session };
+  }
+  await sql()`INSERT INTO login_echecs (cle) SELECT unnest(${cles}::text[])`;
+  if (Math.random() < 0.05) await sql()`DELETE FROM login_echecs WHERE created_at < now() - interval '1 day'`;
+  return { refus: "incorrect" };
+}
+
+/**
+ * Vérifie un mot de passe. Sans identifiant : super-administrateur seulement.
+ * Avec identifiant : l'accès principal du client (identifiant ou slug) puis ses comptes nommés.
+ */
 export async function checkPassword(candidate: string, identifiant = ""): Promise<Session | null> {
   const pw = candidate.trim();
   const id = identifiant.trim().toLowerCase();
   if (!adminConfigured() || pw.length < 12) return null;
   if (same(pw, superPassword())) return { role: "super" };
-  await ensureSchema();
-  // Avec un identifiant : seul le compte de ce client est essayé. Sans : tous (compatibilité avec les accès donnés avant les identifiants).
-  const rows = (await sql()`SELECT slug, admin_salt, admin_hash FROM tenants
-    WHERE actif AND admin_hash IS NOT NULL AND (${id} = '' OR lower(admin_login) = ${id} OR slug = ${id})`) as { slug: string; admin_salt: string; admin_hash: string }[];
-  for (const r of rows) if (verifyPassword(pw, r.admin_salt, r.admin_hash)) return { role: "client", slug: r.slug, droits: "modifier" };
-  // Comptes nommés : l'identifiant est obligatoire.
+  // L'identifiant est obligatoire pour un client : un mot de passe n'est jamais essayé sur tous les clients à la fois.
   if (!id) return null;
+  await ensureSchema();
+  const rows = (await sql()`SELECT slug, admin_salt, admin_hash FROM tenants
+    WHERE actif AND admin_hash IS NOT NULL AND (lower(admin_login) = ${id} OR slug = ${id})`) as { slug: string; admin_salt: string; admin_hash: string }[];
+  for (const r of rows) if (await verifyPassword(pw, r.admin_salt, r.admin_hash)) return { role: "client", slug: r.slug, droits: "modifier" };
   const comptes = (await sql()`SELECT c.id, c.nom, c.droits, c.salt, c.hash, t.slug FROM comptes c JOIN tenants t ON t.id = c.tenant_id
     WHERE lower(c.login) = ${normaliser(id)} AND c.actif AND t.actif`) as { id: number; nom: string | null; droits: Droits; salt: string; hash: string; slug: string }[];
-  for (const c of comptes) if (verifyPassword(pw, c.salt, c.hash)) return { role: "client", slug: c.slug, compte: c.id, nom: c.nom ?? undefined, droits: c.droits };
+  for (const c of comptes) if (await verifyPassword(pw, c.salt, c.hash)) return { role: "client", slug: c.slug, compte: c.id, nom: c.nom ?? undefined, droits: c.droits };
   return null;
 }
 
