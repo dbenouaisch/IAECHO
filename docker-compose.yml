@@ -3,8 +3,14 @@
 # Installation : deploy/installer-vps.sh. Mise à jour : ~/plateforme/mettre-a-jour.sh IAECHO.
 name: echo
 
+# Journaux Docker plafonnés : 3 fichiers de 10 Mo au plus par conteneur.
+x-journal: &journal
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
 services:
   app:
+    logging: *journal
     build:
       context: .
       args: { NEXT_PUBLIC_BASE_PATH: /echo }
