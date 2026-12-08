@@ -51,8 +51,8 @@ export const FICHES: Record<string, Fiche> = {
     titre: "L'essentiel du jour", etape: 4,
     quand: "Pour rédiger le bloc en tête de mail, après la sélection des articles.",
     effet: "Fixe le ton et la forme des 3 à 5 points que les dirigeants lisent en premier.",
-    conseil: "Précisez le lecteur visé, la longueur d'un point et s'il faut toujours finir par l'action ou l'échéance.",
-    exemple: "Pour la direction : 3 à 5 points, 25 mots au plus chacun, le plus important d'abord, toujours finir par la décision à prendre ou l'échéance.",
+    conseil: "Précisez le lecteur visé et la longueur d'un point. Chaque point dit le fait puis ce qu'il change ; l'action va dans « Décisions attendues ».",
+    exemple: "Pour la direction : 3 points au plus, 25 mots au plus chacun, le plus important d'abord ; le fait chiffré, puis ce que ça change pour nous.",
   },
   recap_semaine: {
     titre: "Récap de la semaine", etape: 5,
