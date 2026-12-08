@@ -586,7 +586,7 @@
   },
   "identite": {
     "nom_agent": "Echo",
-    "sous_titre": "Veille techno et marché",
+    "sous_titre": "Veille sectorielle",
     "objet": "{nom_agent} | Veille {entreprise} du {date}",
     "couleur_accent": "#FF6701",
     "couleur_bandeau": "#30395C",
@@ -748,7 +748,7 @@
   "consignes": {
     "contexte_entreprise": "Ideal Audition est un groupe de centres d'audioprothèse en France (www.ideal-audition.fr). Les lecteurs sont ses dirigeants. Pour chaque information, explique l'impact concret pour le groupe : opportunité, simple information ou risque, et son niveau.",
     "criteres_pertinence": "Garder ce qui peut changer une décision des dirigeants : réglementation et remboursement, nouveaux produits des fabricants, mouvements des concurrents et des réseaux, études qui changent la pratique, mentions d'Ideal Audition. Écarter les communiqués sans contenu, les offres d'emploi et les sujets grand public sans impact pour un réseau d'audioprothèse.",
-    "essentiel_du_jour": "3 à 5 points, 25 mots au plus par point, du plus important au moins important.",
+    "essentiel_du_jour": "3 points au plus, 25 mots au plus par point, du plus important au moins important : le fait, puis ce que ça change pour nous.",
     "recap_semaine": "Le vendredi, ajouter « La semaine en bref » : les tendances de la semaine et les échéances à venir."
   }
 }

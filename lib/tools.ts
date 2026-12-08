@@ -55,7 +55,15 @@ const entreeMail = z.object({
   mode: z.enum(["test", "reel"]),
   destinataire_email: z.string().email(),
   prenom: z.string().optional(),
-  essentiel: z.array(z.object({ sujet: z.string().optional(), texte: z.string() })).max(8).default([]),
+  essentiel: z.array(z.object({
+    sujet: z.string().optional().describe("2 à 5 mots. Celui du premier point est ajouté à l'objet du mail."),
+    texte: z.string().describe("Le fait, en une phrase, chiffré si possible. Sans action."),
+    change: z.string().optional().describe("« Ce que ça change » pour l'entreprise et pour le rôle du lecteur, en une phrase. Sans action : l'action va dans `decisions`."),
+    impact: z.string().optional().describe("opportunite | info | risque"),
+    source: z.string().optional().describe("Nom de la source, ex. « LCP »"),
+    url: z.string().optional().describe("Adresse de l'article du jour dont ce point parle (la même que dans `articles`) : sa fiche ne redit alors pas l'enjeu. Sinon, adresse de la source."),
+    dossier: z.string().optional().describe("Nom exact du dossier suivi dont ce point parle : sa ligne « Ça avance » n'est alors pas affichée."),
+  })).max(8).default([]).describe("« L'essentiel du jour » : 3 points au plus pour un dirigeant, le plus important d'abord. Chaque point dit le fait puis ce qu'il change, jamais l'action."),
   articles: z.array(z.object({
     theme: z.string().describe("Nom du thème (tel que dans la configuration)"),
     titre: z.string(),
@@ -67,7 +75,7 @@ const entreeMail = z.object({
     impact_niveau: z.enum(["fort", "moyen", "faible"]).optional(),
     resume: z.string().optional().describe("2 à 3 phrases"),
     pour_entreprise: z.string().optional().describe("Ce que ça change pour l'entreprise (1 phrase)"),
-    action: z.string().optional().describe("Action suggérée courte, écrite pour le rôle du destinataire quand il est renseigné (vide si ce rôle n'a rien à faire). Avec un rôle, le serveur ouvre le mail sur un bloc « Pour vous » qui reprend ces actions."),
+    action: z.string().optional().describe("Action suggérée courte, écrite pour le rôle du destinataire quand il est renseigné (vide si ce rôle n'a rien à faire). Avec un rôle, la fiche affiche cette action, sauf si elle est déjà dans `decisions` (même `url`) ; les articles sans action passent dans « Panorama du secteur »."),
     confirmations: z.number().int().min(1).max(10).optional().describe("Nombre de sources qui confirment"),
     proximite: z.string().optional().describe("Implantation concernée, ex. « centre de Boulogne-Billancourt »"),
     dossier: z.string().optional().describe("Dossier suivi auquel le signal se rattache"),
@@ -77,7 +85,7 @@ const entreeMail = z.object({
     score: z.number().int().min(1).max(5).optional().describe("Note pour ce lecteur, seulement si elle diffère de la note archivée"),
     action: z.string().optional().describe("Action suggérée pour le rôle de ce lecteur (vide si rien à faire)"),
   })).max(40).optional().describe("Lecteur non quotidien : articles déjà analysés les jours où il n'était pas servi, passés par identifiant (rattrapage.ids de sa fiche). Le serveur reprend titre, lien, source, résumé et enjeu dans l'archive : ne pas les recopier dans `articles`."),
-  decisions: z.array(z.object({ titre: z.string(), responsable: z.string().optional(), echeance: z.string().optional().describe("Date lisible ou AAAA-MM-JJ"), enjeu: z.string().optional() })).max(6).optional().describe("Actions recommandées, affichées dans le bloc « À faire cette semaine » après l'essentiel"),
+  decisions: z.array(z.object({ titre: z.string().describe("L'action, à l'impératif, sans redire le fait"), responsable: z.string().optional().describe("Qui : un rôle (Direction, Réseau, DAF…)"), echeance: z.string().optional().describe("Pour quand : date lisible, ex. « avant le 28 janvier »"), enjeu: z.string().optional().describe("Non affiché : l'enjeu est dans l'essentiel ou dans la fiche"), url: z.string().optional().describe("Adresse de l'article du jour concerné (la même que dans `articles`) : sa fiche ne redit alors pas l'action") })).max(6).optional().describe("« Décisions attendues », juste après l'essentiel : les actions de CE lecteur (son rôle), 3 au plus, la plus importante d'abord. Seul endroit du mail où l'action est en tête."),
   dossiers: z.array(z.object({ nom: z.string(), etat: z.string(), echeance: z.string().optional() })).max(8).optional().describe("Jour du récap : état des dossiers suivis"),
   suivis: z.array(z.object({
     dossier: z.string().describe("Nom exact du dossier suivi"),
@@ -653,7 +661,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
     const suivisBruts = (inp.suivis ?? []).filter((x, i, l) => l.findIndex((y) => y.dossier.trim().toLowerCase() === x.dossier.trim().toLowerCase() && y.fait.trim() === x.fait.trim()) === i).filter((x) => pourLui(x.dossier));
     const liensSuivis = suivisBruts.length ? await creerLiens(tenant.id, inp.mode, email, suivisBruts.map((x) => ({ titre: `${x.dossier} : ${x.fait}`, url: x.url, theme: "Dossiers suivis", source: x.source })), "suivi") : [];
     const suivisLecteur = suivisBruts.map((x, i) => ({ ...x, lien: liensSuivis[i]?.lire ?? x.url }));
-    // « À l'agenda » : échéances des dossiers suivis du lecteur à 7 jours, et issues encore attendues (sauf si le mail du jour en parle déjà).
+    // « Échéances » : échéances des dossiers suivis du lecteur à 7 jours, et issues encore attendues (sauf si le mail du jour en parle déjà).
     const traites = new Set([...inp.articles.map((a) => a.dossier), ...suivisBruts.map((x) => x.dossier)].filter(Boolean).map((x) => String(x).trim().toLowerCase()));
     const agendaLecteur = (await agendaDossiers(tenant.id, 7).catch(() => []))
       .filter((x) => pourLui(x.dossier) && !(x.attente && traites.has(x.dossier.trim().toLowerCase())))
@@ -696,7 +704,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
     {
       title: "Composer le mail d'un destinataire",
       description:
-        "Met en page le bulletin d'un destinataire avec le gabarit Echo (charte du client, en-tête, vue d'ensemble, essentiel numéroté, sommaire, cartes d'articles avec codes d'impact, boutons Utile / Hors sujet, semaine en bref, pied). Crée aussi les liens de retour. Renvoie objet, html et texte : les passer TELS QUELS à Gmail send_message (subject, htmlBody, body). Un appel par destinataire.",
+        "Met en page le bulletin d'un destinataire avec le gabarit Echo (charte du client, en-tête, vue d'ensemble, essentiel du jour, décisions attendues, échéances, cartes d'articles avec codes d'impact, boutons Utile / Hors sujet, semaine en bref, pied). Crée aussi les liens de retour. Renvoie objet, html et texte : les passer TELS QUELS à Gmail send_message (subject, htmlBody, body). Un appel par destinataire.",
       inputSchema: entreeMail,
     },
     async (inp) => composer(inp),
@@ -753,11 +761,11 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         a_completer: suivis.concat(proposes).filter((d) => !d.enjeu || !(d.scenarios ?? []).length).map((d) => d.nom),
         suivi: "Suivi actif : d'abord les `issues_attendues` (échéance passée dont le résultat n'est pas encore connu : chercher le résultat du vote, de la décision ou de la publication), puis chaque dossier suivi par priorité (haute, normale ; basse seulement s'il reste du budget), les plus anciennement mis à jour d'abord, dans la limite de `collecte.suivi_dossiers_max` (5 si absent) : UNE recherche web ciblée sur sa prochaine étape attendue. Ces recherches s'ajoutent au budget des thèmes. Un résultat jamais rencontré et publié depuis moins de 14 jours compte comme nouveau. Fait nouveau : article (tournant) ou ligne « Ça avance » (suite), puis echo_maj_dossier (étape datée, état, échéances avec toute date annoncée). Sinon ne rien écrire.",
         regles: [
-          "`notre_position` est la position ou la décision de l'entreprise sur le dossier, écrite par le client : en tenir compte dans l'essentiel, l'action des articles et « À faire cette semaine » (ne pas recommander l'inverse sans fait nouveau, le signaler alors explicitement) ; ne pas la recopier telle quelle dans le mail.",
+          "`notre_position` est la position ou la décision de l'entreprise sur le dossier, écrite par le client : en tenir compte dans l'essentiel, l'action des articles et « Décisions attendues » (ne pas recommander l'inverse sans fait nouveau, le signaler alors explicitement) ; ne pas la recopier telle quelle dans le mail.",
           "`a_completer` : dossiers sans enjeu ni scénarios. À la fin de l'édition, les rédiger avec echo_maj_dossier (`enjeu` : ce qui se joue pour l'entreprise en une ou deux phrases, chiffré si le dossier d'entreprise le permet ; `scenarios` : 2 ou 3 issues possibles, chacune avec sa conséquence concrète pour l'entreprise). Les mettre à jour quand un tournant change la donne.",
           "`proposes` : dossiers ouverts par Echo et pas encore acceptés par le client. Les mettre à jour normalement (étapes, état, échéances) ; leurs suites peuvent figurer dans « Ça avance ». Ils n'entrent dans l'agenda du mail qu'une fois acceptés.",
           "`refuses` : sujets que le client ne veut pas suivre. Ne jamais rouvrir un dossier sur ces sujets ; leurs articles restent possibles s'ils sont importants, sans dossier.",
-          "L'agenda du mail (échéances à 7 jours et issues attendues) est ajouté par le serveur : ne pas le répéter dans l'essentiel, sauf si une échéance appelle une décision.",
+          "Les échéances du mail (à 7 jours, et issues attendues) sont ajoutées par le serveur à partir des dossiers : ne pas les répéter dans l'essentiel. Une date nouvelle apprise aujourd'hui (vote, publication, événement) s'enregistre comme échéance du dossier avec echo_maj_dossier, pour qu'elle y figure.",
         ],
       });
     },

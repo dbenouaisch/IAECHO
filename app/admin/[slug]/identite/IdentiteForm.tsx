@@ -44,7 +44,7 @@ function Couleur({ name, label, hint, value, onChange }: { name: string; label: 
 export default function IdentiteForm({ slug, cfg, action, entreprise }: { slug: string; cfg: Cfg; action: (f: FormData) => Promise<void>; entreprise: string }) {
   const i0 = cfg.identite ?? {};
   const [i, setI] = useState({
-    nom_agent: i0.nom_agent ?? "Echo", sous_titre: i0.sous_titre ?? "Veille techno et marché",
+    nom_agent: i0.nom_agent ?? "Echo", sous_titre: i0.sous_titre ?? "Veille sectorielle",
     objet: i0.objet ?? "{nom_agent} | Veille {entreprise} du {date}", url_logo: i0.url_logo ?? "",
     couleur_bandeau: hex(i0.couleur_bandeau, "#30395C"), couleur_accent: hex(i0.couleur_accent, "#FF6701"),
     couleur_titre: hex(i0.couleur_titre, "#212121"), couleur_texte: hex(i0.couleur_texte, "#3B495B"),
