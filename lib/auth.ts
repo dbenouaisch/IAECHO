@@ -5,7 +5,7 @@ import { randomToken, same, sign, verifyPassword } from "./crypto";
 import { ensureSchema, sql } from "./db";
 import { type Droits, MDP_MIN, normaliser, peutModifier } from "./comptes-regles";
 import { iamdm, verifierSuiviIamdm } from "./iamdm";
-import { aReverifier, type EntreeIamdm, issueDeVerification, profilDepuisRole } from "./porte-iamdm";
+import { aReverifier, type EntreeIamdm, issueDeVerification, profilDepuisRole, sessionAdmise } from "./porte-iamdm";
 
 export const COOKIE = "echo_admin";
 
@@ -151,6 +151,7 @@ export async function getSession(): Promise<Session | null> {
     if (Date.now() - new Date(r.last_seen).getTime() > 36e5) await sql()`UPDATE sessions SET last_seen = now() WHERE id = ${sid}`;
     if (r.suivi) return sessionIamdm(sid, { role: r.role, slug: r.slug, nom: r.nom_iamdm ?? "", suivi: r.suivi, verifieLe: new Date(r.verifie_le!) });
     if (r.role === "super") return { role: "super", sid };
+    if (!sessionAdmise(iamdm.actif, { role: r.role, iamdm: false })) return null;
     return r.compte_id
       ? { role: "client", slug: r.slug!, sid, compte: r.compte_id, nom: r.nom ?? undefined, droits: r.droits ?? "lecture" }
       : { role: "client", slug: r.slug!, sid, droits: "modifier" };
@@ -159,6 +160,7 @@ export async function getSession(): Promise<Session | null> {
   // Ancien format (avant le 22 novembre au soir) : accepté jusqu'à son expiration, puis remplacé à la connexion suivante.
   if (p === "super:") return { role: "super" };
   if (p.startsWith("client:")) {
+    if (!sessionAdmise(iamdm.actif, { role: "client", iamdm: false })) return null;
     const slug = p.slice(7);
     const rows = (await sql()`SELECT 1 FROM tenants WHERE slug = ${slug} AND actif AND admin_hash IS NOT NULL`) as unknown[];
     return rows.length ? { role: "client", slug, droits: "modifier" } : null;

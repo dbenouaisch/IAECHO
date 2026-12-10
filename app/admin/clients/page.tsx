@@ -1,3 +1,4 @@
+import { iamdm } from "@/lib/iamdm";
 import Link from "next/link";
 import { cookies, headers } from "next/headers";
 import { requireSuper } from "@/lib/auth";
@@ -187,7 +188,9 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
                   <div className="cli-sec-h">
                     <div>
                       <h3 id={`qui-${c.slug}`}>Qui peut entrer</h3>
-                      <p>Chacun ne voit que l&apos;espace {c.nom}. Adresse de connexion : <span className="cli-url">{origine}/login</span></p>
+                      {iamdm.actif
+                        ? <p>Les accès se donnent maintenant dans <a href={`${iamdm.publique}/admin`}>IAMDM</a> (Administration › Accès). Les anciens comptes ci-dessous sont gardés, mais n&apos;ouvrent plus Echo.</p>
+                        : <p>Chacun ne voit que l&apos;espace {c.nom}. Adresse de connexion : <span className="cli-url">{origine}/login</span></p>}
                     </div>
                   </div>
                   {secretIci(["acces", "comptes"])}

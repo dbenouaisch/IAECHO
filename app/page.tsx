@@ -1,6 +1,7 @@
 import { chemin } from "@/lib/chemin";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
+import { iamdm } from "@/lib/iamdm";
 import { getStatus } from "@/lib/status";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +13,8 @@ export default async function Home() {
   // Appareil reconnu : la page d'accueil mène droit à la console.
   const session = await getSession();
   if (session) redirect(session.role === "client" ? `/admin/${session.slug}` : "/admin/clients");
+  // Echo branché sur IAMDM : l'adresse courte mène à la connexion, puis à la console. L'état reste lisible sur /api/health.
+  if (iamdm.actif) redirect("/admin");
   const s = await getStatus();
   return (
     <main style={{ maxWidth: 720, margin: "48px auto", padding: "0 24px" }}>

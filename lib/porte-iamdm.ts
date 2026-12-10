@@ -64,3 +64,11 @@ export function suiteSure(suite: string | null | undefined): string {
   if (!suite || !suite.startsWith("/") || suite.startsWith("//") || suite.includes("\\")) return "/admin";
   return suite;
 }
+
+/**
+ * Une seule porte (10 décembre 2026) : quand Echo est branché sur IAMDM, une session ne vaut que si elle vient d'IAMDM,
+ * ou si c'est le secours « super ». Les anciens comptes d'Echo restent en base, mais n'ouvrent plus rien.
+ * Sans IAMDM (essai local, autre hébergement), rien ne change.
+ */
+export const sessionAdmise = (porteActive: boolean, s: { role: string; iamdm: boolean }): boolean =>
+  !porteActive || s.iamdm || s.role === "super";

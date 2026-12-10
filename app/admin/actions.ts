@@ -44,6 +44,8 @@ async function mutate(f: FormData, note: string, change: (cfg: Cfg) => void, bac
 }
 
 export async function login(f: FormData) {
+  // Une seule porte : branché sur IAMDM, l'ancien écran ne connecte plus personne.
+  if (iamdm.actif) redirect("/secours");
   const session = await checkPassword(str(f, "password"), str(f, "username"));
   if (!session) redirect("/login?erreur=1");
   await setSession(session, f.get("souvenir") === "on");

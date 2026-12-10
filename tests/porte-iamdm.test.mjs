@@ -48,3 +48,15 @@ test("la suite après connexion reste dans Echo", () => {
   assert.equal(p.suiteSure("/admin/ideal-audition"), "/admin/ideal-audition");
   for (const ko of [null, "", "https://mal.fr", "//mal.fr", "/a\\b", "admin"]) assert.equal(p.suiteSure(ko), "/admin");
 });
+
+test("porte active : seules les sessions venues d'IAMDM et le secours « super » restent admises", () => {
+  assert.equal(p.sessionAdmise(true, { role: "client", iamdm: true }), true);
+  assert.equal(p.sessionAdmise(true, { role: "super", iamdm: true }), true);
+  assert.equal(p.sessionAdmise(true, { role: "super", iamdm: false }), true);    // secours
+  assert.equal(p.sessionAdmise(true, { role: "client", iamdm: false }), false);  // ancien compte d'Echo : gardé, mais n'ouvre plus rien
+});
+
+test("porte inactive (essai local, autre hébergement) : les anciennes sessions restent admises", () => {
+  assert.equal(p.sessionAdmise(false, { role: "client", iamdm: false }), true);
+  assert.equal(p.sessionAdmise(false, { role: "super", iamdm: false }), true);
+});

@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
-import { adminConfigured, getSession } from "@/lib/auth";
-import { chemin } from "@/lib/chemin";
+import { adminConfigured, cheminConnexion, getSession } from "@/lib/auth";
 import { iamdm } from "@/lib/iamdm";
 import { login } from "../admin/actions";
 
@@ -12,11 +11,12 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   // Appareil déjà reconnu : pas de formulaire, on entre directement.
   const s = await getSession();
   if (s) redirect(s.role === "client" ? `/admin/${s.slug}` : "/admin/clients");
+  // Une seule porte : branché sur IAMDM, cet ancien écran ne sert plus (le secours « super » est sur /secours).
+  if (iamdm.actif) redirect(cheminConnexion());
   return (
     <main style={{ maxWidth: 420, margin: "12vh auto", padding: "0 20px" }}>
       <div className="card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <div className="row"><div className="logo" style={{ width: 34, height: 34, borderRadius: 9, background: "#FF6701", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, color: "#30395C" }}>E</div><h1 style={{ fontSize: 24 }}>Echo · console</h1></div>
-        {iamdm.actif && <a className="btn p" href={chemin("/api/auth/connexion")} style={{ textAlign: "center" }}>Entrer avec mon compte Idéal Audition</a>}
         {!adminConfigured() ? (
           <p className="muted">La console n&apos;est pas encore activée : ajoutez la variable <code>ECHO_ADMIN_PASSWORD</code> (12 caractères minimum) dans Vercel, puis redéployez.</p>
         ) : (
