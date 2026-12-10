@@ -23,6 +23,12 @@ services:
       ECHO_CLE_SECRETS: ${ECHO_CLE_SECRETS:-}
       # Mode préparation (essai en parallèle de l'ancien serveur) : adresses d'essai, seules destinataires possibles. Vide = normal.
       ECHO_PREPARATION_ADRESSES: ${ECHO_PREPARATION_ADRESSES:-}
+      # Connexion par la porte d'entrée d'IAMDM (un seul compte pour toutes les applications). Sans secret : connexion propre à Echo.
+      IAMDM_URL: ${IAMDM_URL:-http://iamdm-app:3000}
+      IAMDM_ENTREE_SECRET: ${IAMDM_ENTREE_SECRET:-}
+      IAMDM_URL_PUBLIQUE: ${IAMDM_URL_PUBLIQUE:-}
+      IAMDM_APPLICATION: ${IAMDM_APPLICATION:-echo}
+      IAMDM_CLIENT: ${IAMDM_CLIENT:-ideal-audition}
       TZ: Europe/Paris
     networks:
       bases: {}

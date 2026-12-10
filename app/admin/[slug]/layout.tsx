@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireTenantAccess } from "@/lib/auth";
 import { peutModifier } from "@/lib/comptes-regles";
+import Compte from "../Compte";
 import { draft, published, tenantBySlug } from "@/lib/config";
 import { listTenants } from "@/lib/tenants";
 import { discard, logout, publish } from "../actions";
@@ -18,7 +19,6 @@ export default async function AdminLayout({ children, params }: { children: Reac
   if (!t) notFound();
   const [d, p, tenants] = await Promise.all([draft(t.id), published(t.id), listTenants()]);
   const lecture = !peutModifier(session);
-  const qui = session.role === "client" && session.nom ? session.nom : null;
   return (
     <div className={`shell${d ? " has-draft" : ""}`}>
       <MobileNav
@@ -71,7 +71,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
             ) : (
               <span className="tag ok">À jour : aucune modification en attente</span>
             )}
-            {qui && <span className="muted">Connecté : {qui}</span>}
+            <Compte session={session} />
             <form action={logout}><button className="btn s" type="submit">Se déconnecter</button></form>
           </div>
         </header>

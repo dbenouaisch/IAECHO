@@ -173,6 +173,14 @@ async function migrate(): Promise<void> {
   )`;
   await q`CREATE UNIQUE INDEX IF NOT EXISTS comptes_login ON comptes (lower(login))`;
   await q`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS compte_id int`;
+  // Sessions ouvertes par la porte d'IAMDM : le suivi sert à revérifier le droit (une fois par minute) et à sortir aussi d'IAMDM.
+  await q`CREATE TABLE IF NOT EXISTS sessions_iamdm (
+    session_id text PRIMARY KEY REFERENCES sessions(id),
+    compte_iamdm int NOT NULL,
+    nom text NOT NULL,
+    suivi text NOT NULL,
+    verifie_le timestamptz NOT NULL DEFAULT now()
+  )`;
 
   // Intelligence décisionnelle : signaux multi-sources, dossiers suivis, registre d'actions.
   await q`ALTER TABLE historique ADD COLUMN IF NOT EXISTS sources jsonb`;

@@ -10,6 +10,7 @@ import { pitchGenerique, rapportGenerique } from "@/lib/pitch";
 import { accesClient, basculerClient, basculerCompte, creerClient, creerCompte, deconnecterClient, definirAcces, droitsCompte, logout, motDePasseCompte, oublierSecret, renouvelerJeton, retirerAccesClient, revoquerJeton, supprimerCompte } from "../actions";
 import { LIBELLE_DROITS, MDP_MIN, type Droits } from "@/lib/comptes-regles";
 import Copier from "../Copier";
+import Compte from "../Compte";
 import MotDePasse from "../MotDePasse";
 import { BASE } from "@/lib/chemin";
 
@@ -81,7 +82,7 @@ type Compte = { id: number; tenant_id: number; login: string; nom: string | null
 const fmtL = (d: string | null) => (d ? new Date(d).toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "jamais");
 
 export default async function Clients({ searchParams }: { searchParams: Promise<{ erreur?: string; ok?: string; client?: string }> }) {
-  await requireSuper();
+  const session = await requireSuper();
   await ensureSchema();
   const { erreur, ok, client } = await searchParams;
   const h = await headers();
@@ -127,7 +128,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
         </nav>
       </aside>
       <main className="main">
-        <header className="topbar"><div className="who">Clients Echo</div><form action={logout}><button className="btn s" type="submit">Se déconnecter</button></form></header>
+        <header className="topbar"><div className="who">Clients Echo</div><div className="state"><Compte session={session} /><form action={logout}><button className="btn s" type="submit">Se déconnecter</button></form></div></header>
         <div className="content"><div className="wrap">
           {secret && !secret.slug && (
             <section className="banner" style={{ display: "flex", flexDirection: "column", gap: 10 }}>

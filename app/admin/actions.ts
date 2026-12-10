@@ -4,6 +4,8 @@ import { planningPropre } from "@/lib/planning";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
+import { iamdm } from "@/lib/iamdm";
+import { adresseSortie } from "@/lib/porte-iamdm";
 import { checkPassword, clearSession, requireAdmin, requireEcriture, requireSuper, revokeAll, revokeCompte, revokePrincipal, setSession } from "@/lib/auth";
 import { droitsValides, identifiantValide, MDP_MIN, normaliser } from "@/lib/comptes-regles";
 import { COLS } from "@/lib/entreprise";
@@ -48,9 +50,18 @@ export async function login(f: FormData) {
   redirect(session.role === "client" ? `/admin/${session.slug}` : "/admin");
 }
 
+/** Entrée de secours : le mot de passe du super-administrateur seulement (session de 12 h, jamais « appareil de confiance »). */
+export async function secours(f: FormData) {
+  const session = await checkPassword(str(f, "password"));
+  if (session?.role !== "super") redirect("/secours?erreur=1");
+  await setSession(session, false);
+  redirect("/admin");
+}
+
+/** Venu d'IAMDM : on sort aussi d'IAMDM (sa page de connexion). Sinon, retour à l'entrée d'Echo. */
 export async function logout() {
-  await clearSession();
-  redirect("/login");
+  const suivi = await clearSession();
+  redirect(suivi && iamdm.actif ? adresseSortie(iamdm.publique, iamdm.application, suivi) : iamdm.actif ? "/secours" : "/login");
 }
 
 /* ——— Dossier d'entreprise structuré ——— */
@@ -428,7 +439,7 @@ export async function revoquerAppareil(f: FormData) {
   const compte = s.role === "client" ? s.compte ?? null : null;
   await sql()`UPDATE sessions SET revoked_at = now() WHERE id = ${id} AND role = ${s.role} AND (${slug}::text IS NULL OR slug = ${slug})
     AND (${s.role} = 'super' OR compte_id IS NOT DISTINCT FROM ${compte}::int)`;
-  if (id === s.sid) { await clearSession(); redirect("/login"); }
+  if (id === s.sid) { await clearSession(); redirect(iamdm.actif ? "/secours" : "/login"); }
   const retour = sur(str(f, "retour"));
   revalidatePath(retour);
   redirect(retour);
@@ -436,7 +447,9 @@ export async function revoquerAppareil(f: FormData) {
 
 export async function deconnecterAutres(f: FormData) {
   const s = await requireAdmin();
-  if (s.role === "super") await revokeAll("super", null, s.sid);
+  // Venu d'IAMDM : les autres sessions appartiennent à d'autres personnes, rien à fermer.
+  if (s.iamdm) { /* rien */ }
+  else if (s.role === "super") await revokeAll("super", null, s.sid);
   else if (s.compte) await revokeCompte(s.compte, s.sid);
   else await revokePrincipal(s.slug, s.sid);
   const retour = sur(str(f, "retour"));
