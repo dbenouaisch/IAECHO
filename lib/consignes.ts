@@ -31,7 +31,7 @@ export const FICHES: Record<string, Fiche> = {
     quand: "Pour chaque recherche web, au moment de formuler la requête.",
     effet: "Oriente les requêtes : sources à privilégier ou à éviter, pays, langue, période. Variables : {periode} et {thème}.",
     conseil: "Nommez les sources de confiance et celles à ignorer (sites commerciaux, contenus sponsorisés).",
-    exemple: "Privilégier la presse professionnelle, les sites officiels (ministère, HAS, Assurance maladie) et les communiqués des fabricants. Ignorer les sites de vente, les comparateurs et les contenus sponsorisés. France d'abord ; une source étrangère seulement si elle annonce un fait qui touchera la France.",
+    exemple: "Privilégier la presse professionnelle ({sources}), les sites officiels des organismes suivis ({organismes}) et les communiqués des fabricants. Ignorer les sites de vente, les comparateurs et les contenus sponsorisés. France d'abord ; une source étrangère seulement si elle annonce un fait qui touchera la France.",
   },
   criteres_pertinence: {
     titre: "Critères de pertinence", etape: 3, essentielle: true,
@@ -51,8 +51,8 @@ export const FICHES: Record<string, Fiche> = {
     titre: "L'essentiel du jour", etape: 4,
     quand: "Pour rédiger le bloc en tête de mail, après la sélection des articles.",
     effet: "Fixe le ton et la forme des 3 à 5 points que les dirigeants lisent en premier.",
-    conseil: "Précisez le lecteur visé, la longueur d'un point et s'il faut toujours finir par l'action ou l'échéance.",
-    exemple: "Pour la direction : 3 à 5 points, 25 mots au plus chacun, le plus important d'abord, toujours finir par la décision à prendre ou l'échéance.",
+    conseil: "Précisez le lecteur visé et la longueur d'un point. Chaque point dit le fait puis ce qu'il change ; l'action va dans « Décisions attendues ».",
+    exemple: "Pour la direction : 3 points au plus, 25 mots au plus chacun, le plus important d'abord ; le fait chiffré, puis ce que ça change pour nous.",
   },
   recap_semaine: {
     titre: "Récap de la semaine", etape: 5,
@@ -61,7 +61,17 @@ export const FICHES: Record<string, Fiche> = {
     conseil: "Demandez 2 à 4 tendances, les échéances « date : événement » et, si vous le voulez, ce qu'il faut surveiller la semaine suivante.",
     exemple: "2 à 4 tendances de fond de la semaine, chacune en une phrase avec ce qu'elle change pour nous. Puis les échéances des 15 prochains jours au format « date : événement ». Finir par un point à surveiller la semaine prochaine.",
   },
+  portail: {
+    titre: "Portail : titre du jour et chiffres", etape: 4,
+    quand: "À la fin de chaque édition réelle, pour l'accueil du portail.",
+    effet: "Donne le ton de la grande phrase d'accueil et dit quels chiffres publics relever dans les articles. Sans effet sur le mail.",
+    conseil: "Dites le ton voulu, à qui la phrase s'adresse et quels chiffres comptent pour vos équipes. Aucun chiffre interne n'est jamais affiché.",
+    exemple: "Titre conquérant, en « nous ». Jour calme : une occasion à saisir. Chiffres du marché et du métier d'abord.",
+  },
 };
+
+/** Consigne du portail, appliquée tant que le client n'a pas écrit la sienne (clé `portail`). */
+export const PORTAIL_DEFAUT = "Titre du jour : une seule phrase de 160 caractères au plus, conquérante et positive, écrite en « nous » pour tout le réseau. Elle dit ce que nous savons avant les autres ou notre prochain rendez-vous, même quand le sujet est une contrainte. Un jour calme, elle met en avant une occasion à saisir (formation, événement, nouveauté utile). Jamais de chiffre interne, de consigne, de nom de personne, ni les mots « risque » ou « menace ». Chiffres : pour chaque article, le chiffre public le plus parlant, tel qu'il est écrit dans la source. En priorité les chiffres du marché et du métier (nombre de professionnels, de patients, croissance du secteur), puis ceux du remboursement et des concurrents. Rien si l'article n'a pas de chiffre marquant ; jamais d'estimation.";
 
 export const GENERIQUE: Omit<Fiche, "titre"> = {
   etape: 4,
@@ -92,6 +102,8 @@ export function renvois(cfg: Cfg) {
     { cle: "implantations", n: imp.length },
     { cle: "fournisseurs", n: l.fournisseurs.length },
     { cle: "partenaires", n: l.partenaires.length },
+    { cle: "organismes", n: l.organismes.length },
+    { cle: "sources", n: l.sources.length },
   ];
 }
 

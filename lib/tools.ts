@@ -4,7 +4,7 @@ import type { createMcpHandler } from "mcp-handler";
 import { sql } from "./db";
 import type { Tenant } from "./tenants";
 import { creerLiens, recents, statsParTheme, preferences } from "./avis";
-import { saveWorking, working } from "./config";
+import { publishDraft, saveWorking, working } from "./config";
 import { resoudre } from "./references";
 import { alias, convertir, vue } from "./themes";
 import { lireFlux, lirePages } from "./flux";
@@ -23,7 +23,7 @@ import { envoyerMail, lireEnvoi } from "./envoi";
 import { adressesPreparation, refusPreparation } from "./preparation";
 import { cleDe } from "./emergence";
 import { aSignaler, etat as etatMemoire, marquerEmises, memoriser, noterAnalyses, phrase, LIBELLE } from "./emergence";
-import { proposerSuggestion } from "./consignes";
+import { PORTAIL_DEFAUT, proposerSuggestion } from "./consignes";
 import { aujourdhuiParis, dateLisible, jourDe } from "./planning";
 import { articlesArchives, confirmerRattrapage, periodeLecteur, planDuJour } from "./rattrapage";
 import { ajouterActions, recommandationsRecentes, RAPPEL, listeActions, listeDossiers, majDossier, themesDossiers, etapes as etapesDossier, prochainesEcheances, agenda as agendaDossiers, quand } from "./decision";
@@ -48,6 +48,8 @@ const article = z.object({
   sources: z.array(z.object({ source: z.string(), url: z.string().optional() })).max(10).optional().describe("Toutes les sources qui rapportent ce fait (signal multi-sources)"),
   confirmations: z.number().int().min(1).max(10).optional().describe("Nombre de sources indépendantes qui confirment le fait"),
   dossier: z.string().optional().describe("Nom du dossier suivi auquel ce signal se rattache"),
+  chiffre: z.string().max(24).optional().describe("Chiffre clé PUBLIC de l'article, tel qu'il s'affichera sur le portail : « −40 € », « 3,6 % », « ≈ 500 ». Seulement s'il est écrit dans la source ; jamais un chiffre interne de l'entreprise, jamais une estimation. À omettre si l'article n'a pas de chiffre marquant."),
+  chiffre_libelle: z.string().max(110).optional().describe("Ce que mesure `chiffre`, en une ligne courte et neutre : « par oreille pris en charge en moins par l'Assurance maladie »."),
   proximite: z.string().optional().describe("Implantation du client concernée, ex. « centre de Boulogne-Billancourt (92) »"),
 });
 
@@ -55,7 +57,15 @@ const entreeMail = z.object({
   mode: z.enum(["test", "reel"]),
   destinataire_email: z.string().email(),
   prenom: z.string().optional(),
-  essentiel: z.array(z.object({ sujet: z.string().optional(), texte: z.string() })).max(8).default([]),
+  essentiel: z.array(z.object({
+    sujet: z.string().optional().describe("2 à 5 mots. Celui du premier point est ajouté à l'objet du mail."),
+    texte: z.string().describe("Le fait, en une phrase, chiffré si possible. Sans action."),
+    change: z.string().optional().describe("« Ce que ça change » pour l'entreprise et pour le rôle du lecteur, en une phrase. Sans action : l'action va dans `decisions`."),
+    impact: z.string().optional().describe("opportunite | info | risque"),
+    source: z.string().optional().describe("Nom de la source, ex. « LCP »"),
+    url: z.string().optional().describe("Adresse de l'article du jour dont ce point parle (la même que dans `articles`) : sa fiche ne redit alors pas l'enjeu. Sinon, adresse de la source."),
+    dossier: z.string().optional().describe("Nom exact du dossier suivi dont ce point parle : sa ligne « Ça avance » n'est alors pas affichée."),
+  })).max(8).default([]).describe("« L'essentiel du jour » : 3 points au plus pour un dirigeant, le plus important d'abord. Chaque point dit le fait puis ce qu'il change, jamais l'action."),
   articles: z.array(z.object({
     theme: z.string().describe("Nom du thème (tel que dans la configuration)"),
     titre: z.string(),
@@ -67,7 +77,7 @@ const entreeMail = z.object({
     impact_niveau: z.enum(["fort", "moyen", "faible"]).optional(),
     resume: z.string().optional().describe("2 à 3 phrases"),
     pour_entreprise: z.string().optional().describe("Ce que ça change pour l'entreprise (1 phrase)"),
-    action: z.string().optional().describe("Action suggérée courte, écrite pour le rôle du destinataire quand il est renseigné (vide si ce rôle n'a rien à faire). Avec un rôle, le serveur ouvre le mail sur un bloc « Pour vous » qui reprend ces actions."),
+    action: z.string().optional().describe("Action suggérée courte, écrite pour le rôle du destinataire quand il est renseigné (vide si ce rôle n'a rien à faire). Avec un rôle, la fiche affiche cette action, sauf si elle est déjà dans `decisions` (même `url`) ; les articles sans action passent dans « Panorama du secteur »."),
     confirmations: z.number().int().min(1).max(10).optional().describe("Nombre de sources qui confirment"),
     proximite: z.string().optional().describe("Implantation concernée, ex. « centre de Boulogne-Billancourt »"),
     dossier: z.string().optional().describe("Dossier suivi auquel le signal se rattache"),
@@ -77,7 +87,7 @@ const entreeMail = z.object({
     score: z.number().int().min(1).max(5).optional().describe("Note pour ce lecteur, seulement si elle diffère de la note archivée"),
     action: z.string().optional().describe("Action suggérée pour le rôle de ce lecteur (vide si rien à faire)"),
   })).max(40).optional().describe("Lecteur non quotidien : articles déjà analysés les jours où il n'était pas servi, passés par identifiant (rattrapage.ids de sa fiche). Le serveur reprend titre, lien, source, résumé et enjeu dans l'archive : ne pas les recopier dans `articles`."),
-  decisions: z.array(z.object({ titre: z.string(), responsable: z.string().optional(), echeance: z.string().optional().describe("Date lisible ou AAAA-MM-JJ"), enjeu: z.string().optional() })).max(6).optional().describe("Actions recommandées, affichées dans le bloc « À faire cette semaine » après l'essentiel"),
+  decisions: z.array(z.object({ titre: z.string().describe("L'action, à l'impératif, sans redire le fait"), responsable: z.string().optional().describe("Qui : un rôle (Direction, Réseau, DAF…)"), echeance: z.string().optional().describe("Pour quand : date lisible, ex. « avant le 28 janvier »"), enjeu: z.string().optional().describe("Non affiché : l'enjeu est dans l'essentiel ou dans la fiche"), url: z.string().optional().describe("Adresse de l'article du jour concerné (la même que dans `articles`) : sa fiche ne redit alors pas l'action") })).max(6).optional().describe("« Décisions attendues », juste après l'essentiel : les actions de CE lecteur (son rôle), 3 au plus, la plus importante d'abord. Seul endroit du mail où l'action est en tête."),
   dossiers: z.array(z.object({ nom: z.string(), etat: z.string(), echeance: z.string().optional() })).max(8).optional().describe("Jour du récap : état des dossiers suivis"),
   suivis: z.array(z.object({
     dossier: z.string().describe("Nom exact du dossier suivi"),
@@ -142,6 +152,10 @@ export function registerTools(server: McpServer, tenant: Tenant) {
           : { par: "claude", consigne: "Pour chaque destinataire : echo_composer_mail, puis Gmail send_message avec objet / html / texte tels quels." },
         collecte_conseillee: "1) Sources : appeler une fois echo_lire_flux, qui lit tous les flux de `sources` (jamais WebFetch) ; classer chaque article dans le thème qui lui correspond le mieux ; pour une source au filtre « pertinent », ne garder que les articles en rapport avec une recherche d'un thème. 2) Recherches : pour chaque thème actif, chaque recherche active de `themes[].recherches` donne lieu à une recherche web avec ses mots-clés et ses précisions (priorité haute d'abord, dans la limite du budget) ; ses mots à exclure s'appliquent à ses résultats. 3) Un article porte le nom du THÈME (section du mail), pas celui de la recherche. Pour dater ou résumer un résultat de recherche web, utiliser echo_lire_pages.",
         memoire: "Dossiers suivis : echo_lire_dossiers. Recommandations déjà faites (à ne pas répéter) : echo_lire_actions. Après l'envoi : echo_maj_dossier pour chaque dossier qui a bougé, echo_proposer_actions pour mémoriser les actions recommandées dans le bulletin.",
+        portail: {
+          principe: "L'accueil du portail est lu par tous les employés. En mode réel, à chaque édition envoyée : donner `chiffre` et `chiffre_libelle` aux articles qui ont un chiffre public marquant (echo_archiver_envoi), et écrire `titre_du_jour` (echo_journaliser_execution). Sans effet sur le mail.",
+          consigne: String((rows[0].data as Record<string, any>)?.consignes?.portail ?? "").trim() || PORTAIL_DEFAUT,
+        },
         ...(cible ? { envoi_immediat: {
           destinataires: cible,
           deja_recu_aujourdhui: recuAujourdhui,
@@ -241,10 +255,11 @@ export function registerTools(server: McpServer, tenant: Tenant) {
           const d = (await q`SELECT id FROM dossiers WHERE tenant_id = ${tenant.id} AND lower(nom) = lower(${a.dossier.trim()})`) as { id: number }[];
           dossierId = d[0]?.id ?? null;
         }
-        await q`INSERT INTO historique (tenant_id, theme, titre, url, source, score, impact_type, impact_niveau, resume, pour_entreprise, destinataires, sources, confirmations, dossier_id, proximite)
+        await q`INSERT INTO historique (tenant_id, theme, titre, url, source, score, impact_type, impact_niveau, resume, pour_entreprise, destinataires, sources, confirmations, dossier_id, proximite, chiffre, chiffre_libelle)
           VALUES (${tenant.id}, ${a.theme}, ${a.titre}, ${a.url ?? null}, ${a.source ?? null}, ${a.score ?? null},
                   ${a.impact_type ?? null}, ${a.impact_niveau ?? null}, ${a.resume ?? null}, ${a.pour_entreprise ?? null}, ${destinataires},
-                  ${a.sources ? JSON.stringify(a.sources) : null}::jsonb, ${a.confirmations ?? (a.sources?.length || null)}, ${dossierId}, ${a.proximite ?? null})`;
+                  ${a.sources ? JSON.stringify(a.sources) : null}::jsonb, ${a.confirmations ?? (a.sources?.length || null)}, ${dossierId}, ${a.proximite ?? null},
+                  ${a.chiffre?.trim() || null}, ${a.chiffre?.trim() ? a.chiffre_libelle?.trim() || null : null})`;
       }
       await marquerEmises(tenant.id);
       // Apprentissage des sources : un site qui fournit régulièrement des articles envoyés devient une source lue directement.
@@ -270,14 +285,17 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         resume: z.string().optional(),
         erreur: z.string().optional(),
         details: z.record(z.string(), z.unknown()).optional(),
+        titre_du_jour: z.string().max(170).optional().describe("Mode réel avec envoi : le titre du jour du portail, lu par tous les employés. Une phrase positive et factuelle (ce que le réseau sait avant les autres, le prochain rendez-vous), tirée des articles du jour. Sans chiffre interne, sans consigne, sans nom de personne."),
       }),
     },
     async (e) => {
       await effacerCible(tenant.id);
+      const titre = e.mode === "reel" ? e.titre_du_jour?.trim() : "";
+      const details = titre ? { ...(e.details ?? {}), titre_du_jour: titre } : e.details;
       const rows = (await sql()`INSERT INTO executions (tenant_id, mode, statut, articles_collectes, articles_retenus, mails_envoyes, duree_secondes, resume, erreur, details)
         VALUES (${tenant.id}, ${e.mode}, ${e.statut}, ${e.articles_collectes ?? null}, ${e.articles_retenus ?? null},
                 ${e.mails_envoyes ?? null}, ${e.duree_secondes ?? null}, ${e.resume ?? null}, ${e.erreur ?? null},
-                ${e.details ? JSON.stringify(e.details) : null}::jsonb)
+                ${details ? JSON.stringify(details) : null}::jsonb)
         RETURNING id, created_at`) as { id: number; created_at: string }[];
       return text({ enregistre: true, execution: rows[0] });
     },
@@ -303,7 +321,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
     {
       title: "Compléter un thème dans le brouillon",
       description:
-        "Ajoute des mots-clés, précisions ou exclusions à UNE recherche d'un thème (ou des flux aux sources), et peut changer sa priorité. La modification va dans le brouillon en cours (créé à partir de la version publiée s'il n'y en a pas) sans toucher au reste : rien n'est publié, l'utilisateur publie depuis la console. Ne l'appeler que sur demande explicite de l'utilisateur.",
+        "Ajoute ou retire des mots-clés, ajoute des précisions ou exclusions à UNE recherche d'un thème (ou des flux aux sources), peut changer sa priorité et la relier au dossier d'entreprise (`auto` : ses mots-clés suivent alors les concurrents, les fournisseurs ou les partenaires). La modification va dans le brouillon en cours (créé à partir de la version publiée s'il n'y en a pas) sans toucher au reste. `publier` = true publie aussitôt, seulement s'il n'y avait pas déjà un brouillon en cours (sinon l'utilisateur publie depuis la console). Ne l'appeler que sur demande explicite de l'utilisateur.",
       inputSchema: z.object({
         theme: z.string().describe("Nom ou identifiant de la recherche (ou du thème s'il n'a qu'une recherche)"),
         ajouter_mots_cles: z.array(z.string()).max(40).optional(),
@@ -311,9 +329,12 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         ajouter_exclure: z.array(z.string()).max(40).optional(),
         ajouter_sources_rss: z.array(z.string().url()).max(20).optional(),
         priorite: z.enum(["haute", "normale"]).optional(),
+        retirer_mots_cles: z.array(z.string()).max(60).optional().describe("Mots-clés à retirer (sans tenir compte des majuscules)"),
+        auto: z.enum(["concurrents", "fournisseurs", "partenaires", "aucun"]).optional().describe("Relier la recherche au dossier d'entreprise ; « aucun » la délie"),
+        publier: z.boolean().default(false),
       }),
     },
-    async ({ theme, ajouter_mots_cles, ajouter_precision, ajouter_exclure, ajouter_sources_rss, priorite }) => {
+    async ({ theme, ajouter_mots_cles, ajouter_precision, ajouter_exclure, ajouter_sources_rss, priorite, retirer_mots_cles, auto, publier }) => {
       const { v, isDraft } = await working(tenant.id);
       if (!v) return text({ erreur: "Aucune configuration pour ce client." });
       const data = structuredClone(v.data) as Record<string, any>;
@@ -335,8 +356,96 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       for (const u of ajouter_sources_rss ?? []) if (!(data.sources as any[]).some((x) => x.url === u)) { data.sources.push({ url: u, nom: "", actif: true, filtre: "pertinent", exclure: [] }); ajoute.sources.push(u); }
       const avant = r.priorite;
       if (priorite) r.priorite = priorite;
-      await saveWorking(tenant.id, data, `Recherche « ${r.nom} » complétée par Claude`);
-      return text({ recherche: `${t.nom} › ${r.nom}`, brouillon: isDraft ? "brouillon existant complété" : `nouveau brouillon créé depuis la v${v.version} publiée`, ajoute, priorite: { avant, apres: r.priorite }, a_faire: "Publier depuis la console pour appliquer." });
+      const aRetirer = new Set((retirer_mots_cles ?? []).map((x) => x.trim().toLowerCase()).filter(Boolean));
+      const retires = ((r.mots_cles ?? []) as string[]).filter((m) => aRetirer.has(m.trim().toLowerCase()));
+      if (retires.length) r.mots_cles = (r.mots_cles as string[]).filter((m) => !aRetirer.has(m.trim().toLowerCase()));
+      const autoAvant = r.auto ?? "";
+      if (auto) r.auto = auto === "aucun" ? "" : auto;
+      if (publier && isDraft) return text({ erreur: "Un brouillon est déjà en cours dans la console : rien n'a été modifié. Le publier ou l'abandonner d'abord, ou relancer sans publier." });
+      const version = await saveWorking(tenant.id, data, `Recherche « ${r.nom} » modifiée par Claude`);
+      if (publier) await publishDraft(tenant.id);
+      return text({ recherche: `${t.nom} › ${r.nom}`, version, statut: publier ? "publiée" : (isDraft ? "brouillon existant complété" : `nouveau brouillon créé depuis la v${v.version} publiée`), ajoute, retires, auto: { avant: autoAvant, apres: r.auto ?? "" }, priorite: { avant, apres: r.priorite }, ...(publier ? {} : { a_faire: "Publier depuis la console pour appliquer." }) });
+    },
+  );
+
+  server.registerTool(
+    "echo_modifier_reglages",
+    {
+      title: "Régler la collecte et les pages surveillées",
+      description:
+        "Change des réglages de collecte (nombre de recherches web, articles par thème, fraîcheur…) et ajoute des pages surveillées au dossier d'entreprise, en un seul appel. Va dans le brouillon en cours (créé depuis la version publiée s'il n'y en a pas) ; `publier` = true publie aussitôt, seulement s'il n'y avait pas déjà un brouillon en cours. Ne l'appeler que sur demande explicite de l'utilisateur.",
+      inputSchema: z.object({
+        collecte: z.object({
+          recherches_web_max: z.number().int().min(0).max(60).optional(),
+          recherche_web: z.boolean().optional(),
+          articles_par_theme: z.number().int().min(1).max(30).optional(),
+          suivi_dossiers_max: z.number().int().min(0).max(20).optional(),
+          fraicheur_heures: z.number().int().min(6).max(168).optional(),
+          fraicheur_lundi_heures: z.number().int().min(6).max(240).optional(),
+        }).optional(),
+        ajouter_pages: z.array(z.object({ nom: z.string().min(2).max(120), url: z.string().url(), type: z.string().max(40).default("") })).max(20).optional()
+          .describe("Pages sans flux dont les nouveaux liens sont signalés chaque matin (actualités d'un concurrent, d'un fabricant, d'un organisme)"),
+        publier: z.boolean().default(false),
+      }),
+    },
+    async ({ collecte, ajouter_pages, publier }) => {
+      const { v, isDraft } = await working(tenant.id);
+      if (!v) return text({ erreur: "Aucune configuration pour ce client." });
+      if (publier && isDraft) return text({ erreur: "Un brouillon est déjà en cours dans la console : rien n'a été modifié. Le publier ou l'abandonner d'abord, ou relancer sans publier." });
+      const data = structuredClone(v.data) as Record<string, any>;
+      const avant: Record<string, unknown> = {};
+      if (collecte) {
+        data.collecte = data.collecte ?? {};
+        for (const [k, val] of Object.entries(collecte)) if (val !== undefined) { avant[k] = data.collecte[k]; data.collecte[k] = val; }
+      }
+      const ajoutees: string[] = [];
+      const dejaLa: string[] = [];
+      if (ajouter_pages?.length) {
+        data.entreprise = data.entreprise ?? {};
+        const pages: any[] = Array.isArray(data.entreprise.pages) ? data.entreprise.pages : [];
+        const vues = new Set(pages.map((x) => String(x?.url ?? "").replace(/\/+$/, "").toLowerCase()));
+        for (const p of ajouter_pages) {
+          const cle = p.url.replace(/\/+$/, "").toLowerCase();
+          if (vues.has(cle)) { dejaLa.push(p.url); continue; }
+          vues.add(cle); pages.push({ nom: p.nom.trim(), url: p.url.trim(), type: p.type.trim() }); ajoutees.push(p.url);
+        }
+        data.entreprise.pages = pages;
+      }
+      const version = await saveWorking(tenant.id, data, "Réglages de collecte et pages surveillées modifiés par Claude");
+      if (publier) await publishDraft(tenant.id);
+      return text({ version, statut: publier ? "publiée" : (isDraft ? "brouillon existant complété" : `nouveau brouillon créé depuis la v${v.version} publiée`), collecte: { avant, apres: collecte ?? {} }, pages_ajoutees: ajoutees, pages_deja_presentes: dejaLa, pages_total: (data.entreprise?.pages ?? []).length });
+    },
+  );
+
+  server.registerTool(
+    "echo_modifier_consigne",
+    {
+      title: "Corriger le texte d'une consigne",
+      description:
+        "Remplace des passages exacts d'UNE consigne dans la configuration enregistrée (texte brut, avant remplacement des renvois comme {concurrents}) : chaque `ancien` doit y figurer une seule fois, sinon rien n'est modifié. Sert surtout à remplacer une liste recopiée à la main par son renvoi. Va dans le brouillon en cours (créé depuis la version publiée s'il n'y en a pas) ; `publier` = true publie aussitôt, seulement s'il n'y avait pas déjà un brouillon en cours. Ne l'appeler que sur demande explicite de l'utilisateur.",
+      inputSchema: z.object({
+        cle: z.string().max(40).describe("Clé de la consigne : contexte_entreprise, recherche_web, criteres_pertinence…"),
+        remplacements: z.array(z.object({ ancien: z.string().min(1).max(4000), nouveau: z.string().max(4000) })).min(1).max(12),
+        publier: z.boolean().default(false),
+      }),
+    },
+    async ({ cle, remplacements, publier }) => {
+      const { v, isDraft } = await working(tenant.id);
+      if (!v) return text({ erreur: "Aucune configuration pour ce client." });
+      const data = structuredClone(v.data) as Record<string, any>;
+      const avant = data.consignes?.[cle];
+      if (typeof avant !== "string") return text({ erreur: `Consigne introuvable : ${cle}.`, consignes: Object.keys(data.consignes ?? {}) });
+      let texte = avant;
+      for (const { ancien } of remplacements) {
+        const n = texte.split(ancien).length - 1;
+        if (n !== 1) return text({ erreur: `Passage trouvé ${n} fois au lieu d'une : rien n'a été modifié.`, passage: ancien.slice(0, 200), texte_actuel: avant });
+      }
+      for (const { ancien, nouveau } of remplacements) texte = texte.replace(ancien, () => nouveau);
+      if (publier && isDraft) return text({ erreur: "Un brouillon est déjà en cours dans la console : rien n'a été modifié. Le publier ou l'abandonner d'abord, ou relancer sans publier." });
+      data.consignes[cle] = texte;
+      const version = await saveWorking(tenant.id, data, `Consigne « ${cle} » corrigée par Claude`);
+      if (publier) await publishDraft(tenant.id);
+      return text({ cle, version, statut: publier ? "publiée" : (isDraft ? "brouillon existant complété" : `nouveau brouillon créé depuis la v${v.version} publiée`), avant, apres: texte, tel_que_lu: resoudre(data).consignes?.[cle] });
     },
   );
 
@@ -653,7 +762,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
     const suivisBruts = (inp.suivis ?? []).filter((x, i, l) => l.findIndex((y) => y.dossier.trim().toLowerCase() === x.dossier.trim().toLowerCase() && y.fait.trim() === x.fait.trim()) === i).filter((x) => pourLui(x.dossier));
     const liensSuivis = suivisBruts.length ? await creerLiens(tenant.id, inp.mode, email, suivisBruts.map((x) => ({ titre: `${x.dossier} : ${x.fait}`, url: x.url, theme: "Dossiers suivis", source: x.source })), "suivi") : [];
     const suivisLecteur = suivisBruts.map((x, i) => ({ ...x, lien: liensSuivis[i]?.lire ?? x.url }));
-    // « À l'agenda » : échéances des dossiers suivis du lecteur à 7 jours, et issues encore attendues (sauf si le mail du jour en parle déjà).
+    // « Échéances » : échéances des dossiers suivis du lecteur à 7 jours, et issues encore attendues (sauf si le mail du jour en parle déjà).
     const traites = new Set([...inp.articles.map((a) => a.dossier), ...suivisBruts.map((x) => x.dossier)].filter(Boolean).map((x) => String(x).trim().toLowerCase()));
     const agendaLecteur = (await agendaDossiers(tenant.id, 7).catch(() => []))
       .filter((x) => pourLui(x.dossier) && !(x.attente && traites.has(x.dossier.trim().toLowerCase())))
@@ -696,7 +805,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
     {
       title: "Composer le mail d'un destinataire",
       description:
-        "Met en page le bulletin d'un destinataire avec le gabarit Echo (charte du client, en-tête, vue d'ensemble, essentiel numéroté, sommaire, cartes d'articles avec codes d'impact, boutons Utile / Hors sujet, semaine en bref, pied). Crée aussi les liens de retour. Renvoie objet, html et texte : les passer TELS QUELS à Gmail send_message (subject, htmlBody, body). Un appel par destinataire.",
+        "Met en page le bulletin d'un destinataire avec le gabarit Echo (charte du client, en-tête, vue d'ensemble, essentiel du jour, décisions attendues, échéances, cartes d'articles avec codes d'impact, boutons Utile / Hors sujet, semaine en bref, pied). Crée aussi les liens de retour. Renvoie objet, html et texte : les passer TELS QUELS à Gmail send_message (subject, htmlBody, body). Un appel par destinataire.",
       inputSchema: entreeMail,
     },
     async (inp) => composer(inp),
@@ -753,11 +862,11 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         a_completer: suivis.concat(proposes).filter((d) => !d.enjeu || !(d.scenarios ?? []).length).map((d) => d.nom),
         suivi: "Suivi actif : d'abord les `issues_attendues` (échéance passée dont le résultat n'est pas encore connu : chercher le résultat du vote, de la décision ou de la publication), puis chaque dossier suivi par priorité (haute, normale ; basse seulement s'il reste du budget), les plus anciennement mis à jour d'abord, dans la limite de `collecte.suivi_dossiers_max` (5 si absent) : UNE recherche web ciblée sur sa prochaine étape attendue. Ces recherches s'ajoutent au budget des thèmes. Un résultat jamais rencontré et publié depuis moins de 14 jours compte comme nouveau. Fait nouveau : article (tournant) ou ligne « Ça avance » (suite), puis echo_maj_dossier (étape datée, état, échéances avec toute date annoncée). Sinon ne rien écrire.",
         regles: [
-          "`notre_position` est la position ou la décision de l'entreprise sur le dossier, écrite par le client : en tenir compte dans l'essentiel, l'action des articles et « À faire cette semaine » (ne pas recommander l'inverse sans fait nouveau, le signaler alors explicitement) ; ne pas la recopier telle quelle dans le mail.",
+          "`notre_position` est la position ou la décision de l'entreprise sur le dossier, écrite par le client : en tenir compte dans l'essentiel, l'action des articles et « Décisions attendues » (ne pas recommander l'inverse sans fait nouveau, le signaler alors explicitement) ; ne pas la recopier telle quelle dans le mail.",
           "`a_completer` : dossiers sans enjeu ni scénarios. À la fin de l'édition, les rédiger avec echo_maj_dossier (`enjeu` : ce qui se joue pour l'entreprise en une ou deux phrases, chiffré si le dossier d'entreprise le permet ; `scenarios` : 2 ou 3 issues possibles, chacune avec sa conséquence concrète pour l'entreprise). Les mettre à jour quand un tournant change la donne.",
           "`proposes` : dossiers ouverts par Echo et pas encore acceptés par le client. Les mettre à jour normalement (étapes, état, échéances) ; leurs suites peuvent figurer dans « Ça avance ». Ils n'entrent dans l'agenda du mail qu'une fois acceptés.",
           "`refuses` : sujets que le client ne veut pas suivre. Ne jamais rouvrir un dossier sur ces sujets ; leurs articles restent possibles s'ils sont importants, sans dossier.",
-          "L'agenda du mail (échéances à 7 jours et issues attendues) est ajouté par le serveur : ne pas le répéter dans l'essentiel, sauf si une échéance appelle une décision.",
+          "Les échéances du mail (à 7 jours, et issues attendues) sont ajoutées par le serveur à partir des dossiers : ne pas les répéter dans l'essentiel. Une date nouvelle apprise aujourd'hui (vote, publication, événement) s'enregistre comme échéance du dossier avec echo_maj_dossier, pour qu'elle y figure.",
         ],
       });
     },
