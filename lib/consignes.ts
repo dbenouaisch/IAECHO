@@ -31,7 +31,7 @@ export const FICHES: Record<string, Fiche> = {
     quand: "Pour chaque recherche web, au moment de formuler la requête.",
     effet: "Oriente les requêtes : sources à privilégier ou à éviter, pays, langue, période. Variables : {periode} et {thème}.",
     conseil: "Nommez les sources de confiance et celles à ignorer (sites commerciaux, contenus sponsorisés).",
-    exemple: "Privilégier la presse professionnelle, les sites officiels (ministère, HAS, Assurance maladie) et les communiqués des fabricants. Ignorer les sites de vente, les comparateurs et les contenus sponsorisés. France d'abord ; une source étrangère seulement si elle annonce un fait qui touchera la France.",
+    exemple: "Privilégier la presse professionnelle ({sources}), les sites officiels des organismes suivis ({organismes}) et les communiqués des fabricants. Ignorer les sites de vente, les comparateurs et les contenus sponsorisés. France d'abord ; une source étrangère seulement si elle annonce un fait qui touchera la France.",
   },
   criteres_pertinence: {
     titre: "Critères de pertinence", etape: 3, essentielle: true,
@@ -92,6 +92,8 @@ export function renvois(cfg: Cfg) {
     { cle: "implantations", n: imp.length },
     { cle: "fournisseurs", n: l.fournisseurs.length },
     { cle: "partenaires", n: l.partenaires.length },
+    { cle: "organismes", n: l.organismes.length },
+    { cle: "sources", n: l.sources.length },
   ];
 }
 
