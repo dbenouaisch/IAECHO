@@ -4,7 +4,7 @@ import type { createMcpHandler } from "mcp-handler";
 import { sql } from "./db";
 import type { Tenant } from "./tenants";
 import { creerLiens, recents, statsParTheme, preferences } from "./avis";
-import { saveWorking, working } from "./config";
+import { publishDraft, saveWorking, working } from "./config";
 import { resoudre } from "./references";
 import { alias, convertir, vue } from "./themes";
 import { lireFlux, lirePages } from "./flux";
@@ -311,7 +311,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
     {
       title: "Compléter un thème dans le brouillon",
       description:
-        "Ajoute des mots-clés, précisions ou exclusions à UNE recherche d'un thème (ou des flux aux sources), et peut changer sa priorité. La modification va dans le brouillon en cours (créé à partir de la version publiée s'il n'y en a pas) sans toucher au reste : rien n'est publié, l'utilisateur publie depuis la console. Ne l'appeler que sur demande explicite de l'utilisateur.",
+        "Ajoute ou retire des mots-clés, ajoute des précisions ou exclusions à UNE recherche d'un thème (ou des flux aux sources), peut changer sa priorité et la relier au dossier d'entreprise (`auto` : ses mots-clés suivent alors les concurrents, les fournisseurs ou les partenaires). La modification va dans le brouillon en cours (créé à partir de la version publiée s'il n'y en a pas) sans toucher au reste. `publier` = true publie aussitôt, seulement s'il n'y avait pas déjà un brouillon en cours (sinon l'utilisateur publie depuis la console). Ne l'appeler que sur demande explicite de l'utilisateur.",
       inputSchema: z.object({
         theme: z.string().describe("Nom ou identifiant de la recherche (ou du thème s'il n'a qu'une recherche)"),
         ajouter_mots_cles: z.array(z.string()).max(40).optional(),
@@ -319,9 +319,12 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         ajouter_exclure: z.array(z.string()).max(40).optional(),
         ajouter_sources_rss: z.array(z.string().url()).max(20).optional(),
         priorite: z.enum(["haute", "normale"]).optional(),
+        retirer_mots_cles: z.array(z.string()).max(60).optional().describe("Mots-clés à retirer (sans tenir compte des majuscules)"),
+        auto: z.enum(["concurrents", "fournisseurs", "partenaires", "aucun"]).optional().describe("Relier la recherche au dossier d'entreprise ; « aucun » la délie"),
+        publier: z.boolean().default(false),
       }),
     },
-    async ({ theme, ajouter_mots_cles, ajouter_precision, ajouter_exclure, ajouter_sources_rss, priorite }) => {
+    async ({ theme, ajouter_mots_cles, ajouter_precision, ajouter_exclure, ajouter_sources_rss, priorite, retirer_mots_cles, auto, publier }) => {
       const { v, isDraft } = await working(tenant.id);
       if (!v) return text({ erreur: "Aucune configuration pour ce client." });
       const data = structuredClone(v.data) as Record<string, any>;
@@ -343,8 +346,47 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       for (const u of ajouter_sources_rss ?? []) if (!(data.sources as any[]).some((x) => x.url === u)) { data.sources.push({ url: u, nom: "", actif: true, filtre: "pertinent", exclure: [] }); ajoute.sources.push(u); }
       const avant = r.priorite;
       if (priorite) r.priorite = priorite;
-      await saveWorking(tenant.id, data, `Recherche « ${r.nom} » complétée par Claude`);
-      return text({ recherche: `${t.nom} › ${r.nom}`, brouillon: isDraft ? "brouillon existant complété" : `nouveau brouillon créé depuis la v${v.version} publiée`, ajoute, priorite: { avant, apres: r.priorite }, a_faire: "Publier depuis la console pour appliquer." });
+      const aRetirer = new Set((retirer_mots_cles ?? []).map((x) => x.trim().toLowerCase()).filter(Boolean));
+      const retires = ((r.mots_cles ?? []) as string[]).filter((m) => aRetirer.has(m.trim().toLowerCase()));
+      if (retires.length) r.mots_cles = (r.mots_cles as string[]).filter((m) => !aRetirer.has(m.trim().toLowerCase()));
+      const autoAvant = r.auto ?? "";
+      if (auto) r.auto = auto === "aucun" ? "" : auto;
+      if (publier && isDraft) return text({ erreur: "Un brouillon est déjà en cours dans la console : rien n'a été modifié. Le publier ou l'abandonner d'abord, ou relancer sans publier." });
+      const version = await saveWorking(tenant.id, data, `Recherche « ${r.nom} » modifiée par Claude`);
+      if (publier) await publishDraft(tenant.id);
+      return text({ recherche: `${t.nom} › ${r.nom}`, version, statut: publier ? "publiée" : (isDraft ? "brouillon existant complété" : `nouveau brouillon créé depuis la v${v.version} publiée`), ajoute, retires, auto: { avant: autoAvant, apres: r.auto ?? "" }, priorite: { avant, apres: r.priorite }, ...(publier ? {} : { a_faire: "Publier depuis la console pour appliquer." }) });
+    },
+  );
+
+  server.registerTool(
+    "echo_modifier_consigne",
+    {
+      title: "Corriger le texte d'une consigne",
+      description:
+        "Remplace des passages exacts d'UNE consigne dans la configuration enregistrée (texte brut, avant remplacement des renvois comme {concurrents}) : chaque `ancien` doit y figurer une seule fois, sinon rien n'est modifié. Sert surtout à remplacer une liste recopiée à la main par son renvoi. Va dans le brouillon en cours (créé depuis la version publiée s'il n'y en a pas) ; `publier` = true publie aussitôt, seulement s'il n'y avait pas déjà un brouillon en cours. Ne l'appeler que sur demande explicite de l'utilisateur.",
+      inputSchema: z.object({
+        cle: z.string().max(40).describe("Clé de la consigne : contexte_entreprise, recherche_web, criteres_pertinence…"),
+        remplacements: z.array(z.object({ ancien: z.string().min(1).max(4000), nouveau: z.string().max(4000) })).min(1).max(12),
+        publier: z.boolean().default(false),
+      }),
+    },
+    async ({ cle, remplacements, publier }) => {
+      const { v, isDraft } = await working(tenant.id);
+      if (!v) return text({ erreur: "Aucune configuration pour ce client." });
+      const data = structuredClone(v.data) as Record<string, any>;
+      const avant = data.consignes?.[cle];
+      if (typeof avant !== "string") return text({ erreur: `Consigne introuvable : ${cle}.`, consignes: Object.keys(data.consignes ?? {}) });
+      let texte = avant;
+      for (const { ancien } of remplacements) {
+        const n = texte.split(ancien).length - 1;
+        if (n !== 1) return text({ erreur: `Passage trouvé ${n} fois au lieu d'une : rien n'a été modifié.`, passage: ancien.slice(0, 200), texte_actuel: avant });
+      }
+      for (const { ancien, nouveau } of remplacements) texte = texte.replace(ancien, () => nouveau);
+      if (publier && isDraft) return text({ erreur: "Un brouillon est déjà en cours dans la console : rien n'a été modifié. Le publier ou l'abandonner d'abord, ou relancer sans publier." });
+      data.consignes[cle] = texte;
+      const version = await saveWorking(tenant.id, data, `Consigne « ${cle} » corrigée par Claude`);
+      if (publier) await publishDraft(tenant.id);
+      return text({ cle, version, statut: publier ? "publiée" : (isDraft ? "brouillon existant complété" : `nouveau brouillon créé depuis la v${v.version} publiée`), avant, apres: texte, tel_que_lu: resoudre(data).consignes?.[cle] });
     },
   );
 
