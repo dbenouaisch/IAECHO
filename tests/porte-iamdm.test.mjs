@@ -5,6 +5,8 @@ import * as p from "../lib/porte-iamdm.ts";
 test("le rôle reçu d'IAMDM donne le profil d'Echo", () => {
   assert.deepEqual(p.profilDepuisRole("administrateur"), { role: "super" });
   assert.deepEqual(p.profilDepuisRole("utilisateur"), { role: "client", droits: "lecture" });
+  // IAMDM ne transmet un rôle « tout le réseau » qu'aux personnes du Siège : les centres reçoivent le rôle « par centre ».
+  assert.deepEqual(p.profilDepuisRole("utilisateur_siege"), { role: "client", droits: "lecture" });
   for (const inconnu of ["", "boutique", "Administrateur", "super"]) assert.equal(p.profilDepuisRole(inconnu), null, inconnu);
 });
 
