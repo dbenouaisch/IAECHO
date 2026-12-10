@@ -61,7 +61,17 @@ export const FICHES: Record<string, Fiche> = {
     conseil: "Demandez 2 à 4 tendances, les échéances « date : événement » et, si vous le voulez, ce qu'il faut surveiller la semaine suivante.",
     exemple: "2 à 4 tendances de fond de la semaine, chacune en une phrase avec ce qu'elle change pour nous. Puis les échéances des 15 prochains jours au format « date : événement ». Finir par un point à surveiller la semaine prochaine.",
   },
+  portail: {
+    titre: "Portail : titre du jour et chiffres", etape: 4,
+    quand: "À la fin de chaque édition réelle, pour l'accueil du portail.",
+    effet: "Donne le ton de la grande phrase d'accueil et dit quels chiffres publics relever dans les articles. Sans effet sur le mail.",
+    conseil: "Dites le ton voulu, à qui la phrase s'adresse et quels chiffres comptent pour vos équipes. Aucun chiffre interne n'est jamais affiché.",
+    exemple: "Titre conquérant, en « nous ». Jour calme : une occasion à saisir. Chiffres du marché et du métier d'abord.",
+  },
 };
+
+/** Consigne du portail, appliquée tant que le client n'a pas écrit la sienne (clé `portail`). */
+export const PORTAIL_DEFAUT = "Titre du jour : une seule phrase de 160 caractères au plus, conquérante et positive, écrite en « nous » pour tout le réseau. Elle dit ce que nous savons avant les autres ou notre prochain rendez-vous, même quand le sujet est une contrainte. Un jour calme, elle met en avant une occasion à saisir (formation, événement, nouveauté utile). Jamais de chiffre interne, de consigne, de nom de personne, ni les mots « risque » ou « menace ». Chiffres : pour chaque article, le chiffre public le plus parlant, tel qu'il est écrit dans la source. En priorité les chiffres du marché et du métier (nombre de professionnels, de patients, croissance du secteur), puis ceux du remboursement et des concurrents. Rien si l'article n'a pas de chiffre marquant ; jamais d'estimation.";
 
 export const GENERIQUE: Omit<Fiche, "titre"> = {
   etape: 4,
