@@ -8,6 +8,9 @@ export const REVERIFICATION_MS = 60_000;
 /** Si IAMDM ne répond pas, la session tient encore 15 minutes après la dernière vérification réussie. */
 export const TOLERANCE_MS = 15 * 60_000;
 
+/** Cookie de quelques minutes, le temps de l'aller-retour par la porte d'IAMDM (état et vérificateur PKCE). */
+export const COOKIE_ENTREE = "echo_entree";
+
 export type Verification = "ok" | "refuse" | "injoignable";
 
 /** Ce qu'IAMDM renvoie à l'échange du code et à chaque revérification. */

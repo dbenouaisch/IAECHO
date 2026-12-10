@@ -2,8 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { ouvrirSessionIamdm } from "@/lib/auth";
 import { BASE } from "@/lib/chemin";
 import { echangerCodeIamdm, iamdm } from "@/lib/iamdm";
-import { suiteSure } from "@/lib/porte-iamdm";
-import { COOKIE_ENTREE } from "../connexion/route";
+import { COOKIE_ENTREE, suiteSure } from "@/lib/porte-iamdm";
 
 export const dynamic = "force-dynamic";
 

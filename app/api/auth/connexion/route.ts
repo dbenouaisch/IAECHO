@@ -3,12 +3,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { BASE } from "@/lib/chemin";
 import { randomToken } from "@/lib/crypto";
 import { iamdm } from "@/lib/iamdm";
-import { adresseEntree, suiteSure } from "@/lib/porte-iamdm";
+import { adresseEntree, COOKIE_ENTREE, suiteSure } from "@/lib/porte-iamdm";
 
 export const dynamic = "force-dynamic";
-
-/** Cookie de quelques minutes, le temps de l'aller-retour par la porte d'IAMDM (état et vérificateur PKCE). */
-export const COOKIE_ENTREE = "echo_entree";
 
 /** Envoie vers la porte d'entrée d'IAMDM, avec code + PKCE. Porte éteinte : la connexion propre à Echo. */
 export async function GET(req: NextRequest) {
