@@ -189,6 +189,12 @@ async function migrate(): Promise<void> {
   await q`ALTER TABLE historique ADD COLUMN IF NOT EXISTS proximite text`;
   // Planning par destinataire : l'enjeu est archivé avec l'article pour le rattrapage des lecteurs non quotidiens.
   await q`ALTER TABLE historique ADD COLUMN IF NOT EXISTS pour_entreprise text`;
+  // Ce que l'intranet d'IAMDM a le droit de lire, par un compte PostgreSQL en lecture seule limité à cette vue
+  // (~/plateforme/ajouter-lecture-echo.sh) : les articles réellement envoyés, sans destinataires ni réglages.
+  await q`CREATE OR REPLACE VIEW intranet_nouvelles AS
+    SELECT t.slug AS client, h.date_envoi, h.theme, h.titre, h.url, h.source, h.score, h.impact_type, h.impact_niveau, h.resume, h.proximite
+    FROM historique h JOIN tenants t ON t.id = h.tenant_id
+    WHERE t.actif AND cardinality(h.destinataires) > 0`;
   await q`CREATE TABLE IF NOT EXISTS dossiers (
     id bigserial PRIMARY KEY,
     tenant_id int NOT NULL REFERENCES tenants(id),
