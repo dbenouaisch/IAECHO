@@ -1,4 +1,7 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, scrypt, scryptSync, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+
+const scryptAsync = promisify(scrypt) as (pw: string, salt: string, len: number) => Promise<Buffer>;
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
@@ -31,8 +34,9 @@ export function hashPassword(pw: string) {
   return { salt, hash: scryptSync(pw, salt, 32).toString("hex") };
 }
 
-export function verifyPassword(pw: string, salt: string, hash: string) {
-  return same(scryptSync(pw, salt, 32).toString("hex"), hash);
+/** Asynchrone : le calcul (volontairement lent) ne bloque pas les autres requêtes du serveur. */
+export async function verifyPassword(pw: string, salt: string, hash: string): Promise<boolean> {
+  return same((await scryptAsync(pw, salt, 32)).toString("hex"), hash);
 }
 
 /** Chiffrement AES-256-GCM des secrets stockés en base (clé dérivée des secrets du serveur). */

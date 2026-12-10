@@ -158,6 +158,13 @@ async function migrate(): Promise<void> {
     revoked_at timestamptz
   )`;
   await q`CREATE INDEX IF NOT EXISTS sessions_role_slug ON sessions (role, slug)`;
+  // Échecs de connexion récents (limitation des essais) : une ligne par clé (ip:… ou id:…), purgés après un jour.
+  await q`CREATE TABLE IF NOT EXISTS login_echecs (
+    id bigserial PRIMARY KEY,
+    cle text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`;
+  await q`CREATE INDEX IF NOT EXISTS login_echecs_cle ON login_echecs (cle, created_at)`;
   // Comptes nommés d'un client, en plus de son accès principal : un identifiant et un mot de passe par personne, droits « modifier » ou « lecture ».
   await q`CREATE TABLE IF NOT EXISTS comptes (
     id serial PRIMARY KEY,

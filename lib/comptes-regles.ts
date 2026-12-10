@@ -30,3 +30,27 @@ export function droitsValides(v: string): Droits {
 export function peutModifier(s: { role: "super" } | { role: "client"; droits?: Droits }): boolean {
   return s.role === "super" || s.droits !== "lecture";
 }
+
+/* ——— Limitation des essais de connexion ——— */
+
+/** Échecs tolérés par fenêtre, par adresse IP et par identifiant. */
+export const ESSAIS_MAX = 8;
+export const FENETRE_ESSAIS_MINUTES = 15;
+
+/**
+ * Adresse IP du visiteur. Vercel remplace x-forwarded-for par l'IP réelle ; Caddy (VPS) ajoute l'IP réelle en dernier.
+ * On garde donc la dernière valeur : celles placées avant peuvent être inventées par le visiteur.
+ */
+export function ipDuClient(xForwardedFor: string | null, xRealIp: string | null): string {
+  const derniere = (xForwardedFor ?? "").split(",").map((x) => x.trim()).filter(Boolean).pop();
+  return (derniere || (xRealIp ?? "").trim() || "inconnue").slice(0, 64);
+}
+
+/** Clés comptées pour un essai : l'IP toujours, l'identifiant s'il est saisi. */
+export function clesEssai(ip: string, identifiant: string): string[] {
+  const id = normaliser(identifiant);
+  return id ? [`ip:${ip}`, `id:${id}`] : [`ip:${ip}`];
+}
+
+/** Trop d'échecs récents sur l'une des clés. */
+export const bloque = (echecs: number[]) => echecs.some((n) => n >= ESSAIS_MAX);

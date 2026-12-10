@@ -52,7 +52,7 @@ Console › **Thèmes et recherches** (recherches web) et **Sources et organisme
 
 1. **Thèmes** : les sections du bulletin (6 à 8 en général). Pour chacun, la priorité et la **Nouveauté** : « Fraîcheur habituelle » pour l'actualité, « Jamais vu » (14 jours) pour les sujets que la presse relaie tard, comme la réglementation.
 2. **Recherches** : sous chaque thème, ce qu'Echo cherche sur le web (mots-clés, précisions, mots à exclure). Une recherche peut se compléter automatiquement depuis le dossier d'entreprise.
-3. **Sources** : les flux RSS lus chaque matin. Filtre « Tout garder » pour la presse spécialisée, « Pertinent seulement » pour une source générale. Pour tester un flux avant de l'ajouter : `https://<console>/api/flux?url=<adresse du flux>`. Pour trouver le flux d'un site : `https://<console>/api/sites/<site1>__<site2>`.
+3. **Sources** : les flux RSS lus chaque matin. Filtre « Tout garder » pour la presse spécialisée, « Pertinent seulement » pour une source générale. Pour tester un flux avant de l'ajouter : `https://<console>/api/flux?url=<adresse du flux>`. Pour trouver le flux d'un site : `https://<console>/api/sites/<site1>__<site2>` (une fois connecté à la console, dans le même navigateur).
 
 Ne contournez jamais un site qui refuse la lecture automatique (robots.txt, erreur 403) : ajoutez-le plutôt aux organismes à surveiller.
 

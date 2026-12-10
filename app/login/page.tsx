@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { adminConfigured, getSession } from "@/lib/auth";
 import { login } from "../admin/actions";
+import { FENETRE_ESSAIS_MINUTES } from "@/lib/comptes-regles";
 
 export const dynamic = "force-dynamic";
 
@@ -18,11 +19,11 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
           <p className="muted">La console n&apos;est pas encore activée : ajoutez la variable <code>ECHO_ADMIN_PASSWORD</code> (12 caractères minimum) dans Vercel, puis redéployez.</p>
         ) : (
           <form action={login} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <div><label htmlFor="username">Identifiant</label><input id="username" name="username" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} defaultValue={ident} autoFocus={!ident} placeholder="Fourni par votre administrateur" /></div>
+            <div><label htmlFor="username">Identifiant</label><input id="username" name="username" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} defaultValue={ident} autoFocus={!ident} placeholder="Fourni par votre administrateur" /><p className="muted" style={{ margin: "4px 0 0", fontSize: 13 }}>Obligatoire pour un client. Laisser vide seulement pour l&apos;administrateur général.</p></div>
             <div><label htmlFor="password">Mot de passe</label><input id="password" name="password" type="password" autoComplete="current-password" required autoFocus={!!ident} /></div>
             <label className="check"><input type="checkbox" name="souvenir" defaultChecked /> Se souvenir de cet appareil pendant 6 mois</label>
             <p className="muted" style={{ margin: 0 }}>Décochez sur un ordinateur partagé : la session s&apos;arrêtera à la fermeture du navigateur (12 h au plus).</p>
-            {erreur && <p style={{ color: "#9C2119", margin: 0 }}>Identifiant ou mot de passe incorrect.</p>}
+            {erreur && <p style={{ color: "#9C2119", margin: 0 }}>{erreur === "essais" ? `Trop d'essais : réessayez dans ${FENETRE_ESSAIS_MINUTES} minutes.` : "Identifiant ou mot de passe incorrect."}</p>}
             <button className="btn p" type="submit">Se connecter</button>
           </form>
         )}

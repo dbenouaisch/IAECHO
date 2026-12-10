@@ -4,9 +4,12 @@
  */
 
 // Signature présentée aux sites lus : l'adresse publique de ce serveur (ECHO_PUBLIC_URL sur le VPS).
+import { nomInterne, verifierAdresse } from "./adresse-sure";
+
 const UA = `EchoVeille/1.0 (+${(process.env.ECHO_PUBLIC_URL || "https://echo-agent-eta.vercel.app").replace(/\/$/, "")})`;
 const MAX_OCTETS = 2_500_000;
 const DELAI_MS = 9000;
+const MAX_REDIRECTIONS = 5;
 
 export type ArticleFlux = { titre: string; url: string; date: string | null; extrait: string };
 
@@ -14,9 +17,7 @@ function adresseAutorisee(raw: string): URL | null {
   let u: URL;
   try { u = new URL(raw); } catch { return null; }
   if (u.protocol !== "https:" && u.protocol !== "http:") return null;
-  const h = u.hostname.toLowerCase();
-  if (h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || h === "::1" || h === "[::1]" || h === "0.0.0.0") return null;
-  if (/^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)) return null;
+  if (nomInterne(u.hostname)) return null;
   return u;
 }
 
@@ -24,7 +25,19 @@ async function lire(url: URL, accept: string): Promise<{ ok: boolean; status: nu
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), DELAI_MS);
   try {
-    const r = await fetch(url, { headers: { "user-agent": UA, accept }, redirect: "follow", signal: ctl.signal });
+    // Redirections suivies une par une : chaque étape est revérifiée (une adresse publique ne peut pas renvoyer vers le réseau interne).
+    let cible = url;
+    let r: Response;
+    for (let etape = 0; ; etape++) {
+      const v = await verifierAdresse(cible);
+      if (!v.ok) throw new Error(`Adresse non autorisée (${v.raison})`);
+      r = await fetch(cible, { headers: { "user-agent": UA, accept }, redirect: "manual", signal: ctl.signal });
+      const loc = r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
+      if (!loc) break;
+      if (etape >= MAX_REDIRECTIONS) throw new Error("Trop de redirections");
+      await r.body?.cancel();
+      cible = new URL(loc, cible);
+    }
     const type = r.headers.get("content-type") || "";
     const reader = r.body?.getReader();
     let recu = 0;

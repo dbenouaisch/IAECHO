@@ -1,11 +1,13 @@
+import { getSession } from "@/lib/auth";
 import { decouvrirFlux } from "@/lib/flux";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-/** Diagnostic : cherche le flux de plusieurs sites (domaines séparés par « __ », 10 au plus), en respectant robots.txt. Aucun secret. */
+/** Diagnostic : cherche le flux de plusieurs sites (domaines séparés par « __ », 10 au plus), en respectant robots.txt. Réservé à la console (session requise). */
 export async function GET(_req: Request, { params }: { params: Promise<{ liste: string }> }) {
+  if (!(await getSession())) return Response.json({ erreur: "Connexion à la console requise." }, { status: 401 });
   const { liste } = await params;
   const sites = decodeURIComponent(liste).split("__").map((x) => x.trim().toLowerCase()).filter((x) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(x)).slice(0, 10);
   if (!sites.length) return Response.json({ erreur: "/api/sites/exemple.fr__autre.fr" }, { status: 400 });
