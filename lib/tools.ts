@@ -48,6 +48,8 @@ const article = z.object({
   sources: z.array(z.object({ source: z.string(), url: z.string().optional() })).max(10).optional().describe("Toutes les sources qui rapportent ce fait (signal multi-sources)"),
   confirmations: z.number().int().min(1).max(10).optional().describe("Nombre de sources indépendantes qui confirment le fait"),
   dossier: z.string().optional().describe("Nom du dossier suivi auquel ce signal se rattache"),
+  chiffre: z.string().max(24).optional().describe("Chiffre clé PUBLIC de l'article, tel qu'il s'affichera sur le portail : « −40 € », « 3,6 % », « ≈ 500 ». Seulement s'il est écrit dans la source ; jamais un chiffre interne de l'entreprise, jamais une estimation. À omettre si l'article n'a pas de chiffre marquant."),
+  chiffre_libelle: z.string().max(110).optional().describe("Ce que mesure `chiffre`, en une ligne courte et neutre : « par oreille pris en charge en moins par l'Assurance maladie »."),
   proximite: z.string().optional().describe("Implantation du client concernée, ex. « centre de Boulogne-Billancourt (92) »"),
 });
 
@@ -249,10 +251,11 @@ export function registerTools(server: McpServer, tenant: Tenant) {
           const d = (await q`SELECT id FROM dossiers WHERE tenant_id = ${tenant.id} AND lower(nom) = lower(${a.dossier.trim()})`) as { id: number }[];
           dossierId = d[0]?.id ?? null;
         }
-        await q`INSERT INTO historique (tenant_id, theme, titre, url, source, score, impact_type, impact_niveau, resume, pour_entreprise, destinataires, sources, confirmations, dossier_id, proximite)
+        await q`INSERT INTO historique (tenant_id, theme, titre, url, source, score, impact_type, impact_niveau, resume, pour_entreprise, destinataires, sources, confirmations, dossier_id, proximite, chiffre, chiffre_libelle)
           VALUES (${tenant.id}, ${a.theme}, ${a.titre}, ${a.url ?? null}, ${a.source ?? null}, ${a.score ?? null},
                   ${a.impact_type ?? null}, ${a.impact_niveau ?? null}, ${a.resume ?? null}, ${a.pour_entreprise ?? null}, ${destinataires},
-                  ${a.sources ? JSON.stringify(a.sources) : null}::jsonb, ${a.confirmations ?? (a.sources?.length || null)}, ${dossierId}, ${a.proximite ?? null})`;
+                  ${a.sources ? JSON.stringify(a.sources) : null}::jsonb, ${a.confirmations ?? (a.sources?.length || null)}, ${dossierId}, ${a.proximite ?? null},
+                  ${a.chiffre?.trim() || null}, ${a.chiffre?.trim() ? a.chiffre_libelle?.trim() || null : null})`;
       }
       await marquerEmises(tenant.id);
       // Apprentissage des sources : un site qui fournit régulièrement des articles envoyés devient une source lue directement.
@@ -278,14 +281,17 @@ export function registerTools(server: McpServer, tenant: Tenant) {
         resume: z.string().optional(),
         erreur: z.string().optional(),
         details: z.record(z.string(), z.unknown()).optional(),
+        titre_du_jour: z.string().max(170).optional().describe("Mode réel avec envoi : le titre du jour du portail, lu par tous les employés. Une phrase positive et factuelle (ce que le réseau sait avant les autres, le prochain rendez-vous), tirée des articles du jour. Sans chiffre interne, sans consigne, sans nom de personne."),
       }),
     },
     async (e) => {
       await effacerCible(tenant.id);
+      const titre = e.mode === "reel" ? e.titre_du_jour?.trim() : "";
+      const details = titre ? { ...(e.details ?? {}), titre_du_jour: titre } : e.details;
       const rows = (await sql()`INSERT INTO executions (tenant_id, mode, statut, articles_collectes, articles_retenus, mails_envoyes, duree_secondes, resume, erreur, details)
         VALUES (${tenant.id}, ${e.mode}, ${e.statut}, ${e.articles_collectes ?? null}, ${e.articles_retenus ?? null},
                 ${e.mails_envoyes ?? null}, ${e.duree_secondes ?? null}, ${e.resume ?? null}, ${e.erreur ?? null},
-                ${e.details ? JSON.stringify(e.details) : null}::jsonb)
+                ${details ? JSON.stringify(details) : null}::jsonb)
         RETURNING id, created_at`) as { id: number; created_at: string }[];
       return text({ enregistre: true, execution: rows[0] });
     },
