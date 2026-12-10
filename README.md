@@ -33,6 +33,7 @@ Un seul déploiement sert tous les clients. Chaque client a son espace (`tenants
 | `echo_importer_configuration` | Nouvelle version de la configuration, en brouillon ou publiée |
 | `echo_modifier_theme` | Modifie une recherche dans le brouillon : mots-clés ajoutés ou retirés, lien au dossier d'entreprise (`auto`), publication possible |
 | `echo_modifier_consigne` | Remplace des passages exacts d'une consigne (par exemple une liste recopiée par `{concurrents}`), brouillon ou publication |
+| `echo_modifier_reglages` | Réglages de collecte (nombre de recherches web…) et pages surveillées ajoutées, en un appel, brouillon ou publication |
 | `echo_importer_historique` | Reprise d'articles déjà envoyés par un ancien système, avec leur date |
 | `echo_surveiller_sources` | Sources primaires lues sans IA : établissements des concurrents créés ou fermés récemment (registre SIRENE, API publique recherche-entreprises, sans clé) et nouveaux liens des pages surveillées du dossier d'entreprise |
 

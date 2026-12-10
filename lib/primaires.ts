@@ -20,6 +20,10 @@ const VIDES = new Set(["de", "du", "des", "la", "le", "les", "et", "l", "d", "en
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const dep = (cp: string) => (/^97\d/.test(cp) ? cp.slice(0, 3) : cp.slice(0, 2));
 const JOUR = 864e5;
+// L'API publique limite le débit (7 appels par seconde environ) : appels un par un, espacés, et nouvel essai après un refus « trop d'appels » (HTTP 429).
+const ESPACEMENT_MS = 250;
+const ATTENTES_429_MS = [1500, 4000];
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function etat(tenantId: number, cle: string): Promise<string[] | null> {
   const r = (await sql()`SELECT valeurs FROM primaires_etat WHERE tenant_id = ${tenantId} AND cle = ${cle}`) as { valeurs: string[] }[];
@@ -59,7 +63,10 @@ function proximiteDe(cp: string, implantations: { nom: string; cp: string }[]): 
 
 export async function registreConcurrents(tenantId: number, cfg: Cfg, fin: number) {
   if (cfg?.collecte?.sirene === false) return { statut: "desactive", interroges: 0, mouvements: [] as Mouvement[], erreurs: [] as string[] };
-  const concurrents = tableau(cfg?.entreprise?.concurrents, [...COLS.concurrents]).filter((x) => x.nom).slice(0, 30);
+  // Les concurrents restés sans réponse au passage précédent passent en premier.
+  const echecsAvant = new Set((await etat(tenantId, "sirene_echecs")) ?? []);
+  const concurrents = tableau(cfg?.entreprise?.concurrents, [...COLS.concurrents]).filter((x) => x.nom).slice(0, 30)
+    .sort((a, b) => Number(echecsAvant.has(b.nom)) - Number(echecsAvant.has(a.nom)));
   if (!concurrents.length) return { statut: "aucun_concurrent", interroges: 0, mouvements: [], erreurs: [] };
   const implantations = tableau(cfg?.entreprise?.implantations, [...COLS.implantations]).map((x) => ({ nom: x.nom, cp: x.cp.trim() }));
   const naf: string[] = Array.isArray(cfg?.collecte?.sirene_naf) ? cfg.collecte.sirene_naf.map(String) : NAF_DEFAUT;
@@ -69,11 +76,19 @@ export async function registreConcurrents(tenantId: number, cfg: Cfg, fin: numbe
   const erreurs: string[] = [];
   const dedup = new Set<string>();
 
-  const res = await parPaquets(concurrents, 5, fin, async (c) => {
+  const robots = new Map<string, string[] | null>();
+  const res = await parPaquets(concurrents, 1, fin, async (c) => {
     const jetons = norm(c.nom).split(" ").filter((t) => t && !VIDES.has(t));
     if (!jetons.length) return [];
-    const r = await lireJson(`${API}?q=${encodeURIComponent(c.nom)}&per_page=25&page=1`);
-    if (r.statut !== "ok") { erreurs.push(`${c.nom} : ${r.erreur ?? r.statut}`); return []; }
+    const adresse = `${API}?q=${encodeURIComponent(c.nom)}&per_page=25&page=1`;
+    let r = await lireJson(adresse, robots);
+    for (const attente of ATTENTES_429_MS) {
+      if (r.statut === "ok" || r.erreur !== "HTTP 429" || Date.now() + attente > fin) break;
+      await pause(attente);
+      r = await lireJson(adresse, robots);
+    }
+    await pause(ESPACEMENT_MS);
+    if (r.statut !== "ok") { erreurs.push(`${c.nom} : ${r.erreur ?? r.statut}`); return null; }
     const results: Etab[] = Array.isArray((r.data as any)?.results) ? (r.data as any).results : [];
     const out: Mouvement[] = [];
     for (const ul of results) {
@@ -107,6 +122,7 @@ export async function registreConcurrents(tenantId: number, cfg: Cfg, fin: numbe
     return out;
   });
   const interroges = res.filter((x) => x !== null).length;
+  await garder(tenantId, "sirene_echecs", concurrents.filter((_, i) => res[i] === null).map((c) => c.nom));
   // Au plus 25 par appel, les plus proches des implantations d'abord ; les autres seront rendus au passage suivant.
   const mouvements = res.flatMap((x) => x ?? []).sort((a, b) => (a.proximite ? 0 : 1) - (b.proximite ? 0 : 1) || b.date.localeCompare(a.date)).slice(0, 25);
   for (const m of mouvements) signales.add(`${m.type === "fermeture" ? "f" : "o"}:${m.siret}`);
@@ -121,7 +137,7 @@ export async function registreConcurrents(tenantId: number, cfg: Cfg, fin: numbe
 export type PageSuivie = { nom: string; url: string; type: string; statut: "nouveautes" | "inchange" | "premiere_lecture" | "illisible"; raison: string; nouveaux?: { titre: string; url: string }[] };
 
 export async function pagesSurveillees(tenantId: number, cfg: Cfg, fin: number): Promise<PageSuivie[]> {
-  const pages = tableau(cfg?.entreprise?.pages, [...COLS.pages]).filter((x) => /^https?:\/\//i.test(x.url)).slice(0, 20);
+  const pages = tableau(cfg?.entreprise?.pages, [...COLS.pages]).filter((x) => /^https?:\/\//i.test(x.url)).slice(0, 30);
   const res = await parPaquets(pages, 5, fin, async (p): Promise<PageSuivie> => {
     const base = { nom: p.nom || p.url, url: p.url, type: p.type };
     const r = await lireLiens(p.url);

@@ -359,6 +359,55 @@ export function registerTools(server: McpServer, tenant: Tenant) {
   );
 
   server.registerTool(
+    "echo_modifier_reglages",
+    {
+      title: "Régler la collecte et les pages surveillées",
+      description:
+        "Change des réglages de collecte (nombre de recherches web, articles par thème, fraîcheur…) et ajoute des pages surveillées au dossier d'entreprise, en un seul appel. Va dans le brouillon en cours (créé depuis la version publiée s'il n'y en a pas) ; `publier` = true publie aussitôt, seulement s'il n'y avait pas déjà un brouillon en cours. Ne l'appeler que sur demande explicite de l'utilisateur.",
+      inputSchema: z.object({
+        collecte: z.object({
+          recherches_web_max: z.number().int().min(0).max(60).optional(),
+          recherche_web: z.boolean().optional(),
+          articles_par_theme: z.number().int().min(1).max(30).optional(),
+          suivi_dossiers_max: z.number().int().min(0).max(20).optional(),
+          fraicheur_heures: z.number().int().min(6).max(168).optional(),
+          fraicheur_lundi_heures: z.number().int().min(6).max(240).optional(),
+        }).optional(),
+        ajouter_pages: z.array(z.object({ nom: z.string().min(2).max(120), url: z.string().url(), type: z.string().max(40).default("") })).max(20).optional()
+          .describe("Pages sans flux dont les nouveaux liens sont signalés chaque matin (actualités d'un concurrent, d'un fabricant, d'un organisme)"),
+        publier: z.boolean().default(false),
+      }),
+    },
+    async ({ collecte, ajouter_pages, publier }) => {
+      const { v, isDraft } = await working(tenant.id);
+      if (!v) return text({ erreur: "Aucune configuration pour ce client." });
+      if (publier && isDraft) return text({ erreur: "Un brouillon est déjà en cours dans la console : rien n'a été modifié. Le publier ou l'abandonner d'abord, ou relancer sans publier." });
+      const data = structuredClone(v.data) as Record<string, any>;
+      const avant: Record<string, unknown> = {};
+      if (collecte) {
+        data.collecte = data.collecte ?? {};
+        for (const [k, val] of Object.entries(collecte)) if (val !== undefined) { avant[k] = data.collecte[k]; data.collecte[k] = val; }
+      }
+      const ajoutees: string[] = [];
+      const dejaLa: string[] = [];
+      if (ajouter_pages?.length) {
+        data.entreprise = data.entreprise ?? {};
+        const pages: any[] = Array.isArray(data.entreprise.pages) ? data.entreprise.pages : [];
+        const vues = new Set(pages.map((x) => String(x?.url ?? "").replace(/\/+$/, "").toLowerCase()));
+        for (const p of ajouter_pages) {
+          const cle = p.url.replace(/\/+$/, "").toLowerCase();
+          if (vues.has(cle)) { dejaLa.push(p.url); continue; }
+          vues.add(cle); pages.push({ nom: p.nom.trim(), url: p.url.trim(), type: p.type.trim() }); ajoutees.push(p.url);
+        }
+        data.entreprise.pages = pages;
+      }
+      const version = await saveWorking(tenant.id, data, "Réglages de collecte et pages surveillées modifiés par Claude");
+      if (publier) await publishDraft(tenant.id);
+      return text({ version, statut: publier ? "publiée" : (isDraft ? "brouillon existant complété" : `nouveau brouillon créé depuis la v${v.version} publiée`), collecte: { avant, apres: collecte ?? {} }, pages_ajoutees: ajoutees, pages_deja_presentes: dejaLa, pages_total: (data.entreprise?.pages ?? []).length });
+    },
+  );
+
+  server.registerTool(
     "echo_modifier_consigne",
     {
       title: "Corriger le texte d'une consigne",

@@ -232,10 +232,11 @@ export async function decouvrirFlux(domaine: string): Promise<{ url: string | nu
 }
 
 /** Lecture d'une API JSON publique (mêmes garde-fous que les pages : adresse, robots.txt, taille, délai). */
-export async function lireJson(raw: string): Promise<{ statut: "ok" | "illisible" | "robots" | "refuse"; erreur?: string; data?: unknown }> {
+/** `robots` : cache partagé du robots.txt quand on appelle plusieurs fois le même site (une seule lecture au lieu d'une par appel). */
+export async function lireJson(raw: string, robots: Map<string, string[] | null> = new Map()): Promise<{ statut: "ok" | "illisible" | "robots" | "refuse"; erreur?: string; data?: unknown }> {
   const u = adresseAutorisee(raw);
   if (!u) return { statut: "refuse", erreur: "Adresse non autorisée" };
-  if (!(await robotsAutorise(u, new Map()))) return { statut: "robots", erreur: "Lecture interdite par robots.txt" };
+  if (!(await robotsAutorise(u, robots))) return { statut: "robots", erreur: "Lecture interdite par robots.txt" };
   try {
     const r = await lire(u, "application/json");
     if (!r.ok) return { statut: "illisible", erreur: `HTTP ${r.status}` };
