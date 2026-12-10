@@ -204,12 +204,12 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
                         <span className="cli-mono" aria-hidden="true">{initiales(c.nom)}</span>
                         <div className="cli-pers-id">
                           <strong>Accès principal</strong>
-                          <span>{c.acces ? <code>{ident}</code> : "pas encore créé"}</span>
+                          <span>{c.acces ? <code>{ident}</code> : "pas encore créé"}{iamdm.actif && c.acces && <> · ancien compte</>}</span>
                         </div>
                         <span className="cli-droit modifier">{LIBELLE_DROITS.modifier}</span>
                         <span className="cli-vu">{c.acces ? <>{c.sessions ? `${c.sessions} appareil${c.sessions > 1 ? "s" : ""}` : "aucun appareil"}<br />vu {fmtL(c.derniere_connexion)}</> : null}</span>
                       </div>
-                      {!c.acces ? (
+                      {!iamdm.actif && (!c.acces ? (
                         <form action={accesClient} className="cli-pers-r"><input type="hidden" name="slug" value={c.slug} /><button className="btn s p" type="submit">Créer l&apos;accès</button></form>
                       ) : (
                         <details className="cli-gerer" open={ici && !!erreur && !!ERREURS_ACCES[erreur]}>
@@ -234,7 +234,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
                             </div>
                           </div>
                         </details>
-                      )}
+                      ))}
                     </li>
 
                     {sesComptes.map((x) => (
@@ -243,12 +243,12 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
                           <span className="cli-mono" aria-hidden="true">{initiales(x.nom ?? x.login)}</span>
                           <div className="cli-pers-id">
                             <strong>{x.nom ?? x.login}</strong>
-                            <span><code>{x.login}</code>{!x.actif && <> · suspendu</>}</span>
+                            <span><code>{x.login}</code>{!x.actif && <> · suspendu</>}{iamdm.actif && <> · ancien compte</>}</span>
                           </div>
                           <span className={`cli-droit ${x.droits}`}>{LIBELLE_DROITS[x.droits]}</span>
                           <span className="cli-vu">{x.sessions ? `${x.sessions} appareil${x.sessions > 1 ? "s" : ""}` : "aucun appareil"}<br />vu {fmtL(x.derniere)}</span>
                         </div>
-                        <details className="cli-gerer">
+                        {!iamdm.actif && <details className="cli-gerer">
                           <summary className="btn s">Gérer</summary>
                           <div className="cli-panneau">
                             <form action={droitsCompte} className="cli-form">
@@ -269,12 +269,12 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
                               <form action={supprimerCompte}><input type="hidden" name="compte" value={x.id} /><button className="btn s d" type="submit">Supprimer</button></form>
                             </div>
                           </div>
-                        </details>
+                        </details>}
                       </li>
                     ))}
                   </ul>
 
-                  <details className="cli-ajout" open={ici && !!erreur && !!ERREURS_COMPTES[erreur]}>
+                  {!iamdm.actif && <details className="cli-ajout" open={ici && !!erreur && !!ERREURS_COMPTES[erreur]}>
                     <summary className="btn p">Ajouter une personne</summary>
                     <form action={creerCompte} className="cli-form cli-ajout-form" autoComplete="off">
                       <input type="hidden" name="slug" value={c.slug} />
@@ -289,7 +289,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
                       <ChoixMotDePasse id={`np-${c.slug}`} titre="Mot de passe" />
                       <div className="cli-form-pied"><span className="hint">Envoyez l&apos;identifiant et l&apos;adresse par mail, le mot de passe par un autre canal.</span><button className="btn o" type="submit">Ajouter la personne</button></div>
                     </form>
-                  </details>
+                  </details>}
                 </section>
 
                 {/* ——— Connecteur Claude ——— */}
