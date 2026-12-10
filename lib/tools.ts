@@ -23,7 +23,7 @@ import { envoyerMail, lireEnvoi } from "./envoi";
 import { adressesPreparation, refusPreparation } from "./preparation";
 import { cleDe } from "./emergence";
 import { aSignaler, etat as etatMemoire, marquerEmises, memoriser, noterAnalyses, phrase, LIBELLE } from "./emergence";
-import { proposerSuggestion } from "./consignes";
+import { PORTAIL_DEFAUT, proposerSuggestion } from "./consignes";
 import { aujourdhuiParis, dateLisible, jourDe } from "./planning";
 import { articlesArchives, confirmerRattrapage, periodeLecteur, planDuJour } from "./rattrapage";
 import { ajouterActions, recommandationsRecentes, RAPPEL, listeActions, listeDossiers, majDossier, themesDossiers, etapes as etapesDossier, prochainesEcheances, agenda as agendaDossiers, quand } from "./decision";
@@ -152,6 +152,10 @@ export function registerTools(server: McpServer, tenant: Tenant) {
           : { par: "claude", consigne: "Pour chaque destinataire : echo_composer_mail, puis Gmail send_message avec objet / html / texte tels quels." },
         collecte_conseillee: "1) Sources : appeler une fois echo_lire_flux, qui lit tous les flux de `sources` (jamais WebFetch) ; classer chaque article dans le thème qui lui correspond le mieux ; pour une source au filtre « pertinent », ne garder que les articles en rapport avec une recherche d'un thème. 2) Recherches : pour chaque thème actif, chaque recherche active de `themes[].recherches` donne lieu à une recherche web avec ses mots-clés et ses précisions (priorité haute d'abord, dans la limite du budget) ; ses mots à exclure s'appliquent à ses résultats. 3) Un article porte le nom du THÈME (section du mail), pas celui de la recherche. Pour dater ou résumer un résultat de recherche web, utiliser echo_lire_pages.",
         memoire: "Dossiers suivis : echo_lire_dossiers. Recommandations déjà faites (à ne pas répéter) : echo_lire_actions. Après l'envoi : echo_maj_dossier pour chaque dossier qui a bougé, echo_proposer_actions pour mémoriser les actions recommandées dans le bulletin.",
+        portail: {
+          principe: "L'accueil du portail est lu par tous les employés. En mode réel, à chaque édition envoyée : donner `chiffre` et `chiffre_libelle` aux articles qui ont un chiffre public marquant (echo_archiver_envoi), et écrire `titre_du_jour` (echo_journaliser_execution). Sans effet sur le mail.",
+          consigne: String((rows[0].data as Record<string, any>)?.consignes?.portail ?? "").trim() || PORTAIL_DEFAUT,
+        },
         ...(cible ? { envoi_immediat: {
           destinataires: cible,
           deja_recu_aujourdhui: recuAujourdhui,
