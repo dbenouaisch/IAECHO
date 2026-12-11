@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 const fmt = (d: string) => new Date(d).toLocaleString("fr-FR", FORMATS.dateHeure);
 const jourMois = (d: string) => new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "numeric" });
 const statutTag = (s: string) => <span className={`tag ${s === "succes" ? "ok" : s === "echec" ? "ko" : "warn"}`}>{s === "succes" ? "Succès" : s === "echec" ? "Échec" : "Rien à envoyer"}</span>;
-const TEINTE = { haute: "#FF8A3D", suivre: "#FFD2B0", calme: "#C3C9DA" } as const;
+const TEINTE = { haute: "#FF6701", suivre: "#FFB27A", calme: "#DDE0E8" } as const;
 
 function Jauge({ n, couleur }: { n: number; couleur: string }) {
   return <div className="acc-jauge" aria-hidden="true">{[0, 1, 2, 3, 4].map((i) => <span key={i} style={{ background: i < n ? couleur : undefined }} />)}</div>;
@@ -37,6 +37,8 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
   const rv0 = acc.rendezVous[0] ?? null;
   const matinDuJour = acc.matin && new Date(acc.matin.date).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }) === new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
   const occ = acc.occasions;
+  const fronts = acc.fronts;
+  const frontDe = (nom: string) => fronts.find((f) => f.nom === nom);
 
   return (
     <>
@@ -45,66 +47,78 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
       {sp.envoi === "confirmer" && <section className="banner ko">Cochez la case de confirmation avant d&apos;envoyer.</section>}
 
       {/* Accueil : pour tous les comptes */}
-      <section className="acc-hero">
-        <div className="acc-top">
-          <span className="acc-sur">Le portail de veille de {t.nom}</span>
-          <nav className="acc-periode" aria-label="Période">
+      <section className="ac-une">
+        <div>
+          <p className="ac-sur">Le portail de veille de {t.nom} <span>{dateLongue(new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }))} · {qui ? `Bonjour ${qui}` : "Bonjour"}</span></p>
+          <h1>{acc.titre}</h1>
+          <p className="ac-chapo">{c.identite?.nom_agent ?? "Echo"} lit le marché chaque matin pour que le réseau garde un temps d&apos;avance.</p>
+          <div className="ac-kpis">
+            {acc.matin && <div><b>{acc.matin.lus}</b><span>articles lus {matinDuJour ? "ce matin" : "à la dernière édition"}</span></div>}
+            {acc.matin && <div><b>{acc.matin.retenus}</b><span>retenus et envoyés</span></div>}
+            <div><b>{acc.dossiers.length}</b><span>dossier{acc.dossiers.length > 1 ? "s" : ""} suivi{acc.dossiers.length > 1 ? "s" : ""}</span></div>
+            <div><b>{occ.n}</b><span>occasion{occ.n > 1 ? "s" : ""} repérée{occ.n > 1 ? "s" : ""}</span></div>
+          </div>
+        </div>
+        <div className="ac-jourj">
+          <nav className="ac-periode" aria-label="Période">
             <Link href={`/admin/${slug}`} aria-current={periode === 7 ? "true" : undefined}>7 jours</Link>
             <Link href={`/admin/${slug}?periode=30`} aria-current={periode === 30 ? "true" : undefined}>30 jours</Link>
           </nav>
+          {rv0 ? <>
+            <p className="ac-lbl">Rendez-vous · {compte(rv0.jours)}</p>
+            <h3>{rv0.libelle}</h3>
+            <p className="ac-doux">{rv0.dossier} · {dateLongue(rv0.date)}</p>
+          </> : <p className="ac-doux">Aucun rendez-vous annoncé.</p>}
         </div>
+      </section>
 
-        <div className="acc-ouverture">
-          <div className="acc-mot">
-            <p className="acc-bonjour">{qui ? `Bonjour ${qui},` : "Bonjour,"}</p>
-            <h1>{acc.titre}</h1>
-            <div className="acc-faits">
-              <p>{c.identite?.nom_agent ?? "Echo"} lit le marché chaque matin pour que le réseau garde un temps d&apos;avance.</p>
-              {acc.matin && <div><strong>{acc.matin.lus}</strong><span>articles lus {matinDuJour ? "ce matin" : "à la dernière édition"}</span></div>}
-              {acc.matin && <div><strong className="o">{acc.matin.retenus}</strong><span>retenus et envoyés</span></div>}
-              <div><strong>{acc.dossiers.length}</strong><span>dossier{acc.dossiers.length > 1 ? "s" : ""} suivi{acc.dossiers.length > 1 ? "s" : ""}</span></div>
-            </div>
-          </div>
-          {rv0 && (
-            <div className="acc-cadran">
-              <div className="acc-anneau" style={{ background: `conic-gradient(#FF6701 0deg ${Math.max(30, 360 - rv0.jours * 12)}deg, rgba(255,255,255,.16) ${Math.max(30, 360 - rv0.jours * 12)}deg 360deg)` }}>
-                <div><span className="l">Rendez-vous</span><strong>{compte(rv0.jours)}</strong><span>{dateLongue(rv0.date)}</span></div>
+      <div className="ac-grille">
+        <div>
+          <section className="ac-bloc">
+            <div className="ac-tete"><div><p className="ac-q">Question 1 · Où prendre de l&apos;avance ?</p><h2>Dossiers suivis</h2></div><Link href={`/admin/${slug}/dossiers`}>Voir les dossiers</Link></div>
+            {acc.dossiers.length ? (
+              <div className="acc-table">
+                <table className="ac-dossiers">
+                  <thead><tr><th scope="col">Dossier</th><th scope="col">{periode} derniers jours</th><th scope="col">Prochaine échéance</th><th scope="col">État</th></tr></thead>
+                  <tbody>
+                    {[...acc.dossiers].sort((a, b) => fronts.indexOf(frontDe(a.nom)!) - fronts.indexOf(frontDe(b.nom)!)).map((d) => {
+                      const f = frontDe(d.nom);
+                      const niveau = f?.niveau ?? "calme";
+                      return (
+                        <tr key={d.id}>
+                          <th scope="row"><b>{d.nom}</b><small>{d.etat ?? "Aucun fait nouveau pour l'instant."}</small></th>
+                          <td>{f && <Jauge n={f.cases} couleur={TEINTE[niveau]} />}<small>{f?.phrase ?? "Aucun article."}</small></td>
+                          <td>{d.prochain ? <span className={d.prochain.jours <= 7 ? "ac-ech proche" : "ac-ech"} title={d.prochain.libelle}><b>{d.prochain.jours <= 0 ? "Aujourd'hui" : dateCourte(d.prochain.date)}</b> · {d.prochain.libelle}</span> : <span className="ac-doux">Pas de date</span>}</td>
+                          <td><span className={`ac-pill ${niveau}`}>{LIBELLE_NIVEAU[niveau]}</span></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-              <p>{rv0.libelle}<br /><span>{rv0.dossier}</span></p>
-            </div>
-          )}
-        </div>
-
-        <div className="acc-q3">
-          <section className="acc-q">
-            <p className="acc-n">Question 1</p>
-            <h2>Où prendre de l&apos;avance ?</h2>
-            <div className="acc-fronts">
-              <div>
-                <div className="acc-fl"><strong>Occasions à saisir</strong><span style={{ color: "#7BD8BE" }}>{occ.n} repérée{occ.n > 1 ? "s" : ""}</span></div>
-                <Jauge n={!occ.n ? 0 : occ.moyennes ? 3 : 2} couleur="#7BD8BE" />
-                <p>{occ.n ? (occ.moyennes ? `Dont ${occ.moyennes} de niveau moyen ou fort.` : "Formations, événements, nouveautés : de quoi nourrir le réseau.") : "Aucune sur la période."}</p>
-              </div>
-              {acc.fronts.map((f) => (
-                <div key={f.nom}>
-                  <div className="acc-fl"><strong>{f.nom}</strong><span style={{ color: TEINTE[f.niveau] }}>{LIBELLE_NIVEAU[f.niveau]}</span></div>
-                  <Jauge n={f.cases} couleur={TEINTE[f.niveau]} />
-                  <p>{f.phrase}</p>
-                </div>
-              ))}
-            </div>
-            <p className="acc-pied">Niveau d&apos;attention le plus élevé relevé dans les articles des {periode} derniers jours.</p>
+            ) : <p className="acc-vide">Aucun dossier suivi pour l&apos;instant.</p>}
+            <p className="acc-pied">État : niveau d&apos;attention le plus élevé relevé dans les articles des {periode} derniers jours.</p>
           </section>
 
-          <section className="acc-q">
-            <p className="acc-n">Question 2</p>
-            <h2>Quels sont nos prochains rendez-vous ?</h2>
+          <section className="ac-bloc">
+            <div className="ac-tete"><h2>Occasions à saisir</h2></div>
+            <div className="ac-occ">
+              <div><b>{occ.n}</b><span>repérée{occ.n > 1 ? "s" : ""} sur {periode} jours</span></div>
+              <div><b>{occ.moyennes}</b><span>de niveau moyen ou fort</span></div>
+              <p>{occ.n ? "Formations, événements, nouveautés : de quoi nourrir le réseau." : "Aucune sur la période."}</p>
+            </div>
+          </section>
+        </div>
+
+        <div>
+          <section className="ac-bloc">
+            <div className="ac-tete"><div><p className="ac-q">Question 2</p><h2>Prochains rendez-vous</h2></div></div>
             {acc.rendezVous.length ? (
-              <ol className="acc-rv">
+              <ol className="ac-rv">
                 {acc.rendezVous.map((r, i) => (
                   <li key={i}>
-                    <div className={r.jours <= 7 ? "j proche" : "j"}><strong>{compte(r.jours)}</strong><span>{dateCourte(r.date)}</span></div>
-                    <div><strong>{r.libelle}</strong><span>{r.dossier}</span></div>
+                    <div className={r.jours <= 7 ? "j proche" : "j"}>{compte(r.jours)}<small>{dateCourte(r.date)}</small></div>
+                    <div><b>{r.libelle}</b><span>{r.dossier}</span></div>
                   </li>
                 ))}
               </ol>
@@ -112,56 +126,32 @@ export default async function Dashboard({ params, searchParams }: { params: Prom
             {acc.sansDate.length > 0 && acc.rendezVous.length > 0 && <p className="acc-pied">Sans date pour l&apos;instant : {acc.sansDate.join(", ")}.</p>}
           </section>
 
-          <section className="acc-q clair">
-            <p className="acc-n">Question 3</p>
-            <h2>Quels chiffres connaître avant les autres ?</h2>
+          <section className="ac-bloc">
+            <div className="ac-tete"><div><p className="ac-q">Question 3</p><h2>Chiffres à connaître</h2></div></div>
             {acc.chiffres.length ? (
-              <div className="acc-chiffres">
+              <div className="ac-chiffres">
                 {acc.chiffres.map((x, i) => (
                   <div key={i} className={i === 0 ? "un" : undefined}>
-                    <strong>{x.valeur}</strong>
+                    <b>{x.valeur}</b>
                     <span>{x.libelle}</span>
-                    <small>{x.url ? <a href={x.url} target="_blank" rel="noreferrer">{x.source ?? "Source"}</a> : x.source}{x.source || x.url ? ", " : ""}{dateCourte(new Date(x.date).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }))}</small>
+                    <small>{x.url ? <a href={x.url} target="_blank" rel="noreferrer">{x.source ?? "Source"}</a> : x.source}{x.source || x.url ? " · " : ""}{dateCourte(new Date(x.date).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }))}</small>
                   </div>
                 ))}
               </div>
             ) : <p className="acc-vide">Echo relève ici les chiffres publics cités par les articles. Les premiers arrivent avec la prochaine édition.</p>}
             <p className="acc-pied">Chiffres publics, tirés des articles. Aucun chiffre interne.</p>
           </section>
-        </div>
-      </section>
 
-      <div className="acc-deux large">
-        <section className="card">
-          <div className="row between"><h2 style={{ margin: 0 }}>Dossiers suivis</h2><Link href={`/admin/${slug}/dossiers`}>Voir les dossiers</Link></div>
-          {acc.dossiers.length ? (
-            <div className="acc-table">
-              <table>
-                <thead><tr><th scope="col" style={{ width: "32%" }}>Dossier</th><th scope="col" style={{ width: "42%" }}>Où on en est</th><th scope="col" style={{ width: "26%" }}>Prochain rendez-vous</th></tr></thead>
-                <tbody>
-                  {acc.dossiers.map((d) => (
-                    <tr key={d.id}>
-                      <th scope="row">{d.nom}</th>
-                      <td>{d.etat ?? "Aucun fait nouveau pour l'instant."}</td>
-                      <td>{d.prochain ? <span className={`tag ${d.prochain.jours <= 7 ? "warn" : ""}`} title={d.prochain.libelle}>{dateCourte(d.prochain.date)}</span> : <span className="tag">Pas de date</span>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : <p className="muted" style={{ margin: "10px 0 0" }}>Aucun dossier suivi pour l&apos;instant.</p>}
-        </section>
-        <section className="card">
-          <div className="row between"><h2 style={{ margin: 0 }}>Nature des informations</h2><span className="muted">30 derniers jours</span></div>
-          <div style={{ marginTop: 14 }}>
+          <section className="ac-bloc">
+            <div className="ac-tete"><h2>Nature des informations</h2><span className="ac-doux">30 derniers jours</span></div>
             <Anneau centre={String(acc.nature.total)} sous="articles" parts={[
               { label: "Opportunités", n: acc.nature.opportunite, couleur: "#0F5E4D" },
               { label: "Infos", n: acc.nature.info, couleur: "#9AA3B5" },
               { label: "Points de vigilance", n: acc.nature.risque, couleur: COULEURS.accent },
             ]} />
-          </div>
-          <p className="acc-note">{acc.nature.total ? `${acc.nature.opportunite} occasion${acc.nature.opportunite > 1 ? "s" : ""} repérée${acc.nature.opportunite > 1 ? "s" : ""}, et chaque point de vigilance est vu à temps pour s'y préparer.` : "Aucun article envoyé sur 30 jours."}</p>
-        </section>
+            <p className="acc-note">{acc.nature.total ? `${acc.nature.opportunite} occasion${acc.nature.opportunite > 1 ? "s" : ""} repérée${acc.nature.opportunite > 1 ? "s" : ""}, et chaque point de vigilance est vu à temps pour s'y préparer.` : "Aucun article envoyé sur 30 jours."}</p>
+          </section>
+        </div>
       </div>
 
       {peut && <Pilotage slug={slug} tenantId={t.id} nom={t.nom} cfg={c} periode={periode} version={p ? `v${p.version} publiée le ${fmt(p.created_at)}` : "non publiée"} superAdmin={session?.role === "super"} />}
