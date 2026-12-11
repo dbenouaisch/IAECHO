@@ -210,9 +210,6 @@ export async function ajouterActions(tenantId: number, actions: { titre: string;
   return { ajoutees: ids.length, ignorees };
 }
 
-export async function changerStatutAction(tenantId: number, id: number, statut: Action["statut"]) {
-  await sql()`UPDATE actions SET statut = ${statut}, updated_at = now() WHERE id = ${id} AND tenant_id = ${tenantId}`;
-}
 
 /** Compteur de valeur pour le tableau de bord. */
 export async function valeur(tenantId: number) {

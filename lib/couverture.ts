@@ -3,13 +3,13 @@ import type { Cfg } from "./config";
 import { vue } from "./themes";
 import { tableau, COLS } from "./entreprise";
 import { domaine } from "./apprentissage";
+import { motsSimples as norm } from "./texte";
 
 /**
  * Couverture par émetteur : la liste « Organismes à surveiller » du dossier d'entreprise.
  * Un organisme est couvert s'il a un flux lu chaque matin, ou si un contenu de son site (ou qui le nomme) a été lu récemment,
  * ou s'il a fait l'objet d'une recherche ciblée. Les autres sont proposés à la vérification, les plus anciens d'abord.
  */
-const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 export const DELAI = { haute: 7, normale: 30 };
 
 export type Emetteur = { nom: string; site: string; categorie: string; importance: "haute" | "normale"; flux: boolean; vu_le: string | null; verifie_le: string | null; jours: number | null; a_verifier: boolean };

@@ -3,10 +3,11 @@ import { ensureSchema } from "@/lib/db";
 import { derniersEnvois, envoyesAujourdhui, lireEnvoi } from "@/lib/envoi";
 import EnvoiForm from "./EnvoiForm";
 import { envoyerTest, saveEnvoi, testerConnexion } from "./actions";
+import { FORMATS } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
-const fmt = (d: string) => new Date(d).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" });
+const fmt = (d: string) => new Date(d).toLocaleString("fr-FR", FORMATS.dateHeureCourte);
 
 export default async function Envoi({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ ok?: string; ko?: string }> }) {
   const { slug } = await params;

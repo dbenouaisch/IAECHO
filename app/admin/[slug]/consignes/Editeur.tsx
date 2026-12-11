@@ -3,6 +3,7 @@ import { chemin } from "@/lib/chemin";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { qualite } from "@/lib/qualite-consignes";
+import { FORMATS } from "@/lib/dates";
 
 type Point = { ok: boolean; texte: string };
 type Qualite = { score: number; niveau: "vide" | "a_enrichir" | "solide"; points: Point[]; mots: number };
@@ -17,7 +18,7 @@ type Modele = { titre: string; aide: string; texte: string };
 
 const FORM = "consignes-form";
 const NIVEAU: Record<Qualite["niveau"], string> = { vide: "Vide", a_enrichir: "À enrichir", solide: "Solide" };
-const dateFr = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "short", year: "numeric" });
+const dateFr = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", FORMATS.jourCourtAnnee);
 const nbMots = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
 
 function Jauge({ q }: { q: Qualite }) {

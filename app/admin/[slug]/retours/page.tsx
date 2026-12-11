@@ -4,10 +4,11 @@ import { CONVERGENCE, preferences, recents, statsParTheme } from "@/lib/avis";
 import { type Cfg, tenantBySlug, working } from "@/lib/config";
 import { regrouper } from "@/lib/themes";
 import { modifierAvis, setPriorite, supprimerAvis, supprimerAvisLecteur, toggleTheme } from "../../actions";
+import { FORMATS } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
-const fmt = (d: string) => new Date(d).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" });
+const fmt = (d: string) => new Date(d).toLocaleString("fr-FR", FORMATS.dateHeureCourte);
 /** Seuils d'une suggestion : au moins 3 avis « hors sujet » et au moins la moitié des avis du thème. */
 const MIN_HS = 3;
 

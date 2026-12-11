@@ -14,6 +14,7 @@ import Copier from "../Copier";
 import Compte from "../Compte";
 import MotDePasse from "../MotDePasse";
 import { BASE } from "@/lib/chemin";
+import { FORMATS } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -103,7 +104,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
       (SELECT count(*)::int FROM sessions se WHERE se.compte_id = c.id AND se.revoked_at IS NULL AND se.expires_at > now()) AS sessions,
       (SELECT max(last_seen) FROM sessions se WHERE se.compte_id = c.id) AS derniere
     FROM comptes c ORDER BY c.created_at`) as Compte[];
-  const fmtD = (d: string) => new Date(d).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" });
+  const fmtD = (d: string) => new Date(d).toLocaleString("fr-FR", FORMATS.dateHeureCourte);
   const sante = (c: Ligne) => {
     if (!c.actif) return ["", "Suspendu"] as const;
     if (!c.version) return ["ko", "Non publié"] as const;

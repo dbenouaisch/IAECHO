@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { sql } from "./db";
 import type { Cfg } from "./config";
 import { listes } from "./references";
+import { motsSimples as norm } from "./texte";
 
 /**
  * Mémoire de collecte et tendances émergentes.
@@ -31,7 +32,6 @@ export type Tendance = {
   analyse?: string | null;
 };
 
-const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const hote = (u?: string | null) => { try { return new URL(String(u)).hostname.replace(/^www\./, ""); } catch { return ""; } };
 export const cleDe = (c: Collecte) => createHash("md5").update(c.url ? String(c.url).split("#")[0].replace(/[?&]utm_[^&]+/g, "") : norm(c.titre)).digest("hex");
 

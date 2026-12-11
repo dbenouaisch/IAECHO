@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { historique, tenantBySlug } from "@/lib/config";
 import { noterArticle, supprimerArticle, viderHistorique } from "../../actions";
+import { FORMATS } from "@/lib/dates";
 
 type Row = Record<string, string | number | null>;
 type Tri = "date" | "theme" | "note" | "impact";
 
-const fmt = (d: string) => new Date(d).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" });
+const fmt = (d: string) => new Date(d).toLocaleString("fr-FR", FORMATS.dateHeureCourte);
 const IMPACT: Record<string, [string, string]> = { opportunite: ["ok", "Opportunité"], info: ["warn", "Info"], risque: ["ko", "Risque"] };
 const NIVEAU: Record<string, number> = { fort: 3, moyen: 2, faible: 1 };
 const TYPE: Record<string, number> = { risque: 3, opportunite: 2, info: 1 };
@@ -56,7 +57,7 @@ export default async function Articles({ slug, sp }: { slug: string; sp: SP }) {
   const TRI_LIB: [Tri, string][] = [["date", "Date"], ["note", "Note"], ["impact", "Impact"], ["theme", "Thème"]];
 
   // Tri par date : les articles sont regroupés par jour d'envoi.
-  const jourDe = (r: Row) => new Date(String(r.date_envoi)).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" });
+  const jourDe = (r: Row) => new Date(String(r.date_envoi)).toLocaleDateString("fr-FR", FORMATS.jourLong);
   const groupes: { titre: string | null; rows: Row[] }[] = [];
   for (const r of rows) {
     const titre = tri === "date" ? jourDe(r) : null;

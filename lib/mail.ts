@@ -73,6 +73,7 @@ const IMPACTS: Record<string, [string, string, string]> = {
   risque: ["#FBE9E8", "#9C2119", "Risque"],
 };
 const impactDe = (t?: string) => {
+  // Même règle que sansAccents (lib/texte.ts), recopiée : ce fichier reste sans import pour être testé tel quel dans Node.
   const k = String(t || "info").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   return IMPACTS[k.startsWith("opp") ? "opportunite" : k.startsWith("ris") ? "risque" : "info"];
 };

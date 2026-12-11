@@ -2,10 +2,11 @@ import { chemin } from "@/lib/chemin";
 import { listVersions, published, tenantBySlug, working } from "@/lib/config";
 import { restaurerSauvegarde, restore, saveReglages } from "../../actions";
 import ReglagesForm from "./ReglagesForm";
+import { FORMATS } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
-const fmt = (d: string) => new Date(d).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "medium", timeStyle: "short" });
+const fmt = (d: string) => new Date(d).toLocaleString("fr-FR", FORMATS.dateHeure);
 
 export default async function Reglages({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ sauvegarde?: string }> }) {
   const { slug } = await params;

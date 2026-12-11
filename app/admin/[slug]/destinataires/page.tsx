@@ -8,9 +8,10 @@ import { JOURS, aujourdhuiParis, dateLisible, estPerso, joursHorsGeneral, joursL
 
 const NOM_JOUR: Record<string, string> = { lun: "Lundi", mar: "Mardi", mer: "Mercredi", jeu: "Jeudi", ven: "Vendredi", sam: "Samedi", dim: "Dimanche" };
 
-const fmtJ = (d: string) => new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "short" });
+const fmtJ = (d: string) => new Date(d).toLocaleDateString("fr-FR", FORMATS.jourCourt);
 import { configurerEnvoiImmediat, deleteDestinataire, envoyerEdition, retirerEnvoiImmediat, saveDestinataire } from "../../actions";
 import ChoixDestinataires from "./ChoixDestinataires";
+import { FORMATS } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 

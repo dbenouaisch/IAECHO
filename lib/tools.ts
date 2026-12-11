@@ -27,6 +27,7 @@ import { PORTAIL_DEFAUT, proposerSuggestion } from "./consignes";
 import { aujourdhuiParis, dateLisible, jourDe } from "./planning";
 import { articlesArchives, confirmerRattrapage, periodeLecteur, planDuJour } from "./rattrapage";
 import { ajouterActions, recommandationsRecentes, RAPPEL, listeActions, listeDossiers, majDossier, themesDossiers, etapes as etapesDossier, prochainesEcheances, agenda as agendaDossiers, quand } from "./decision";
+import { FORMATS } from "./dates";
 
 type McpServer = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
 
@@ -770,7 +771,7 @@ export function registerTools(server: McpServer, tenant: Tenant) {
       .map((x) => ({ quand: x.attente ? `Prévu ${quand(x.date).toLowerCase()}` : quand(x.date), libelle: x.libelle, dossier: x.dossier, attente: x.attente, prioritaire: x.priorite === "haute" }));
     const now = new Date();
     const dateLongue = now.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", year: "numeric" });
-    const dateObjet = now.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" });
+    const dateObjet = now.toLocaleDateString("fr-FR", FORMATS.jourLong);
     const r = rendreMail({
       entreprise: String(cfg.entreprise?.nom || tenant.nom),
       identite: cfg.identite ?? {},

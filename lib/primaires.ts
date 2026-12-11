@@ -3,6 +3,7 @@ import type { Cfg } from "./config";
 import { tableau, COLS } from "./entreprise";
 import { lireJson, lireLiens } from "./flux";
 import { memoriser } from "./emergence";
+import { motsSimples as norm } from "./texte";
 
 /**
  * Sources primaires lues par le serveur, sans IA et sans recherche web :
@@ -17,7 +18,6 @@ import { memoriser } from "./emergence";
 const API = "https://recherche-entreprises.api.gouv.fr/search";
 const NAF_DEFAUT = ["47.74Z", "47.78A"]; // commerce de détail d'articles médicaux / d'optique : réglable par collecte.sirene_naf ([] = pas de filtre)
 const VIDES = new Set(["de", "du", "des", "la", "le", "les", "et", "l", "d", "en", "sa", "sas", "sarl"]);
-const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const dep = (cp: string) => (/^97\d/.test(cp) ? cp.slice(0, 3) : cp.slice(0, 2));
 const JOUR = 864e5;
 // L'API publique limite le débit (7 appels par seconde environ) : appels un par un, espacés, et nouvel essai après un refus « trop d'appels » (HTTP 429).

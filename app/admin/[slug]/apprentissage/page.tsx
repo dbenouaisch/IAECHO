@@ -3,10 +3,11 @@ import { FENETRE_LECTURES, profils, resume, seuils } from "@/lib/lectures";
 import { domaine, etatsFlux, qualites, recherches, sourcesApprises } from "@/lib/apprentissage";
 import { vue } from "@/lib/themes";
 import { couverture, vocabulaire, DELAI } from "@/lib/couverture";
+import { FORMATS } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
-const fmt = (d: string) => new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "short" });
+const fmt = (d: string) => new Date(d).toLocaleDateString("fr-FR", FORMATS.jourCourt);
 const STATUT: Record<string, [string, string]> = {
   apprentissage: ["", "en apprentissage"], productive: ["ok", "productive"], peu_productive: ["warn", "un jour sur deux"], a_reformuler: ["ko", "à reformuler"],
 };

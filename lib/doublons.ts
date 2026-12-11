@@ -1,6 +1,7 @@
 // Garde-fou : un même article ne paraît jamais deux fois dans un mail, même si deux recherches l'ont ramené
 // et que l'analyse ne l'a pas vu. Deux articles sont le même s'ils ont la même adresse (aux paramètres de
 // suivi près) ou le même titre (titres d'au moins 25 caractères, pour ne pas confondre « Actualités »).
+import { sansAccents } from "./texte";
 
 const SUIVI = /^(utm_[a-z]+|fbclid|gclid|mc_cid|mc_eid|xtor|at_medium|at_campaign|cmpid|ref)$/i;
 
@@ -17,8 +18,7 @@ export function cleUrl(url?: string | null): string | null {
 }
 
 export function cleTitre(titre?: string | null): string | null {
-  const t = String(titre ?? "")
-    .normalize("NFD").replace(/[̀-ͯ]/g, "")
+  const t = sansAccents(String(titre ?? ""))
     .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   return t.length >= 25 ? t : null;
 }
