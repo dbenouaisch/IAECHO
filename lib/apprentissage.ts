@@ -3,10 +3,10 @@ import type { Cfg } from "./config";
 import { vue } from "./themes";
 import { listes } from "./references";
 import { decouvrirFlux } from "./flux";
+import { motsSimples as norm } from "./texte";
 
 /** Apprentissage automatique des recherches web et des sources, à partir du journal, de la mémoire de collecte et des lectures. */
 
-const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 export const domaine = (u?: string | null) => { try { return new URL(String(u)).hostname.replace(/^www\./, "").toLowerCase(); } catch { return ""; } };
 const VIDES = new Set("avec dans pour sans plus moins tres leur leurs cette ces cet sont etre avoir fait faire comme mais aussi entre apres avant depuis selon chez sous vers dont tout tous toute toutes autre autres nouveau nouvelle nouveaux nouvelles deux trois premier premiere france francais francaise annee annees article articles actualite actualites selon contre entre encore quand quel quelle notre votre their with from that this have will about into more over after news".split(" "));
 

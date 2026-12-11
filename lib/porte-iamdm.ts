@@ -22,13 +22,13 @@ export const estEntree = (x: unknown): x is EntreeIamdm => {
 };
 
 /**
- * Les rôles d'Echo à déclarer dans IAMDM (Administration › Applications), codes à reprendre tels quels. IAMDM ne transmet un
- * rôle « tout le réseau » qu'aux personnes du Siège : « utilisateur » est donc le rôle « par centre » (personnes des centres ;
- * Echo ne tient pas compte de la liste des centres) et « utilisateur_siege » le même profil pour le Siège.
+ * Les rôles d'Echo à déclarer dans IAMDM (Administration › Applications), codes à reprendre tels quels : « administrateur »
+ * (Administrateur), « utilisateur_siege » (Utilisateur (Siège)), « utilisateur » (Utilisateur). IAMDM ne transmet un rôle
+ * « tout le réseau » qu'aux personnes du Siège : « utilisateur » est donc le rôle « par centre » (personnes des centres ; Echo ne
+ * tient pas compte de la liste des centres) et « utilisateur_siege » le même profil pour le Siège.
+ *
+ * Administrateur = tout (tous les clients) ; Utilisateur = consultation seule du client relié à IAMDM. Rôle inconnu = aucun droit.
  */
-export const ROLES_IAMDM = { administrateur: "Administrateur", utilisateur_siege: "Utilisateur (Siège)", utilisateur: "Utilisateur" } as const;
-
-/** Administrateur = tout (tous les clients) ; Utilisateur = consultation seule du client relié à IAMDM. Rôle inconnu = aucun droit. */
 export type ProfilEcho = { role: "super" } | { role: "client"; droits: "lecture" };
 export function profilDepuisRole(role: string): ProfilEcho | null {
   if (role === "administrateur") return { role: "super" };

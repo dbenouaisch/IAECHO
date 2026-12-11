@@ -1,5 +1,6 @@
 import { ajouterIdee, statutIdee, supprimerIdee } from "./actions";
 import { listeIdees, STATUTS, type Statut } from "@/lib/idees";
+import { FORMATS } from "@/lib/dates";
 
 /** Idées pour améliorer les performances d'Echo (produit, tous clients) : page maître du super-administrateur. */
 export default async function Idees() {
@@ -18,7 +19,7 @@ export default async function Idees() {
               </div>
               {i.detail && <p style={{ margin: "4px 0 8px", fontSize: 14 }}>{i.detail}</p>}
               <div className="row" style={{ gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                <span className="muted" style={{ fontSize: 12 }}>{i.origine === "claude" ? "Proposée par Claude" : "Ajoutée à la main"} · {new Date(i.created_at).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "short" })}</span>
+                <span className="muted" style={{ fontSize: 12 }}>{i.origine === "claude" ? "Proposée par Claude" : "Ajoutée à la main"} · {new Date(i.created_at).toLocaleDateString("fr-FR", FORMATS.jourCourt)}</span>
                 {(Object.keys(STATUTS) as Statut[]).filter((k) => k !== i.statut).map((k) => (
                   <form key={k} action={statutIdee}><input type="hidden" name="id" value={i.id} /><input type="hidden" name="statut" value={k} /><input type="hidden" name="back" value="/admin/clients" /><button className="btn s" type="submit">{STATUTS[k]}</button></form>
                 ))}

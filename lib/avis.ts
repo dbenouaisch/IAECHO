@@ -19,17 +19,19 @@ export async function creerLiens(
   articles: { titre: string; url?: string; theme?: string; source?: string; score?: number }[],
   origine: "article" | "tendance" | "suivi" = "article",
 ) {
-  const q = sql();
   const base = publicBase();
-  const out = [];
-  for (const a of articles) {
-    const id = randomToken(12);
-    await q`INSERT INTO avis_liens (id, tenant_id, email, titre, url, theme, mode, source, score, origine)
-      VALUES (${id}, ${tenantId}, ${email.toLowerCase()}, ${a.titre.slice(0, 400)}, ${a.url ?? null}, ${a.theme ?? null}, ${mode},
-              ${a.source?.slice(0, 120) ?? null}, ${a.score ?? null}, ${origine})`;
-    out.push({ titre: a.titre, utile: `${base}/a/${id}/utile`, hors_sujet: `${base}/a/${id}/hors-sujet`, lire: a.url && /^https?:\/\//i.test(a.url) ? `${base}/l/${id}` : undefined });
-  }
-  return out;
+  const lignes = articles.map((a) => ({
+    id: randomToken(12), tenant_id: tenantId, email: email.toLowerCase(), titre: a.titre.slice(0, 400), url: a.url ?? null,
+    theme: a.theme ?? null, mode, source: a.source?.slice(0, 120) ?? null, score: a.score ?? null, origine,
+  }));
+  // Une seule écriture pour tout le mail (au lieu d'une par article).
+  if (lignes.length) await sql()`INSERT INTO avis_liens (id, tenant_id, email, titre, url, theme, mode, source, score, origine)
+    SELECT id, tenant_id, email, titre, url, theme, mode, source, score, origine
+    FROM jsonb_to_recordset(${JSON.stringify(lignes)}::jsonb) AS x(id text, tenant_id int, email text, titre text, url text, theme text, mode text, source text, score int, origine text)`;
+  return articles.map((a, i) => {
+    const id = lignes[i].id;
+    return { titre: a.titre, utile: `${base}/a/${id}/utile`, hors_sujet: `${base}/a/${id}/hors-sujet`, lire: a.url && /^https?:\/\//i.test(a.url) ? `${base}/l/${id}` : undefined };
+  });
 }
 
 export async function lien(id: string) {

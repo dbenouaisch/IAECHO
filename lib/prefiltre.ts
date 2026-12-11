@@ -2,6 +2,7 @@ import { sql } from "./db";
 import { listes } from "./references";
 import { vue } from "./themes";
 import { motsAuto } from "./references";
+import { motsSimples as norm } from "./texte";
 
 /**
  * Tri côté serveur, avant que Claude ne lise les flux : ce qui ne demande aucun jugement est fait ici.
@@ -13,7 +14,6 @@ import { motsAuto } from "./references";
  */
 
 type Cfg = Record<string, any>;
-const norm = (s: string) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 
 /** Mots trop généraux pour signaler à eux seuls qu'un article est dans le sujet. */
 const GENERIQUES = new Set(("actualite actualites nouveau nouvelle nouvelles annonce annonces communique publication publie france francais francaise europe europeen "

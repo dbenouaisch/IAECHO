@@ -11,10 +11,11 @@ import { Anneau, BarresTheme, COULEURS } from "../Graphiques";
 import Pitch from "../Pitch";
 import GuideCarte from "../GuideCarte";
 import { pitchClient, rapportClient } from "@/lib/pitch";
+import { FORMATS } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
-const fmt = (d: string) => new Date(d).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "medium", timeStyle: "short" });
+const fmt = (d: string) => new Date(d).toLocaleString("fr-FR", FORMATS.dateHeure);
 const jourMois = (d: string) => new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "numeric" });
 const statutTag = (s: string) => <span className={`tag ${s === "succes" ? "ok" : s === "echec" ? "ko" : "warn"}`}>{s === "succes" ? "Succès" : s === "echec" ? "Échec" : "Rien à envoyer"}</span>;
 const TEINTE = { haute: "#FF8A3D", suivre: "#FFD2B0", calme: "#C3C9DA" } as const;

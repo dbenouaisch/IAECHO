@@ -5,6 +5,7 @@
  */
 import { sql } from "./db";
 import { listes } from "./references";
+import { sansAccents } from "./texte";
 
 type Cfg = Record<string, any>;
 
@@ -89,7 +90,7 @@ export const MODELES = [
 /** Titre lisible d'une consigne. */
 export const titreDe = (cle: string, cfg?: Cfg) => FICHES[cle]?.titre ?? cfg?.consignes_titres?.[cle] ?? (cle.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
 /** Clé technique tirée d'un titre en clair (« Ton de rédaction » → ton_de_redaction). */
-export const cleDe = (titre: string) => titre.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
+export const cleDe = (titre: string) => sansAccents(titre).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
 
 export { qualite, type Point, type Qualite } from "./qualite-consignes";
 

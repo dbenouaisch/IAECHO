@@ -1,10 +1,11 @@
 import { published, tenantBySlug, working } from "@/lib/config";
 import { APPRENTISSAGE, FENETRE, LIBELLE, estEmergent, journal, mesurer, phrase, reglages } from "@/lib/emergence";
 import { saveTendances } from "../../actions";
+import { FORMATS } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
-const fmt = (d: string) => new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "short", year: "numeric" });
+const fmt = (d: string) => new Date(d).toLocaleDateString("fr-FR", FORMATS.jourCourtAnnee);
 const nb = (n: number) => String(n).replace(".", ",");
 
 export default async function Tendances({ params }: { params: Promise<{ slug: string }> }) {

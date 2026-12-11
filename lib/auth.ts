@@ -1,4 +1,5 @@
 import { BASE } from "./chemin";
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { randomToken, same, sign, verifyPassword } from "./crypto";
@@ -126,7 +127,11 @@ export async function revokeCompte(compteId: number, sauf?: string) {
   await sql()`UPDATE sessions SET revoked_at = now() WHERE compte_id = ${compteId} AND revoked_at IS NULL AND id <> ${sauf ?? ""}`;
 }
 
-export async function getSession(): Promise<Session | null> {
+/**
+ * Session de la requête en cours. Lue une seule fois par affichage : la mise en page de la console, celle du client et la page
+ * demandent toutes la session, `cache` leur rend la même réponse (sans effet dans les actions et les routes, qui la relisent).
+ */
+export const getSession = cache(async (): Promise<Session | null> => {
   if (!adminConfigured()) return null;
   const v = (await cookies()).get(COOKIE)?.value || "";
   const i = v.lastIndexOf(".");
@@ -157,16 +162,9 @@ export async function getSession(): Promise<Session | null> {
       : { role: "client", slug: r.slug!, sid, droits: "modifier" };
   }
 
-  // Ancien format (avant le 22 novembre au soir) : accepté jusqu'à son expiration, puis remplacé à la connexion suivante.
-  if (p === "super:") return { role: "super" };
-  if (p.startsWith("client:")) {
-    if (!sessionAdmise(iamdm.actif, { role: "client", iamdm: false })) return null;
-    const slug = p.slice(7);
-    const rows = (await sql()`SELECT 1 FROM tenants WHERE slug = ${slug} AND actif AND admin_hash IS NOT NULL`) as unknown[];
-    return rows.length ? { role: "client", slug, droits: "modifier" } : null;
-  }
+  // Tout autre format (dont l'ancien cookie sans session en base, d'avant le 22 novembre) : refusé, il faut se reconnecter.
   return null;
-}
+});
 
 /**
  * Session venue d'IAMDM : son droit est relu auprès d'IAMDM au plus une fois par minute. Accès retiré = session fermée tout de

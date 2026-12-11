@@ -1,9 +1,10 @@
 import { appareils, requireTenantAccess } from "@/lib/auth";
 import { deconnecterAutres, revoquerAppareil } from "../../actions";
+import { FORMATS } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
-const fmt = (d: string) => new Date(d).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "medium", timeStyle: "short" });
+const fmt = (d: string) => new Date(d).toLocaleString("fr-FR", FORMATS.dateHeure);
 const jour = (d: string) => new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "medium" });
 
 export default async function Appareils({ params }: { params: Promise<{ slug: string }> }) {

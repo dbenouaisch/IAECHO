@@ -4,10 +4,11 @@ import { controles, listes } from "@/lib/references";
 import { effets, ETAPES, FICHES, GENERIQUE, historiques, MODELES, qualite, renvois, suggestionsOuvertes, titreDe } from "@/lib/consignes";
 import { accepterSuggestion, ignorerSuggestion, saveConsignes } from "../../actions";
 import Editeur, { type Carte } from "./Editeur";
+import { FORMATS } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
-const dateFr = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "short" });
+const dateFr = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", FORMATS.jourCourt);
 
 export default async function Consignes({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ ok?: string; ajout?: string }> }) {
   const { slug } = await params;

@@ -13,11 +13,12 @@ import { convertir, fenetre } from "@/lib/themes";
 import { type Cfg, configParDefaut, discardDraft, publishDraft, restoreVersion, saveWorking, tenantBySlug, working } from "@/lib/config";
 import { chiffrer, dechiffrer, hashPassword, randomPassword, randomToken, sha256 } from "@/lib/crypto";
 import { envoyerMaintenant, URL_ROUTINE } from "@/lib/routine";
-import { ajouterActions, ajouterEcheance, changerStatutAction, majDossier, modifierDossier as modifierDossierDb, prioriteOk, retirerEcheance } from "@/lib/decision";
+import { ajouterEcheance, majDossier, modifierDossier as modifierDossierDb, prioriteOk, retirerEcheance } from "@/lib/decision";
 import { ensureSchema, sql } from "@/lib/db";
 import { ajouterPhrase, cleDe, titreDe, traiterSuggestion } from "@/lib/consignes";
 import { restaurer } from "@/lib/sauvegarde";
 import { chemin } from "@/lib/chemin";
+import { sansAccents } from "@/lib/texte";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 /** Adresse de retour limitée à la console (pas de redirection vers un autre site). */
@@ -319,7 +320,7 @@ export async function oublierSecret(f?: FormData) {
 }
 
 const slugify = (s: string) =>
-  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  sansAccents(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
 
 export async function creerClient(f: FormData) {
   await requireSuper();
@@ -604,12 +605,6 @@ export async function positionDossier(f: FormData) {
   revalDossiers(t.slug);
   redirect(versDossier(t.slug, id, "?ok=position"));
 }
-export async function prioriteDossier(f: FormData) {
-  const { t, id } = await dossierDe(f);
-  await modifierDossierDb(t.id, id, { priorite: prioriteOk(str(f, "priorite")) });
-  revalDossiers(t.slug);
-  redirect(versDossier(t.slug, id));
-}
 export async function echeanceDossier(f: FormData) {
   const { t, id } = await dossierDe(f);
   if (str(f, "retirer")) await retirerEcheance(t.id, id, str(f, "retirer"));
@@ -618,12 +613,6 @@ export async function echeanceDossier(f: FormData) {
   redirect(versDossier(t.slug, id, "#echeances"));
 }
 /** Thèmes d'un dossier suivi : aucun coché = déduits des articles rattachés. */
-export async function saveThemesDossier(f: FormData) {
-  const { t, id } = await dossierDe(f);
-  await modifierDossierDb(t.id, id, { themes: f.getAll("themes").map(String).filter(Boolean) });
-  revalDossiers(t.slug);
-  redirect(versDossier(t.slug, id));
-}
 /** Retours des lecteurs : corriger un avis (utile ↔ hors sujet), l'effacer, ou effacer tous les avis d'un lecteur. Echo n'en tient plus compte dès l'édition suivante. */
 export async function modifierAvis(f: FormData) {
   const t = await tenantFrom(f);
@@ -646,20 +635,6 @@ export async function supprimerAvisLecteur(f: FormData) {
   redirect(`/admin/${t.slug}/retours?jours=${str(f, "jours") || 30}`);
 }
 
-export async function creerAction(f: FormData) {
-  const t = await tenantFrom(f);
-  if (str(f, "titre")) await ajouterActions(t.id, [{ titre: str(f, "titre"), responsable: str(f, "responsable") || undefined, echeance: str(f, "echeance") || undefined, enjeu: str(f, "enjeu") || undefined }]);
-  revalidatePath(`/admin/${t.slug}/actions`);
-  redirect(`/admin/${t.slug}/actions`);
-}
-export async function statutAction(f: FormData) {
-  const t = await tenantFrom(f);
-  const s = str(f, "statut");
-  await changerStatutAction(t.id, Number(str(f, "id")), s === "faite" ? "faite" : s === "ecartee" ? "ecartee" : "ouverte");
-  revalidatePath(`/admin/${t.slug}/actions`);
-  const r = str(f, "retour");
-  redirect(r.startsWith(`/admin/${t.slug}/actions`) ? r : `/admin/${t.slug}/actions`);
-}
 
 /* ——— Idées d'amélioration des performances (super-administrateur) ——— */
 

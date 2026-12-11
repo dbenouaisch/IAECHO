@@ -1,10 +1,11 @@
 /** Contrôle de qualité d'une consigne, sans IA ni base : utilisable dans la page (en direct) comme sur le serveur. */
+import { sansAccents } from "./texte";
 
 export type Point = { ok: boolean; texte: string };
 export type Qualite = { score: number; niveau: "vide" | "a_enrichir" | "solide"; points: Point[]; mots: number };
 
 const mots = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
-const a = (re: RegExp, t: string) => re.test(t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase());
+const a = (re: RegExp, t: string) => re.test(sansAccents(t).toLowerCase());
 
 /** Contrôle de qualité d'une consigne, sans IA : ce qui fait une consigne utile à Claude. */
 export function qualite(cle: string, texte: string, concurrents: string[]): Qualite {
