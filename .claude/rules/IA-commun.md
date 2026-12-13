@@ -51,9 +51,12 @@ en cas de contradiction, **le fichier du projet prime**.
 | État du serveur | `IAVPS` | `/etat` | `mettre-a-jour-iavps.sh` |
 | Retours | `IARETOURS` | `/retours` | `mettre-a-jour-iaretours.sh` |
 | Socle (Caddy, PostgreSQL, sauvegardes) | `IAPLATEFORME` | — | `mettre-a-jour-plateforme.sh` |
-| IAPresc | Information à compléter (`~/Code/IAPresc` : documents seulement, pas de dépôt) | — | — |
+| IAPresc (relations prescripteurs) | `IAPresc` (local, pas encore sur GitHub) | `/presc` prévu | — (en conception, pas en ligne) |
 
 Code de chaque application dans IAMDM : `retours` pour Retours ; les autres : information à compléter (voir IAMDM › Administration › Applications).
+
+Intranet : fait partie d'IAMDM (« Mes applications »), en ligne avec IAMDM.
+IAAP, IAAmel : information à compléter.
 
 ## Brancher une nouvelle application sur IAMDM
 1. IAPLATEFORME : route dans le `Caddyfile` (cookie `mdm_session` retiré), base dans `creer-bases.sh` et `ajouter-base-<code>.sh`,
