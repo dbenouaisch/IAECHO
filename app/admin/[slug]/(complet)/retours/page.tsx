@@ -3,7 +3,7 @@ import EnTete from "../editions/EnTete";
 import { CONVERGENCE, preferences, recents, statsParTheme } from "@/lib/avis";
 import { type Cfg, tenantBySlug, working } from "@/lib/config";
 import { regrouper } from "@/lib/themes";
-import { modifierAvis, setPriorite, supprimerAvis, supprimerAvisLecteur, toggleTheme } from "../../actions";
+import { modifierAvis, setPriorite, supprimerAvis, supprimerAvisLecteur, toggleTheme } from "../../../actions";
 import { FORMATS } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";

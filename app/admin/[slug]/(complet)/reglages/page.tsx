@@ -1,6 +1,6 @@
 import { chemin } from "@/lib/chemin";
 import { listVersions, published, tenantBySlug, working } from "@/lib/config";
-import { restaurerSauvegarde, restore, saveReglages } from "../../actions";
+import { restaurerSauvegarde, restore, saveReglages } from "../../../actions";
 import ReglagesForm from "./ReglagesForm";
 import { FORMATS } from "@/lib/dates";
 

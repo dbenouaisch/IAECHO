@@ -1,5 +1,5 @@
 import { tenantBySlug, working } from "@/lib/config";
-import { saveIdentite } from "../../actions";
+import { saveIdentite } from "../../../actions";
 import IdentiteForm from "./IdentiteForm";
 
 export const dynamic = "force-dynamic";

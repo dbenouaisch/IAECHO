@@ -1,5 +1,5 @@
 import { appareils, requireTenantAccess } from "@/lib/auth";
-import { deconnecterAutres, revoquerAppareil } from "../../actions";
+import { deconnecterAutres, revoquerAppareil } from "../../../actions";
 import { FORMATS } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";

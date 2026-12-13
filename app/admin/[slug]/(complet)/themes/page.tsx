@@ -3,7 +3,7 @@ import { tenantBySlug, working } from "@/lib/config";
 import { AUTO, motsAuto } from "@/lib/references";
 import { statsThemes } from "@/lib/stats";
 import { estNouveau, vue } from "@/lib/themes";
-import { deleteRecherche, deleteTheme, saveRecherche, saveTheme, toggleRecherche, toggleTheme } from "../../actions";
+import { deleteRecherche, deleteTheme, saveRecherche, saveTheme, toggleRecherche, toggleTheme } from "../../../actions";
 import { FORMATS } from "@/lib/dates";
 
 const fmtJ = (d: string) => new Date(d).toLocaleDateString("fr-FR", FORMATS.jourCourt);

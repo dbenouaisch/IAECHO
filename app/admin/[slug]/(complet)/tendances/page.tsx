@@ -1,6 +1,6 @@
 import { published, tenantBySlug, working } from "@/lib/config";
 import { APPRENTISSAGE, FENETRE, LIBELLE, estEmergent, journal, mesurer, phrase, reglages } from "@/lib/emergence";
-import { saveTendances } from "../../actions";
+import { saveTendances } from "../../../actions";
 import { FORMATS } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";

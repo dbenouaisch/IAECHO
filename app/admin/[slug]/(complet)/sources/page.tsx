@@ -2,8 +2,8 @@ import Link from "next/link";
 import { tenantBySlug, working } from "@/lib/config";
 import { statsThemes } from "@/lib/stats";
 import { vue } from "@/lib/themes";
-import TableauEditable from "../../TableauEditable";
-import { saveSources } from "../../actions";
+import TableauEditable from "../../../TableauEditable";
+import { saveSources } from "../../../actions";
 
 export const dynamic = "force-dynamic";
 

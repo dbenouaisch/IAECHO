@@ -35,6 +35,7 @@ export default function MobileNav({
   autres,
   superAdmin,
   logout,
+  lecture = false,
 }: {
   slug: string | null;
   titre: string;
@@ -45,6 +46,7 @@ export default function MobileNav({
   autres: Client[];
   superAdmin: boolean;
   logout: () => Promise<void>;
+  lecture?: boolean;
 }) {
   const path = usePathname();
   const [ouvert, setOuvert] = useState(false);
@@ -83,14 +85,14 @@ export default function MobileNav({
           </form>
         )}
         {slug && !brouillon && <span className="mtop-ok" aria-label="Configuration à jour">À jour</span>}
-        {!slug && (
+        {(!slug || lecture) && (
           <button className="mtop-btn" type="button" onClick={() => setOuvert(true)} aria-label="Ouvrir le menu" aria-expanded={ouvert}>
             <Icon d="M4 7h16M4 12h16M4 17h16" />
           </button>
         )}
       </header>
 
-      {slug && (
+      {slug && !lecture && (
         <nav className="mtabs" aria-label="Navigation principale">
           {tabs.map(([l, txt, d]) => (
             <Link key={l.href} href={base + l.href} className={actifL(l) ? "on" : ""} aria-current={actifL(l) ? "page" : undefined}>
@@ -123,7 +125,7 @@ export default function MobileNav({
                 </div>
               </div>
             )}
-            {slug && GROUPES.map((g) => (
+            {slug && !lecture && GROUPES.map((g) => (
               <div key={g.titre}>
                 <div className="msheet-h">{g.titre}</div>
                 <div className="msheet-list">

@@ -1,8 +1,8 @@
 import { tenantBySlug, working } from "@/lib/config";
-import { importerImplantations, saveEntreprise } from "../../actions";
-import TableauEditable, { type Colonne } from "../../TableauEditable";
+import { importerImplantations, saveEntreprise } from "../../../actions";
+import TableauEditable, { type Colonne } from "../../../TableauEditable";
 import { dossier } from "@/lib/entreprise";
-import CarteImplantations from "../../CarteImplantations";
+import CarteImplantations from "../../../CarteImplantations";
 
 export const dynamic = "force-dynamic";
 

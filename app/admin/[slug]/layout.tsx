@@ -31,6 +31,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
         autres={session.role === "super" ? tenants.filter((x) => x.slug !== slug).map((x) => ({ slug: x.slug, nom: x.nom })) : []}
         superAdmin={session.role === "super"}
         logout={logout}
+        lecture={lecture}
       />
       <aside className="side">
         <div className="brand">
@@ -49,7 +50,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
             </div>
           )}
         </div>
-        <Nav slug={slug} />
+        {!lecture && <Nav slug={slug} />}
         <div style={{ marginTop: "auto", fontSize: 12, color: "#DDE1EA", padding: "0 8px", lineHeight: 1.6 }}>
           Echo · agent de veille<br />Les éditions utilisent la version publiée.
         </div>
@@ -75,7 +76,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
             <form action={logout}><button className="btn s" type="submit">Se déconnecter</button></form>
           </div>
         </header>
-        {lecture && <div className="banner" role="status" style={{ margin: "12px 24px 0" }}><strong>Consultation seule.</strong> Vous pouvez tout consulter ; les modifications ne sont pas enregistrées. Pour changer un réglage, demandez à l&apos;administrateur de la veille.</div>}
+        {lecture && <div className="banner" role="status" style={{ margin: "12px 24px 0" }}><strong>Consultation seule.</strong> Vous voyez le tableau de bord de la veille. Pour changer un réglage, demandez à l&apos;administrateur de la veille.</div>}
         {enPreparation() && <div className="banner" role="status" style={{ margin: "12px 24px 0" }}><strong>Mode préparation.</strong> {MESSAGE_PREPARATION} Adresses d&apos;essai : {adressesPreparation().join(", ")}.</div>}
         <div className="content">
           <div className="wrap">{children}</div>

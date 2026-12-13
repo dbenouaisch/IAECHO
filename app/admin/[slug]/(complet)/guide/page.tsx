@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CONFIGURATION, PILOTAGE, VEILLE, type Lien } from "../../navigation";
+import { CONFIGURATION, PILOTAGE, VEILLE, type Lien } from "../../../navigation";
 
 export const metadata = { title: "Comment utiliser Echo" };
 

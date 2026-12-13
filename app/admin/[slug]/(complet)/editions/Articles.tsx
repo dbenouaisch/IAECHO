@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { historique, tenantBySlug } from "@/lib/config";
-import { noterArticle, supprimerArticle, viderHistorique } from "../../actions";
+import { noterArticle, supprimerArticle, viderHistorique } from "../../../actions";
 import { FORMATS } from "@/lib/dates";
 
 type Row = Record<string, string | number | null>;

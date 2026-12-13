@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { published, tenantBySlug } from "@/lib/config";
 import { vue } from "@/lib/themes";
 import { agenda, aujourdhui, listeDossiers, themesDossiers, type Dossier } from "@/lib/decision";
-import { creerDossier, statutDossier } from "../../actions";
+import { creerDossier, statutDossier } from "../../../actions";
 import { ecart, fmt, jourNum, jourSem, libelleJ, moisC, tonJ } from "./temps";
 
 export const dynamic = "force-dynamic";

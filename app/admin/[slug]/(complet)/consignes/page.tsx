@@ -2,7 +2,7 @@ import Link from "next/link";
 import { tenantBySlug, working } from "@/lib/config";
 import { controles, listes } from "@/lib/references";
 import { effets, ETAPES, FICHES, GENERIQUE, historiques, MODELES, qualite, renvois, suggestionsOuvertes, titreDe } from "@/lib/consignes";
-import { accepterSuggestion, ignorerSuggestion, saveConsignes } from "../../actions";
+import { accepterSuggestion, ignorerSuggestion, saveConsignes } from "../../../actions";
 import Editeur, { type Carte } from "./Editeur";
 import { FORMATS } from "@/lib/dates";
 

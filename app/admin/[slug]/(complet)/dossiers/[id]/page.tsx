@@ -4,7 +4,7 @@ import { published, tenantBySlug } from "@/lib/config";
 import { sql } from "@/lib/db";
 import { vue } from "@/lib/themes";
 import { aujourdhui, cleEcheance, etapes, themesDossiers, unDossier } from "@/lib/decision";
-import { ajouterEtape, echeanceDossier, positionDossier, reglagesDossier, statutDossier } from "../../../actions";
+import { ajouterEtape, echeanceDossier, positionDossier, reglagesDossier, statutDossier } from "../../../../actions";
 import { dateCourte, dateLongue, ecart, fmt, jourNum, libelleJ, moisC, tonJ } from "../temps";
 
 export const dynamic = "force-dynamic";
