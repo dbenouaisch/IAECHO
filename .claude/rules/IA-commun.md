@@ -37,7 +37,7 @@ en cas de contradiction, **le fichier du projet prime**.
 ## Gabarit des fiches (standard, décembre 2026)
 Toute fiche d'un élément (personne, centre, société, audit, ticket…) suit le même gabarit. Modèle de référence :
 IAMDM, `src/components/ui/Fiche.tsx`, `Panneau.tsx`, `HistoriqueFiche.tsx` ; détail dans `docs/NORME-UI.md` d'IAMDM.
-Ces pièces (`Fiche.tsx`, `Panneau.tsx`, `ChoixCherchable.tsx`, `PageMessage.tsx`, `gabarit-fiche.css`, qui porte aussi le champ `.saisie`) sont **modifiées dans IAMDM seulement**, puis recopiées dans
+Ces pièces (`Fiche.tsx`, `Panneau.tsx`, `ChoixCherchable.tsx`, `PageMessage.tsx`, `ListeInteractive.tsx` (liste commune), `Formulaire.tsx` (formulaire commun : chaque application lui donne ses réglages propres), `gabarit-fiche.css`, qui porte aussi le champ `.saisie`) sont **modifiées dans IAMDM seulement**, puis recopiées dans
 `src/components/gabarit/` des autres applications par `bash ~/Code/IAPLATEFORME/consignes/diffuser-gabarit.sh`. Echo, écrit autrement, s'en inspire sans les recopier.
 - **En-tête** compact : sur-titre (type · code), nom, une phrase utile, badges de statut à droite.
 - **Barre d'actions** juste dessous, toujours au même endroit : « ← Retour à la liste » à gauche ; à droite les contacts en un clic
