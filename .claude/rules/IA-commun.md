@@ -32,6 +32,21 @@ en cas de contradiction, **le fichier du projet prime**.
 - Choix unique dans une liste longue : on tape les premières lettres, jamais un long menu déroulant.
 - Dates et heures affichées à l'heure de Paris, au format français.
 
+## Gabarit des fiches (standard, décembre 2026)
+Toute fiche d'un élément (personne, centre, société, audit, ticket…) suit le même gabarit. Modèle de référence :
+IAMDM, `src/components/ui/Fiche.tsx`, `Panneau.tsx`, `HistoriqueFiche.tsx` ; détail dans `docs/NORME-UI.md` d'IAMDM.
+- **En-tête** compact : sur-titre (type · code), nom, une phrase utile, badges de statut à droite.
+- **Barre d'actions** juste dessous, toujours au même endroit : « ← Retour à la liste » à gauche ; à droite les contacts en un clic
+  (Appeler, Écrire, Itinéraire) puis « Modifier… » ; un seul bouton orange au plus (l'action principale).
+- **Grille de cartes, une par catégorie** (1 / 2 / 3 colonnes) : petit titre en capitales avec icône et compteur,
+  informations en libellé discret + valeur nette sur deux colonnes, « Information à compléter » si vide.
+- **Sans défiler** à l'ordinateur (1440 × 900) : listes courtes (3 à 5 lignes puis « Voir tout »), le passé replié.
+- Carte **Historique** toujours présente, en dernier : les derniers changements en phrases, date et auteur.
+- **Modifier** = panneau qui glisse depuis la droite (monte du bas sur téléphone), la fiche reste visible ;
+  il se ferme seul après l'enregistrement, la saisie n'est pas perdue si on le ferme.
+- **Téléphone** : sommaire en pastilles en haut, qui mène à chaque carte. Aucun défilement horizontal.
+- Petites actions sur une ligne (retirer, terminer) : icône discrète à droite de la ligne, avec bulle d'aide, cible ≥ 44 px.
+
 ## Plateforme
 - Dépôts GitHub `dbenouaisch/<PROJET>`, clonés dans `~/Code/<PROJET>`.
 - VPS OVH partagé (`ubuntu@51.83.77.228`, https://vps-3d0d8092.vps.ovh.net), socle IAPLATEFORME (`~/plateforme` sur le VPS) :
