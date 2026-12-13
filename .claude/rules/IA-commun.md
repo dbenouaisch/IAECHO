@@ -31,7 +31,7 @@ en cas de contradiction, **le fichier du projet prime**.
 - Vocabulaire des classes : `badge` (+ `badge-ok`, `-vigilance`, `-critique`, `-info`, `-neutre`) = un statut écrit ; `pastille` = un filtre qu'on clique ; `point-etat` = un petit point de couleur à côté d'un texte.
 - Couleurs dans le thème central (`globals.css`), jamais codées en dur ailleurs.
 - Choix unique dans une liste longue : on tape les premières lettres, jamais un long menu déroulant.
-- Dates et heures affichées à l'heure de Paris, au format français.
+- Dates et heures affichées à l'heure de Paris, au format français : règle commune `dates.ts` (copie d'IAMDM) ; toute mise en forme locale précise `timeZone: 'Europe/Paris'`.
 - Titre d'onglet : « Page · Application » (ex. « Audit · Qualité ») ; accueil : « Application · Idéal Audition ».
 
 ## Gabarit des fiches (standard, décembre 2026)
