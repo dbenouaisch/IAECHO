@@ -1,7 +1,7 @@
 # CLAUDE.md — IAECHO, serveur de l'agent de veille Echo
 
 Consignes pour Claude Code, propres à ce projet. À lire avant toute modification.
-Les consignes communes à tous les projets (façon de travailler, textes, écrans, plateforme) sont dans `~/.claude/CLAUDE.md`.
+Les consignes communes aux projets Idéal Audition sont dans `.claude/rules/IA-commun.md` (copie de `~/Code/IAPLATEFORME/consignes/IA-commun.md`).
 
 ## Le produit
 Echo est un agent de veille d'entreprise. Ce dépôt est son **serveur** : connecteur Claude (MCP), console d'administration
