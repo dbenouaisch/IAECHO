@@ -1204,3 +1204,9 @@ i.vide,.cs-etape-c.vide i{border:2px solid #9AA2B3;background:transparent}
 .ac-chiffres small{display:block;margin-top:6px;font-size:11.5px;color:#5B6678}
 .ac-chiffres .un small,.ac-chiffres .un a{color:#AEB4CA}
 @media (max-width:1100px){.ac-une,.ac-grille{grid-template-columns:1fr}.ac-jourj{border-left:0;padding-left:0;border-top:1px solid #DDE0E8;padding-top:16px}.ac-occ{grid-template-columns:1fr 1fr}.ac-occ p{grid-column:1/3}}
+
+/* Téléphone : un champ écrit à moins de 16 px fait zoomer l'iPhone dès qu'on le touche. Hors couche : passe avant les classes. */
+@media (max-width: 767px) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: 16px; }
+  h2 > a { display: inline-flex; align-items: center; min-height: 44px; } /* titre-lien : assez haut pour le doigt */
+}
