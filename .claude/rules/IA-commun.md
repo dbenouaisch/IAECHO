@@ -51,6 +51,12 @@ Ces pièces (`Fiche.tsx`, `Panneau.tsx`, `ChoixCherchable.tsx`, `PageMessage.tsx
 - **Téléphone** : sommaire en pastilles en haut, qui mène à chaque carte. Aucun défilement horizontal.
 - Petites actions sur une ligne (retirer, terminer) : icône discrète à droite de la ligne, avec bulle d'aide, cible ≥ 44 px.
 
+## Garde-fous de la charte
+`test/charte.test.ts` (source : `IAPLATEFORME/consignes/tests/`, recopié par `diffuser-gabarit.sh`) tourne avec `npm test` :
+copie du gabarit modifiée à la main, nouvelle couleur en dur, bouton ou lien < 44 px, titre d'onglet hors règle.
+Couleurs déjà là (cartes, graphiques) : listées dans `test/charte-couleurs-connues.txt`, à résorber peu à peu.
+Exception assumée : écrire `charte: permis` sur la ligne.
+
 ## Plateforme
 - Dépôts GitHub `dbenouaisch/<PROJET>`, clonés dans `~/Code/<PROJET>`.
 - VPS OVH partagé (`ubuntu@51.83.77.228`, https://vps-3d0d8092.vps.ovh.net), socle IAPLATEFORME (`~/plateforme` sur le VPS) :
