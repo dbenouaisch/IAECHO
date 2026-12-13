@@ -56,7 +56,8 @@ en cas de contradiction, **le fichier du projet prime**.
 Code de chaque application dans IAMDM : `retours` pour Retours ; les autres : information à compléter (voir IAMDM › Administration › Applications).
 
 Intranet : fait partie d'IAMDM (« Mes applications »), en ligne avec IAMDM.
-IAAP, IAAmel : information à compléter.
+Noms des conversations de Dan : « IAAP » = État du serveur (`IAVPS`, surveillance du VPS) ;
+« IAAmel » = Retours (`IARETOURS`, demandes d'amélioration et tickets) ; « IAIntranet » = intranet d'IAMDM.
 
 ## Brancher une nouvelle application sur IAMDM
 1. IAPLATEFORME : route dans le `Caddyfile` (cookie `mdm_session` retiré), base dans `creer-bases.sh` et `ajouter-base-<code>.sh`,
