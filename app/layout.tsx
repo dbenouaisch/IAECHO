@@ -5,7 +5,7 @@ import { BASE } from "@/lib/chemin";
 export const viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#30395C" };
 
 export const metadata = {
-  title: "Echo · console",
+  title: "Veille Echo · Idéal Audition",
   description: "Console de l'agent de veille Echo",
   // Ouverte depuis l'écran d'accueil de l'iPhone : plein écran, nom court sous l'icône.
   appleWebApp: { capable: true, title: "Echo", statusBarStyle: "default" as const },
