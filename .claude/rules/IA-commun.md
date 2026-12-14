@@ -75,10 +75,11 @@ Exception assumée : écrire `charte: permis` sur la ligne.
 | Veille Echo | `IAECHO` | `/echo` | `mettre-a-jour-iaecho.sh` |
 | État du serveur | `IAVPS` | `/etat` | `mettre-a-jour-iavps.sh` |
 | Retours | `IARETOURS` | `/retours` | `mettre-a-jour-iaretours.sh` |
+| Événements | `IAEvent` | `/evenements` | `mettre-a-jour-iaevent.sh` |
 | Socle (Caddy, PostgreSQL, sauvegardes) | `IAPLATEFORME` | — | `mettre-a-jour-plateforme.sh` |
 | IAPresc (relations prescripteurs) | `IAPresc` (local, pas encore sur GitHub) | `/presc` prévu | — (en conception, pas en ligne) |
 
-Code de chaque application dans IAMDM : `retours` pour Retours ; les autres : information à compléter (voir IAMDM › Administration › Applications).
+Code de chaque application dans IAMDM : `retours` pour Retours ; `evenements` pour Événements ; les autres : information à compléter (voir IAMDM › Administration › Applications).
 
 Intranet : fait partie d'IAMDM (« Mes applications »), en ligne avec IAMDM.
 Noms des conversations de Dan : « IAAP » = État du serveur (`IAVPS`, surveillance du VPS) ;
