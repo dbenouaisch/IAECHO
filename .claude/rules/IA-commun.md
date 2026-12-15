@@ -77,9 +77,9 @@ Exception assumée : écrire `charte: permis` sur la ligne.
 | Retours | `IARETOURS` | `/retours` | `mettre-a-jour-iaretours.sh` |
 | Événements | `IAEvent` | `/evenements` | `mettre-a-jour-iaevent.sh` |
 | Socle (Caddy, PostgreSQL, sauvegardes) | `IAPLATEFORME` | — | `mettre-a-jour-plateforme.sh` |
-| IAPresc (relations prescripteurs) | `IAPresc` (local, pas encore sur GitHub) | `/presc` prévu | — (en conception, pas en ligne) |
+| Relations prescripteurs | `IAPRESC` | `/presc` | `mettre-a-jour-iapresc.sh` |
 
-Code de chaque application dans IAMDM : `retours` pour Retours ; `evenements` pour Événements ; les autres : information à compléter (voir IAMDM › Administration › Applications).
+Code de chaque application dans IAMDM : `retours` pour Retours ; `evenements` pour Événements ; `presc` pour Relations prescripteurs ; les autres : information à compléter (voir IAMDM › Administration › Applications).
 
 Intranet : fait partie d'IAMDM (« Mes applications »), en ligne avec IAMDM.
 Noms des conversations de Dan : « IAAP » = État du serveur (`IAVPS`, surveillance du VPS) ;
