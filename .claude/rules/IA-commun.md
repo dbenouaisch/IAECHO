@@ -11,7 +11,7 @@ en cas de contradiction, **le fichier du projet prime**.
   Tout doit rester léger, simple, évolutif. Pas de règle bloquante en plus sans demande.
 
 ## Façon de travailler
-- À chaque message : étape finie, étape commencée, reste à faire.
+- À chaque message : étape finie, étape commencée, reste à faire. Dans un travail en plusieurs étapes (un lot…), à chaque étape terminée : l’avancement en % du tout, puis ce qui reste.
 - Une question de faisabilité appelle une réponse, pas du code. On code après feu vert.
 - Avant un lot : un plan court, à faire valider.
 - Règles métier d'abord, en fonctions pures testées ; puis base, API, écrans.
