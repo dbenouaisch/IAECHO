@@ -6,6 +6,7 @@ par `consignes/diffuser.sh`. Le `CLAUDE.md` du projet ne dit que ce qui lui est 
 en cas de contradiction, **le fichier du projet prime**.
 
 ## Qui lit, qui utilise
+- Je suis Dan Benouaisch (dans IAMDM : compte « Dan », administrateur). Ne pas confondre avec Dan Bettach, une autre personne.
 - Je ne suis pas développeur : réponses en français, phrases courtes, sans jargon.
 - Utilisateurs des applications : direction, siège, boutiques. Non techniques, peu de temps.
   Tout doit rester léger, simple, évolutif. Pas de règle bloquante en plus sans demande.
