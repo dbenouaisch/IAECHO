@@ -57,8 +57,8 @@ skills/echo-veille     La compétence Claude qui produit une édition
 ## Connexion, droits, intégrations
 - Entrée par la **porte d'IAMDM** quand `IAMDM_ENTREE_SECRET` est renseigné (application `echo`, même protocole qu'AFNOR : code + PKCE,
   revérification au plus une fois par minute, tolérance de 15 minutes). Règles dans `lib/porte-iamdm.ts`.
-- Rôles à déclarer dans IAMDM : `administrateur` (tout, tous les clients), `utilisateur_siege` et `utilisateur`
-  (consultation seule du client relié, `IAMDM_CLIENT`). Rôle inconnu = aucun droit.
+- Rôles déclarés dans IAMDM : `administrateur` (tout, tous les clients) et `utilisateur` (consultation seule du client relié,
+  `IAMDM_CLIENT`). Echo y est « ne dépend pas des centres » : même rôle pour le Siège et les centres. Rôle inconnu = aucun droit.
 - Secours : mot de passe super-administrateur `ECHO_ADMIN_PASSWORD`.
 - Vue `intranet_nouvelles` : ce que l'intranet d'IAMDM peut lire (articles envoyés, sans destinataires), par la base.
 - Connecteur Claude : `https://DOMAINE/echo/api/mcp`, jeton Bearer propre à chaque client.
