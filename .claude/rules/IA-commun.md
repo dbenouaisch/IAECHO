@@ -80,13 +80,17 @@ Exception assumée : écrire `charte: permis` sur la ligne.
 | Socle (Caddy, PostgreSQL, sauvegardes) | `IAPLATEFORME` | — | `mettre-a-jour-plateforme.sh` |
 | Relations prescripteurs | `IAPRESC` | `/presc` | `mettre-a-jour-iapresc.sh` |
 
-Code de chaque application dans IAMDM : `retours` pour Retours ; `evenements` pour Événements ; `presc` pour Relations prescripteurs ; les autres : information à compléter (voir IAMDM › Administration › Applications).
+Code de chaque application dans IAMDM : `afnor` (Qualité), `presc` (Relations prescripteurs), `evenements` (Événements), `retours` (Retours), `iaorl` (Implantation), `iavps` (État du serveur), `echo` (Veille Echo).
 
 Intranet : fait partie d'IAMDM (« Mes applications »), en ligne avec IAMDM.
 Noms des conversations de Dan : « IAAP » = État du serveur (`IAVPS`, surveillance du VPS) ;
 « IAAmel » = Retours (`IARETOURS`, demandes d'amélioration et tickets) ; « IAIntranet » = intranet d'IAMDM.
 
 ## Brancher une nouvelle application sur IAMDM
+0. **Kit IAMDM** (18 décembre 2026) : la connexion et les appels à IAMDM ne s'écrivent pas dans l'application. Ils viennent du kit,
+   source unique dans IAMDM `kit-iamdm/` (mode d'emploi : `kit-iamdm/README.md`), recopié dans `src/lib/iamdm/` par `diffuser-gabarit.sh`.
+   L'application n'écrit que `src/lib/iamdm/application.ts` (code, nom, rôles, rôle « par centre »). Une copie modifiée à la main fait échouer la charte.
+   Branchées : Qualité, Relations, Événements, Retours, Implantation, État du serveur. Echo (écrit autrement) garde sa porte.
 1. IAPLATEFORME : route dans le `Caddyfile` (cookie `mdm_session` retiré), base dans `creer-bases.sh` et `ajouter-base-<code>.sh`,
    sauvegarde (`sauvegarde-bases.sh`, `sauvegarde.py`), `reconstruire.sh`, `deployeur.py` d'IAVPS, script `mettre-a-jour-<projet>.sh`.
 2. IAMDM › Administration › Applications : nom, code, adresse `/<code>`, retour `/<code>/api/auth/retour`, rôles ;
